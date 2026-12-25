@@ -39,7 +39,7 @@ There is no test suite. Check changes in headless Chrome:
 
 - Flags: `--headless=new --mute-audio --use-angle=swiftshader --enable-unsafe-swiftshader --no-first-run --remote-debugging-port=<port> --remote-allow-origins=* --user-data-dir=<temp folder>`
 - `--dump-dom` and `--screenshot` give no output on this machine. Drive the page over the DevTools protocol instead, with a WebSocket from PowerShell 7. Python, Node and `gh` were not found here.
-- Top-level names such as `startRace`, `update`, `draw`, `sleds` and `track` can be used from `Runtime.evaluate`. Step a race with `update(1 / 60)` rather than waiting for it in real time.
+- Top-level names such as `startRace`, `update`, `draw`, `sleds` and `track` can be used from `Runtime.evaluate`, but only in the source `name_.html`: the minified page has shorter names. Test the minified page with real keys and touches. Step a race with `update(1 / 60)` rather than waiting for it in real time.
 - After a change, run a full race, check for script errors, and look at screenshots of whatever changed. Software rendering is slow, so its frame rate says nothing about real speed.
 - Close the test browser with `Browser.close`, and keep test files out of the repo.
 

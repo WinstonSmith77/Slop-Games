@@ -11,21 +11,23 @@ for page in $(git ls-files '*.html'); do
   case $page in *_.html) continue ;; esac
   src=${page%.html}_.html
   if [ ! -e "$src" ]; then git mv "$page" "$src"; echo "renamed $page to $src"
-  elif staged "$page" && ! staged "$src"; then echo "pre-commit: $page is built from $src. Edit $src instead." >&2; exit 1; fi
+  elif staged "$page" && ! staged "$src" && ! staged .githooks/pre-commit; then echo "pre-commit: $page is built from $src. Edit $src instead." >&2; exit 1; fi
 done
 
 todo=
 for src in $(git ls-files '*_.html'); do
   page=${src%_.html}.html
-  if staged "$src" || [ ! -e "$page" ]; then todo="$todo $src"; fi
+  if staged "$src" || staged .githooks/pre-commit || [ ! -e "$page" ]; then todo="$todo $src"; fi
 done
 [ -n "$todo" ] || exit 0
 command -v npx >/dev/null || { echo "pre-commit: Node.js (npx) is needed to minify the pages." >&2; exit 1; }
 
+# also shortens top-level names, so only the source can be scripted from outside
+js='{"toplevel":true,"compress":{"passes":3,"ecma":2020},"format":{"ecma":2020}}'
 pids=
 for src in $todo; do ( # built from what is staged, not from unstaged edits
   name=$(basename "$src"); git show ":$src" > "$tmp/$name"
-  npx --yes --prefer-offline html-minifier-terser@7.2.0 --collapse-whitespace --conservative-collapse --remove-comments --minify-css true --minify-js true -o "$tmp/$name.min" "$tmp/$name"
+  npx --yes --prefer-offline html-minifier-terser@7.2.0 --collapse-whitespace --conservative-collapse --remove-comments --remove-attribute-quotes --collapse-boolean-attributes --minify-css true --minify-js "$js" -o "$tmp/$name.min" "$tmp/$name"
   [ "$(wc -c < "$tmp/$name.min")" -lt "$(wc -c < "$tmp/$name")" ]
 ) & pids="$pids $!"; done
 for p in $pids; do wait "$p" || { echo "pre-commit: minifying failed, nothing was committed." >&2; exit 1; }; done
