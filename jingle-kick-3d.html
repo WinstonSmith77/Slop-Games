@@ -27,16 +27,22 @@ const MOVES = { // at: when it lands, rec: recovery, reach: distance between the
   punch: { name: "Punch", pts: 1, high: false, at: 0.13, rec: 0.2, reach: 24, go: 30, cost: 7, push: 60, key: "punch" },
   body: { name: "Body kick", pts: 2, high: false, at: 0.24, rec: 0.3, reach: 32, go: 34, cost: 15, push: 90, key: "body" },
   head: { name: "Head kick", pts: 3, high: true, at: 0.36, rec: 0.36, reach: 31, go: 40, cost: 22, push: 110, key: "head" },
-  spin: { name: "Spinning kick", pts: 5, high: true, at: 0.62, rec: 0.42, reach: 33, go: 44, cost: 36, push: 160, key: "spin" }
+  spin: { name: "Spinning kick", pts: 5, high: true, at: 0.62, rec: 0.42, reach: 33, go: 44, cost: 36, push: 160, key: "spin" },
+  star: { name: "Jingle Kick", pts: 6, high: true, at: 0.52, rec: 0.55, reach: 33, go: 135, cost: 0, push: 190, key: "star" } // needs a full star bar
 };
 const BELTS = [["White", "#f7f7f2"], ["Yellow", "#ffd23c"], ["Green", "#2fae63"], ["Blue", "#2f6fd0"], ["Red", "#d92f3a"], ["Black", "#1a1a22"]];
 const RIVALS = [ // who guards which belt
-  { who: "ginger", name: "Lebkuchen-Lou", say: "Fresh from the oven and a bit crumbly.", pace: 0.9 },
-  { who: "snow", name: "Snow-Kwan", say: "Slow, but keeps a cool head.", pace: 0.92 },
-  { who: "deer", name: "Rudi", say: "Quick hooves. Watch the spinning kick.", pace: 1.06 },
-  { who: "nut", name: "Nussknacker Fritz", say: "A hard shell. Guards a lot.", pace: 1 },
+  { who: "ginger", name: "Lebkuchen-Lou", say: "Loves to punch. Keep your distance.", pace: 0.9 },
+  { who: "snow", name: "Snow-Kwan", say: "Slow, but waits behind a guard. Kick high.", pace: 0.92 },
+  { who: "deer", name: "Rudi", say: "Hops away, then spins. Be ready to duck.", pace: 1.06 },
+  { who: "nut", name: "Nussknacker Fritz", say: "A hard shell. Only high kicks crack it.", pace: 1 },
   { who: "krampus", name: "Krampus", say: "The master of the black belt.", pace: 1.04 }
 ];
+const STYLE = { // how often each one picks punch, body, head and spin, stands on guard, and dashes
+  santa: { hits: [0.12, 0.54, 0.26, 0.08], wall: 0.12, dash: 0.2 }, ginger: { hits: [0.45, 0.35, 0.16, 0.04], wall: 0.08, dash: 0.05 }, snow: { hits: [0.12, 0.58, 0.25, 0.05], wall: 0.24, dash: 0 },
+  deer: { hits: [0.1, 0.38, 0.3, 0.22], wall: 0.05, dash: 0.5 }, nut: { hits: [0.25, 0.45, 0.25, 0.05], wall: 0.28, dash: 0.05 }, krampus: { hits: [0.15, 0.37, 0.3, 0.18], wall: 0.12, dash: 0.35 }
+};
+const pickHit = (w, d) => { let r = Math.random(); const k = ["punch", "body", "head", "spin"].find((_, i) => (r -= w[i]) < 0) || "body"; return k === "punch" && d >= 24 ? "body" : k; };
 const LEVELS = ["Easy", "Normal", "Hard"];
 let level = clamp(load("level", 1), 0, 2), stage = clamp(load("stage", 0), 0, 5);
 const CORNER = ["#2f6fd0", "#d92f3a"]; // chung is blue, hong is red
@@ -59,7 +65,8 @@ function hiss(f0, f1, dur, vol, q = 1, attack = 0.01) { // filtered noise: air, 
 }
 const bell = (f, d = 0, v = 0.08) => { tone(f, f, 0.9, "sine", v, d); tone(f * 2.76, f * 2.76, 0.4, "sine", v * 0.35, d); };
 const sfx = {
-  swing: m => hiss(500, 1500 + m.pts * 250, 0.16 + m.pts * 0.02, 0.1, 1.4, 0.05), block: () => { tone(420, 180, 0.09, "square", 0.05); hiss(1800, 700, 0.08, 0.12); },
+  star: () => [1047, 1319, 1568, 2093].forEach((f, i) => bell(f, i * 0.07, 0.07)), swing: m => hiss(500, 1500 + m.pts * 250, 0.16 + m.pts * 0.02, 0.1, 1.4, 0.05), block: () => { tone(420, 180, 0.09, "square", 0.05); hiss(1800, 700, 0.08, 0.12); },
+  dash: () => hiss(1400, 500, 0.18, 0.09, 0.9, 0.03), combo: n => { for (let i = 0; i < Math.min(n, 5); i++) bell(880 * 1.122 ** (i * 2), 0.05 + i * 0.05, 0.05); },
   hit: m => { tone(150 + m.pts * 12, 42, 0.2, "triangle", 0.28); hiss(900, 200, 0.14, 0.28); if (m.high) bell(1175, 0.03, 0.06); },
   fall: () => { tone(90, 34, 0.3, "sine", 0.3); hiss(420, 160, 0.3, 0.2); }, cheer: v => { hiss(700, 1100, 1.3, 0.05 * v, 0.7, 0.25); hiss(1500, 1200, 1.1, 0.03 * v, 0.9, 0.3); },
   gong: () => { for (const [f, v] of [[98, 0.16], [147, 0.08], [233, 0.05], [311, 0.03]]) tone(f, f * 0.98, 1.8, "sine", v); }, beep: () => bell(784, 0, 0.05), foul: () => tone(220, 160, 0.35, "square", 0.05),
@@ -101,21 +108,31 @@ const POSE = {
   bow: pose(0, 21.5, 0.85, 0.35, 0, [1, 1.5, -3], [0, 1.5, 3], [6, 19, -6], [5, 19, 7]), calm: pose(0, 22, 0, 0.5, 0, [1, 1.5, -4], [0, 1.5, 4], [1, 20, -8], [0, 20, 9]),
   hurt: pose(-4, 19, -0.45, 0.6, 0, [7, 1.5, -2], [-10, 1.5, 4], [6, 28, -5], [2, 24, 9]), fly: pose(-5, 17, -1.0, 0.5, 0, [12, 12, -3], [6, 7, 4], [-4, 32, -8], [-6, 28, 10]), down: pose(-8, 4.5, -1.5, 0.5, 0, [12, 2.5, -4], [10, 2.5, 5], [-16, 3, -11], [-14, 3, 12]), kneel: pose(-3, 10, 0.3, 0.7, 0, [6, 1.5, -3], [-9, 1.5, 4], [8, 9, -2], [4, 8, 8]),
   win1: pose(0, 20, -0.06, 1.0, 0, [4, 1.5, -4], [-4, 1.5, 4], [8, 50, -4], [-6, 50, 8]), win2: pose(0, 26, -0.1, 1.0, 0, [5, 6, -4], [-6, 8, 4], [10, 54, -4], [-8, 54, 8]), sad: pose(0, 19.5, 0.4, 0.8, 0, [3, 1.5, -4], [-3, 1.5, 4], [5, 18, -3], [2, 17, 8]),
-  call: pose(0, 21.5, 0.05, 0.6, 0, [1, 1.5, -4], [0, 1.5, 4], [18, 36, -2], [0, 20, 9])
+  call: pose(0, 21.5, 0.05, 0.6, 0, [1, 1.5, -4], [0, 1.5, 4], [18, 36, -2], [0, 20, 9]),
+  rush: pose(3, 17.5, 0.42, 0.9, 0, [13, 3, -2], [-11, 2.5, 4], [13, 28, 1], [8, 24, 7]), back: pose(-3, 18, -0.28, 0.8, 0, [9, 2.5, -2], [-13, 3, 4], [10, 31, 0], [7, 27, 6])
 };
 const K = { // keyframes: time as a share of the landing time (1 = contact, 2 = recovered)
   punch: [[0, POSE.stand], [0.35, pose(1, 19.5, 0.05, 1.1, 0, FL, FR, [9, 29, 1], [1, 27, 7])], [0.85, pose(6, 18.5, 0.22, -0.5, 0, [11, 1.5, -2], FR, [4, 26, -5], [24, 31, 1])], [1.25, pose(6, 18.5, 0.2, -0.45, 0, [11, 1.5, -2], FR, [4, 26, -5], [23, 31, 1])], [2, POSE.stand]],
   body: [[0, POSE.stand], [0.5, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [9, 19, 7], [8, 32, -4], [1, 27, 9])], [0.88, pose(6, 21.5, -0.5, -0.9, 0, [4, 1.5, -2], [29, 28, 1], [6, 32, -7], [-6, 24, 8])], [1.2, pose(6, 21.5, -0.48, -0.9, 0, [4, 1.5, -2], [28, 28, 1], [6, 32, -7], [-6, 24, 8])], [1.55, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [10, 18, 6], [8, 32, -4], [1, 27, 9])], [2, POSE.stand]],
   head: [[0, POSE.stand], [0.5, pose(3, 21, -0.1, -0.1, 0, [5, 1.5, -2], [9, 23, 7], [8, 32, -4], [0, 27, 9])], [0.9, pose(7, 22.5, -0.75, -0.9, 0, [4, 1.5, -2], [25, 41, 1], [4, 31, -8], [-9, 24, 8])], [1.2, pose(7, 22.5, -0.72, -0.9, 0, [4, 1.5, -2], [25, 39, 0], [4, 31, -8], [-9, 24, 8])], [1.55, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [11, 19, 6], [8, 32, -4], [1, 27, 9])], [2, POSE.stand]],
-  spin: [[0, POSE.stand], [0.3, pose(1, 18, 0.15, 1.2, 1.1, [5, 1.5, -1], [-5, 1.5, 3], [7, 29, -2], [5, 28, 4])], [0.62, pose(3, 24, 0, 0.4, 3.5, [2, 4, -1], [6, 14, 3], [6, 30, -3], [4, 29, 4])], [0.8, pose(5, 27, -0.4, -0.4, 5.1, [2, 7, -1], [20, 34, 2], [3, 32, -8], [-6, 28, 8])], [0.96, pose(6, 26, -0.6, -0.8, 6.2, [3, 6, -1], [27, 40, 1], [4, 32, -8], [-8, 26, 8])], [1.15, pose(5, 22, -0.4, -0.7, TAU, [3, 1.5, -1], [23, 32, 1], [4, 32, -8], [-6, 26, 8])], [1.5, pose(2, 19.5, 0, 0.3, TAU, [6, 1.5, -2], [4, 8, 5], [8, 30, -3], [3, 27, 8])], [2, [...POSE.stand.slice(0, 4), TAU, ...POSE.stand.slice(5)]]]
+  spin: [[0, POSE.stand], [0.3, pose(1, 18, 0.15, 1.2, 1.1, [5, 1.5, -1], [-5, 1.5, 3], [7, 29, -2], [5, 28, 4])], [0.62, pose(3, 24, 0, 0.4, 3.5, [2, 4, -1], [6, 14, 3], [6, 30, -3], [4, 29, 4])], [0.8, pose(5, 27, -0.4, -0.4, 5.1, [2, 7, -1], [20, 34, 2], [3, 32, -8], [-6, 28, 8])], [0.96, pose(6, 26, -0.6, -0.8, 6.2, [3, 6, -1], [27, 40, 1], [4, 32, -8], [-8, 26, 8])], [1.15, pose(5, 22, -0.4, -0.7, TAU, [3, 1.5, -1], [23, 32, 1], [4, 32, -8], [-6, 26, 8])], [1.5, pose(2, 19.5, 0, 0.3, TAU, [6, 1.5, -2], [4, 8, 5], [8, 30, -3], [3, 27, 8])], [2, [...POSE.stand.slice(0, 4), TAU, ...POSE.stand.slice(5)]]],
+  star: [[0, POSE.stand], [0.22, pose(0, 14, 0.4, 0.9, 0, FL, FR, [-4, 22, -6], [-6, 20, 9])], [0.5, pose(3, 30, 0.1, 0.1, 0, [4, 17, -3], [10, 27, 5], [10, 40, -5], [2, 38, 10])], [0.85, pose(6, 32, -0.65, -0.9, 0, [1, 21, -4], [28, 41, 1], [5, 42, -8], [-10, 36, 8])], [1.15, pose(6, 29, -0.6, -0.9, 0, [2, 17, -4], [28, 38, 1], [5, 40, -8], [-10, 34, 8])], [1.5, pose(2, 14, 0.35, 0.5, 0, [8, 1.5, -3], [-7, 1.5, 5], [10, 22, -5], [2, 20, 9])], [2, POSE.stand]]
 };
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function keyed(list, t) { let i = 0; while (i < list.length - 2 && t > list[i + 1][0]) i++; const [a, p] = list[i], [b, q] = list[i + 1]; return blend(p, q, ease(clamp((t - a) / (b - a), 0, 1))); }
 
 /* ---------- the match ---------- */
 let state = "title", players = 1, fighters = [], phase = "intro", phaseT = 0, clock = ROUND, round = 1, golden = false, time = 0, slow = 0, shake = 0, cheer = 0, banner = null, pops = [], bits = [], result = null, overT = 0, guest = 0, moveId = 0;
+let gameT = 0, tape = [], blow = null, rep = null; // the last moments on tape, for the replay of a blow that ends a round
+const REP = { from: 1.5, before: 0.75, after: 0.6, rate: 0.42 }; REP.len = (REP.before + REP.after) / REP.rate;
+const replaying = () => !!rep && phase === "end" && state !== "over" && phaseT > REP.from && phaseT < REP.from + REP.len, repTime = () => rep.t - REP.before + (phaseT - REP.from) * REP.rate;
+function replayed() { // both fighters as they were at that moment
+  const t = repTime(); let i = 0; while (i < tape.length - 2 && tape[i + 1].t < t) i++; const a = tape[i], b = tape[Math.min(i + 1, tape.length - 1)], k = clamp((t - a.t) / (b.t - a.t || 1), 0, 1);
+  return fighters.map((f, j) => { const p = a.f[j], q = b.f[j]; return { ...f, x: mix(p.x, q.x, k), cur: Math.abs(p.cur[4] - q.cur[4]) > 3 ? q.cur : blend(p.cur, q.cur, k) }; });
+}
+const fill = (f, n) => { const was = f.star; f.star = Math.min(100, f.star + n); if (was < 100 && f.star === 100 && f.human) sfx.star(); };
 const ref = { cur: POSE.calm.slice(), x: 0, dir: 1, point: 0 };
-const newFighter = (i, who, name, human, pace) => ({ i, who, name, human, pace, dir: i ? -1 : 1, x: i ? 26 : -26, st: "idle", t: 0, m: null, len: 0, hit: false, slowed: 0, kx: 0, inv: 0, pts: 0, rounds: 0, energy: 100, buf: null, guard: false, duck: false, step: 0, cur: POSE.calm.slice(), stats: { hits: 0, blocks: 0 }, ai: { t: 0.5, want: 40, seen: 0, re: null, hold: 0, still: 0 } });
+const newFighter = (i, who, name, human, pace) => ({ i, who, name, human, pace, dir: i ? -1 : 1, x: i ? 26 : -26, st: "idle", t: 0, m: null, len: 0, hit: false, slowed: 0, kx: 0, inv: 0, pts: 0, rounds: 0, energy: 100, star: 0, buf: null, guard: false, duck: false, step: 0, dashT: 0, dashDir: 0, tap: { d: 0, t: 0 }, held: 0, chain: 0, chainT: 0, style: STYLE[who], cur: POSE.calm.slice(), stats: { hits: 0, blocks: 0, counters: 0, combo: 0 }, ai: { t: 0.5, want: 40, seen: 0, re: null, hold: 0, still: 0 } });
 function skillOf(f) { if (state === "title") return 0.55; return clamp(stage * 0.11 + level * 0.2, 0, 1); }
 function startMatch(n) {
   players = n; if (n === 1 && stage > 4) { stage = 0; save("stage", 0); }
@@ -124,35 +141,42 @@ function startMatch(n) {
   round = 1; result = null; state = "fight"; startRound(true);
 }
 function demo() { state = "title"; const r = RIVALS[Math.floor(rand(0, 5))]; fighters = [newFighter(0, "santa", "Santa", false, 1), newFighter(1, r.who, r.name, false, 1)]; round = 1; startRound(false); phase = "go"; }
-function place() { fighters.forEach(f => Object.assign(f, { x: f.i ? 26 : -26, st: "idle", t: 0, m: null, kx: 0, inv: 0, buf: null, guard: false, duck: false })); }
-function startRound(bow) { place(); fighters.forEach(f => { f.pts = 0; f.energy = 100; }); clock = ROUND; golden = false; phase = "intro"; phaseT = bow ? 0 : 1.3; banner = null; bits = []; pops = []; slow = 0; }
+function place() { fighters.forEach(f => Object.assign(f, { x: f.i ? 26 : -26, st: "idle", t: 0, m: null, kx: 0, inv: 0, buf: null, guard: false, duck: false, dashT: 0, chain: 0, chainT: 0 })); }
+function startRound(bow) { place(); fighters.forEach(f => { f.pts = 0; f.energy = 100; }); clock = ROUND; golden = false; phase = "intro"; phaseT = bow ? 0 : 1.3; banner = null; bits = []; pops = []; slow = 0; tape = []; rep = blow = null; }
 const say = (s, sub = "", len = 1.2) => { banner = { s, sub, t: len }; };
 const go = (f, st, len = 0) => { f.st = st; f.t = 0; f.len = len; f.m = null; if (f.cur[4] > Math.PI) f.cur[4] -= TAU; };
-function attack(f, k) { const m = MOVES[k]; if (f.energy < m.cost) return; f.energy -= m.cost; go(f, "atk"); f.m = m; f.hit = false; f.slowed = 0; f.id = ++moveId; f.guard = f.duck = false; f.buf = null; sfx.swing(m); }
+function attack(f, k) { const m = MOVES[k]; if (f.energy < m.cost || (k === "star" && f.star < 100)) return; f.energy -= m.cost; if (k === "star") { f.star = 0; sfx.star(); } go(f, "atk"); f.m = m; f.hit = false; f.slowed = 0; f.id = ++moveId; f.guard = f.duck = false; f.buf = null; sfx.swing(m); }
+function dash(f, dir) { // a quick hop. Backwards it stops at the edge of the mat
+  if (f.st !== "idle" || f.energy < 10 || f.dashT > -0.2) return;
+  const out = dir !== f.dir ? Math.max(0, RING - 3 - f.x * dir) * 6 : 130; f.energy -= 10; f.dashT = 0.2; f.dashDir = dir; f.guard = f.duck = false; f.kx = dir * Math.min(130, out); sfx.dash();
+  for (let i = 0; i < 12; i++) bits.push({ x: f.x + rand(-6, 6), y: 1, z: rand(-4, 6), vx: -dir * rand(10, 50), vy: rand(10, 40), vz: rand(-15, 15), t: rand(0.2, 0.5), c: "#cfe0ff" });
+}
 function press(f, k) { if (f && state === "fight") f.buf = { k, t: 0.2 }; }
 
 function brain(f, o, dt) { // the computer's decisions
-  const a = f.ai, s = skillOf(f), d = Math.abs(o.x - f.x), inp = { move: 0, guard: false, duck: false }; a.t -= dt; a.still -= dt;
-  if (o.st === "atk" && o.id !== a.seen) { a.seen = o.id; if (d < 48 && Math.random() < 0.18 + s * 0.6 + (f.who === "nut" ? 0.12 : 0)) a.re = { wait: mix(0.3, 0.1, s) * rand(0.8, 1.3), high: o.m.high, left: 0.4 }; }
-  if (a.re) { a.re.wait -= dt; if (a.re.wait <= 0) { if (a.re.high) inp.duck = true; else inp.guard = true; a.re.left -= dt; if (a.re.left <= 0 || o.st !== "atk") { a.re = null; if (d < 34 && Math.random() < 0.2 + s * 0.6) f.buf = { k: o.st === "atk" && Math.random() < s ? "head" : "body", t: 0.3 }; } return inp; } }
+  const a = f.ai, s = skillOf(f), d = Math.abs(o.x - f.x), inp = { move: 0, guard: false, duck: false }, room = RING - Math.abs(f.x) > 28 || Math.sign(f.x) === f.dir; a.t -= dt; a.still -= dt;
+  if (o.st === "atk" && o.id !== a.seen) { a.seen = o.id; if (d < (o.m === MOVES.star ? 110 : 48) && Math.random() < 0.18 + s * 0.6 + f.style.wall * 0.4) a.re = { wait: mix(0.3, 0.1, s) * rand(0.8, 1.3), high: o.m.high, left: 0.4, hop: o.m !== MOVES.star && room && Math.random() < f.style.dash }; }
+  if (a.re) { a.re.wait -= dt; if (a.re.wait <= 0) { if (a.re.hop) { a.re = null; dash(f, -f.dir); a.want = 27; a.t = mix(0.4, 0.2, s); return inp; } if (a.re.high) inp.duck = true; else inp.guard = true; a.re.left -= dt; if (a.re.left <= 0 || o.st !== "atk") { a.re = null; if (d < 34 && Math.random() < 0.2 + s * 0.6) f.buf = { k: o.st === "atk" && Math.random() < s ? "head" : "body", t: 0.3 }; } return inp; } }
   if (a.t <= 0) {
-    a.t = rand(0.3, 0.8) * mix(1.3, 0.6, s) / f.pace; a.want = Math.random() < 0.3 ? 46 : 27; a.hold = Math.random() < 0.12 + (f.who === "nut" ? 0.12 : 0) ? 1 : 0;
+    a.t = rand(0.3, 0.8) * mix(1.3, 0.6, s) / f.pace; a.want = Math.random() < 0.3 ? 46 : 27; a.hold = Math.random() < f.style.wall ? 1 : 0; if (d > 50 && a.want < 30 && Math.random() < f.style.dash) dash(f, f.dir);
     if (d < 34 && o.st !== "down" && o.inv <= 0.1 && Math.random() < mix(0.4, 0.88, s)) {
       const r = Math.random(), open = o.st === "atk" && o.hit;
-      f.buf = { k: o.guard ? "head" : o.duck ? "body" : open && f.energy > 60 && r < s ? "head" : r < 0.24 ? (d < 24 ? "punch" : "body") : r < 0.66 ? "body" : r < (f.who === "deer" ? 0.84 : 0.92 - s * 0.04) ? "head" : "spin", t: 0.2 };
+      f.buf = { k: o.guard ? "head" : o.duck ? "body" : open && f.energy > 60 && r < s ? "head" : pickHit(f.style.hits, d), t: 0.2 };
     }
   }
+  if (f.star === 100 && !f.buf && d < 85 && !o.duck && o.inv <= 0.1 && o.st !== "down" && Math.random() < dt * mix(0.5, 2, s)) f.buf = { k: "star", t: 0.3 };
   if (a.hold && d < 40) inp.guard = true;
   else if (Math.abs(d - a.want) > 3) inp.move = d > a.want ? f.dir : -f.dir;
   if (Math.abs(f.x) > RING - 14 && inp.move === Math.sign(f.x)) inp.move = 0;
   return inp;
 }
 function step(f, o, dt, strikes) {
-  f.t += dt; f.inv = Math.max(0, f.inv - dt); if (f.buf && (f.buf.t -= dt) <= 0) f.buf = null;
+  f.t += dt; f.inv = Math.max(0, f.inv - dt); f.dashT -= dt; if ((f.chainT -= dt) <= 0) f.chain = 0; if (f.buf && (f.buf.t -= dt) <= 0) f.buf = null;
   if (f.st !== "atk") f.energy = Math.min(100, f.energy + (f.guard ? 14 : 24) * dt);
   const inp = f.human ? control(f) : brain(f, o, dt);
   if (f.st === "atk") {
     const at = f.m.at / f.pace; if (f.t < at && Math.abs(o.x - f.x) > NEAR + 5) f.x += f.dir * f.m.go * dt;
+    if (f.m.pts > 1 && f.t > at * 0.45 && f.t < at) for (let i = f.m === MOVES.star ? 3 : 1; i--;) bits.push({ x: f.x + f.dir * f.cur[8] + rand(-2, 2), y: f.cur[9] + rand(-2, 2), z: f.cur[10], vx: rand(-8, 8), vy: rand(0, 20), vz: rand(-8, 8), t: rand(0.2, 0.5), c: f.m === MOVES.star ? LIGHTS[Math.floor(rand(0, 4))] : "#6f7ca8" });
     if (!f.hit && f.t >= at) { f.hit = true; strikes.push(f); }
     if (f.t >= at + f.m.rec + f.slowed) go(f, "idle");
   } else if (f.st === "hurt" && f.t > f.len) go(f, "idle"); else if (f.st === "down" && f.t > f.len) { go(f, "idle"); f.inv = 0.5; }
@@ -166,20 +190,23 @@ function step(f, o, dt, strikes) {
 }
 function strike(f, o) { // decide first, so that two blows landing together both count
   const m = f.m; if (Math.abs(o.x - f.x) > m.reach || o.st === "down" || o.inv > 0) return "miss";
-  if (m.high && o.duck) return "miss"; return !m.high && o.guard ? "block" : "hit";
+  if (m.high && o.duck) return "duck"; return !m.high && o.guard ? "block" : "hit";
 }
 function land(f, o, m, how) {
   const hx = o.x - o.dir * -4, hy = m.high ? 40 : 29;
   if (how === "miss") return;
-  if (how === "block") { o.kx = -o.dir * m.push * 0.5; o.stats.blocks++; o.energy = Math.min(100, o.energy + 8); f.slowed = 0.22; sfx.block(); burst(hx, hy, 6, "#cfe0ff"); pops.push({ s: "Blocked", x: o.x, y: 52, t: 0.7, c: "#cfe0ff", z: 22 }); return; }
-  f.pts += m.pts; f.stats.hits++; o.kx = -o.dir * m.push; f.score = 1; ref.dir = f.i ? 1 : -1; ref.point = 1.1;
+  if (how === "duck") { f.slowed = 0.14; fill(o, 16); pops.push({ s: "Dodged", x: o.x, y: 46, t: 0.7, c: "#cfe0ff", z: 22 }); return; }
+  if (how === "block") { o.kx = -o.dir * m.push * 0.5; o.stats.blocks++; fill(o, 14); o.energy = Math.min(100, o.energy + 8); f.slowed = 0.22; sfx.block(); burst(hx, hy, 6, "#cfe0ff"); pops.push({ s: "Blocked", x: o.x, y: 52, t: 0.7, c: "#cfe0ff", z: 22 }); return; }
+  const counter = o.st === "atk" && o.hit && o.t > o.m.at / o.pace + 0.03, pts = m.pts + (counter ? 1 : 0); // the rival has just missed or been blocked
+  f.pts += pts; f.stats.hits++; o.chain = 0; f.chain++; f.chainT = 2.6; f.stats.combo = Math.max(f.stats.combo, f.chain); if (counter) f.stats.counters++; if (m !== MOVES.star) fill(f, 6 + pts * 7); fill(o, m.pts * 4); blow = { t: gameT, x: hx, y: hy, m }; o.kx = -o.dir * m.push; ref.dir = f.i ? 1 : -1; ref.point = 1.1;
   if (m.high) { go(o, "down", m.pts > 3 ? 1.15 : 0.85); o.inv = 1; } else { go(o, "hurt", m.pts > 1 ? 0.32 : 0.24); o.inv = 0.45; }
   slow = m.pts > 3 ? 0.5 : m.high ? 0.32 : 0.07; shake = m.pts * 0.35; cheer = Math.min(1.6, cheer + m.pts * 0.3); sfx.hit(m); sfx.cheer(m.pts / 2); if (m.high) setTimeout(() => state === "fight" && sfx.fall(), 450);
-  burst(hx, hy, 8 + m.pts * 5, "#ffd166"); burst(hx, hy, 8, "#ffffff"); pops.push({ s: "+" + m.pts, x: o.x, y: 56, t: 1.1, c: CORNER[f.i], z: 34 + m.pts * 5 });
+  burst(hx, hy, 8 + m.pts * 5, "#ffd166"); burst(hx, hy, 8, "#ffffff"); pops.push({ s: "+" + pts, x: o.x, y: 56, t: 1.1, c: CORNER[f.i], z: 34 + m.pts * 5 }); if (counter) pops.push({ s: "Counter!", x: o.x, y: 48, t: 1.1, c: "#ffd166", z: 26 });
+  if (f.chain > 1) { if (m !== MOVES.star) fill(f, 5 * Math.min(f.chain, 5)); sfx.combo(f.chain); pops.push({ s: `Combo x${f.chain}`, x: f.x, y: 60, t: 1.2, c: "#ffd166", z: 24 + Math.min(f.chain, 6) * 2 }); }
 }
 const burst = (x, y, n, c) => { for (let i = 0; i < n; i++) bits.push({ x, y, z: rand(-2, 8), vx: rand(-60, 60), vy: rand(-20, 75), vz: rand(-30, 50), t: rand(0.3, 0.75), c }); };
 function endRound(w, why) {
-  phase = "end"; phaseT = 0; w.rounds++; w.ai.re = null; cheer = 1.6; sfx.gong(); sfx.cheer(3); say(`${w.name} wins round ${round}`, why, 2.6); fighters.forEach(f => { f.guard = f.duck = false; f.won = f === w; });
+  rep = blow && gameT - blow.t < 0.02 ? blow : null; phase = "end"; phaseT = 0; w.rounds++; w.ai.re = null; cheer = 1.6; sfx.gong(); sfx.cheer(3); say(`${w.name} wins round ${round}`, why, 2.6); fighters.forEach(f => { f.guard = f.duck = false; f.won = f === w; });
 }
 function finish() {
   const w = fighters.find(f => f.rounds === 2); result = { w, belt: 0 }; state = "over"; overT = 0; phase = "end";
@@ -188,7 +215,7 @@ function finish() {
 function update(dt) {
   if (state === "pause") return;
   time += dt; shake = Math.max(0, shake - dt * 4); cheer = Math.max(0, cheer - dt * 0.7); if (state === "over") overT += dt;
-  if (slow > 0) { slow -= dt; dt *= 0.28; }
+  if (slow > 0) { slow -= dt; dt *= 0.28; } gameT += dt;
   bits.forEach(b => { b.t -= dt; b.x += b.vx * dt; b.y = Math.max(0.5, b.y + b.vy * dt); b.z += b.vz * dt; b.vy -= 130 * dt; }); bits = bits.filter(b => b.t > 0); pops.forEach(p => { p.t -= dt; p.y += 14 * dt; }); pops = pops.filter(p => p.t > 0);
   if (banner && (banner.t -= dt) <= 0) banner = null; ref.point = Math.max(0, ref.point - dt);
   if (!fighters.length) return;
@@ -197,7 +224,7 @@ function update(dt) {
     const was = phaseT - dt, at = t => was < t && phaseT >= t; if (was <= 0) { say("Charyeot!", "Attention", 0.8); }
     if (at(0.9)) say("Kyeongnye!", "Bow", 0.8); if (at(1.9)) { say(`Round ${round}`, "Junbi! Get ready", 0.9); sfx.beep(); } if (at(2.9)) { say("Shijak!", "Begin", 0.8); sfx.gong(); phase = "go"; phaseT = 0; }
   } else if (phase === "break" && phaseT > 1.1) { place(); phase = "go"; phaseT = 0; say("Kyesok!", "Continue", 0.7); }
-  else if (phase === "end" && state === "fight" && phaseT > 2.8) { if (fighters.some(f => f.rounds === 2)) finish(); else { round++; startRound(false); } }
+  else if (phase === "end" && state === "fight" && phaseT > (rep ? REP.from + REP.len : 2.8)) { if (fighters.some(f => f.rounds === 2)) finish(); else { round++; startRound(false); } }
   else if (phase === "go") {
     if (!golden) { const was = Math.ceil(clock); clock = Math.max(0, clock - dt); if (state === "fight" && Math.ceil(clock) !== was && clock < 5 && clock > 0) sfx.beep(); }
     const strikes = [], out = fighters.filter(f => step(f, fighters[1 - f.i], dt, strikes)), res = strikes.map(f => [f, fighters[1 - f.i], f.m, strike(f, fighters[1 - f.i])]); res.forEach(r => land(...r));
@@ -207,15 +234,19 @@ function update(dt) {
     const lead = a.pts > b.pts ? a : b, diff = Math.abs(a.pts - b.pts);
     if (golden && diff) endRound(lead, "Golden point"); else if (diff >= GAP) endRound(lead, `${GAP} points ahead`);
     else if (clock <= 0 && !golden && slow <= 0) { if (diff) endRound(lead, `${lead.pts} to ${fighters[1 - lead.i].pts}`); else { golden = true; say("Golden point!", "The next point wins the round", 1.6); sfx.gong(); } }
-  } else if (phase === "end") fighters.forEach(f => { f.t += dt; });
+  } else if (phase === "end") {
+    fighters.forEach(f => { f.t += dt; f.x = clamp(f.x + f.kx * dt, -RING - 1, RING + 1); f.kx *= Math.exp(-6 * dt); if (f.st === "atk" && f.t > f.m.at / f.pace + f.m.rec) go(f, "idle"); });
+    if (replaying() && repTime() >= rep.t && repTime() - dt * REP.rate < rep.t) { burst(rep.x, rep.y, 34, "#ffd166"); sfx.hit(rep.m); shake = 1; }
+  }
   pushPoses(dt);
 }
+const struck = f => { const at = f.m.at / f.pace; return keyed(K[f.m.key], f.t < at ? f.t / at : 1 + (f.t - at) / (f.m.rec + f.slowed)); };
 function wanted(f) { // the pose a fighter is heading for
   if (phase === "intro") return phaseT > 0.9 && phaseT < 1.7 ? POSE.bow : phaseT < 1.9 ? POSE.calm : bounce(f);
-  if (phase === "end") { if (f.st === "down" && f.t < 1.4) return f.t < 0.25 ? POSE.fly : POSE.down; return f.won ? (Math.sin(time * 7 + f.i) > 0 ? POSE.win2 : POSE.win1) : POSE.sad; }
-  if (f.st === "atk") { const at = f.m.at / f.pace; return keyed(K[f.m.key], f.t < at ? f.t / at : 1 + (f.t - at) / (f.m.rec + f.slowed)); }
+  if (phase === "end") { if (f.st === "down" && f.t < 1.4) return f.t < 0.25 ? POSE.fly : POSE.down; if (f.st === "hurt" && f.t < 0.4) return POSE.hurt; if (f.st === "atk") return struck(f); return f.won ? (Math.sin(time * 7 + f.i) > 0 ? POSE.win2 : POSE.win1) : POSE.sad; }
+  if (f.st === "atk") return struck(f);
   if (f.st === "down") return f.t < 0.22 ? POSE.fly : f.t < f.len - 0.3 ? POSE.down : POSE.kneel;
-  return f.st === "hurt" ? POSE.hurt : f.guard ? POSE.guard : f.duck ? POSE.duck : bounce(f);
+  return f.st === "hurt" ? POSE.hurt : f.guard ? POSE.guard : f.duck ? POSE.duck : f.dashT > 0 ? (f.dashDir === f.dir ? POSE.rush : POSE.back) : bounce(f);
 }
 function bounce(f) { const p = POSE.stand.slice(), q = Math.abs(Math.sin(time * 5.2 + f.i * 1.3)), s = Math.sin(f.step); p[1] += q * 1.3 - 0.5; p[5] += s * 2.4; p[6] += Math.max(0, s) * 1.6; p[8] -= s * 2.4; p[9] += Math.max(0, -s) * 1.6; p[12] += q; p[15] += q; return p; }
 function pushPoses(dt) {
@@ -223,37 +254,54 @@ function pushPoses(dt) {
     const o = fighters[1 - f.i], room = Math.abs(o.x - f.x) - (f.st === "atk" && f.m.high ? 5 : 8); f.cur = blend(f.cur, wanted(f), 1 - Math.exp(-(f.st === "atk" ? 42 : 17) * dt));
     if (f.st === "atk" && o.st !== "down" && !(f.m.high && o.duck)) for (const i of [8, 14]) f.cur[i] = Math.min(f.cur[i], Math.max(6, room / CAST[f.who].size)); // a blow stops at the rival
   });
+  if (state === "fight" && (phase === "go" || (phase === "end" && rep && gameT < rep.t + REP.after + 0.1))) { tape.push({ t: gameT, f: fighters.map(f => ({ x: f.x, cur: f.cur })) }); while (phase === "go" && tape[0].t < gameT - 1) tape.shift(); }
   ref.x += ((fighters[0].x + fighters[1].x) / 2 - ref.x) * (1 - Math.exp(-1.5 * dt)); ref.cur = blend(ref.cur, ref.point > 0 ? POSE.call : phase === "intro" && phaseT > 0.9 && phaseT < 1.7 ? POSE.bow : POSE.calm, 1 - Math.exp(-12 * dt));
 }
 
 /* ---------- input ---------- */
-const keys = {}, touches = new Map(); let touchMode = false, needKeys = false;
-const SETS = [{ left: "KeyA", right: "KeyD", duck: "KeyS", guard: "KeyW", punch: "KeyR", head: "KeyT", body: "KeyF", spin: "KeyG" }, { left: "ArrowLeft", right: "ArrowRight", duck: "ArrowDown", guard: "ArrowUp", punch: "KeyI", head: "KeyO", body: "KeyK", spin: "KeyL" }];
+const keys = {}, touches = new Map(); let touchMode = false, padMode = false, needKeys = false;
+const SETS = [{ left: "KeyA", right: "KeyD", duck: "KeyS", guard: "KeyW", punch: "KeyR", head: "KeyT", body: "KeyF", spin: "KeyG", star: "KeyQ" }, { left: "ArrowLeft", right: "ArrowRight", duck: "ArrowDown", guard: "ArrowUp", punch: "KeyI", head: "KeyO", body: "KeyK", spin: "KeyL", star: "KeyU" }];
 function control(f) {
-  const sets = players === 1 ? SETS : [SETS[f.i]], on = k => sets.some(s => keys[s[k]]) || (players === 1 && [...touches.values()].includes(k));
-  return { move: (on("right") ? 1 : 0) - (on("left") ? 1 : 0), guard: on("guard"), duck: on("duck") };
+  const sets = players === 1 ? SETS : [SETS[f.i]], on = k => sets.some(s => keys[s[k]]) || pads.some((p, i) => p[k] && (players === 1 || i === f.i)) || (players === 1 && [...touches.values()].includes(k));
+  const move = (on("right") ? 1 : 0) - (on("left") ? 1 : 0);
+  if (move !== f.held) { f.held = move; if (move) { if (f.tap.d === move && time - f.tap.t < 0.28) { dash(f, move); f.tap.d = 0; } else f.tap = { d: move, t: time }; } } // two quick taps
+  return { move, guard: on("guard"), duck: on("duck") };
 }
+let pads = []; // what each gamepad holds down. The first one plays blue, the second one red
+function readPads() {
+  const list = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected && p.buttons.length > 9).slice(0, 2) : [], old = pads;
+  pads = list.map(p => { const b = i => !!p.buttons[i] && p.buttons[i].pressed, x = p.axes[0] || 0, y = p.axes[1] || 0; return { left: b(14) || x < -0.5, right: b(15) || x > 0.5, duck: b(13) || y > 0.6, guard: b(12) || y < -0.6 || b(4) || b(6), body: b(0), head: b(1), punch: b(2), spin: b(3), star: b(5) || b(7), start: b(9) }; });
+  pads.forEach((p, i) => { const was = old[i] || p, hit = k => p[k] && !was[k]; // a new pad has to let go first
+    if (Object.keys(p).some(hit)) { wakeAudio(); touchMode = false; padMode = true; } else return;
+    if (state === "title") { if (hit("body") || hit("start")) startMatch(1); else if (hit("spin")) startMatch(2); else if (hit("left")) setLevel(level - 1); else if (hit("right")) setLevel(level + 1); }
+    else if (state !== "fight") { if (hit("body") || hit("start")) next(); else if (hit("head") && (state === "pause" || overT > 0.8)) demo(); }
+    else if (hit("start")) togglePause(); else if (hit("body") && skipReplay()) return; else for (const k in MOVES) if (hit(k)) press(fighters[players === 1 ? 0 : i], k);
+  });
+}
+addEventListener("gamepaddisconnected", () => { if (padMode && state === "fight") state = "pause"; });
 const setLevel = l => { level = clamp(l, 0, 2); save("level", level); }, togglePause = () => { state = state === "fight" ? "pause" : state === "pause" ? "fight" : state; };
+const skipReplay = () => { if (state === "fight" && replaying()) { phaseT = REP.from + REP.len; return true; } return false; };
 function next() { if (state === "pause") state = "fight"; else if (state === "over" && overT > 0.8) startMatch(players); }
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); wakeAudio(); if (e.repeat) return; keys[e.code] = true;
+  if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); wakeAudio(); if (e.repeat) return; padMode = false; keys[e.code] = true;
   if (e.code === "KeyM") muted = !muted; if (e.code === "KeyN") musicOn = !musicOn; if (e.code === "KeyP") togglePause();
   if (e.code === "Escape") { if (state === "fight") state = "pause"; else if (state !== "title") demo(); return; }
   if (state === "title") { if (/^(Digit|Numpad)1$/.test(e.code)) startMatch(1); else if (/^(Digit|Numpad)2$/.test(e.code)) startMatch(2); else if (/^(Digit|Numpad)0$/.test(e.code)) { stage = 0; save("stage", 0); } else if (e.code === "ArrowLeft") setLevel(level - 1); else if (e.code === "ArrowRight") setLevel(level + 1); return; }
   if (state !== "fight") { if (e.code === "Space" || e.code === "Enter") next(); return; }
+  if ((e.code === "Space" || e.code === "Enter") && skipReplay()) return;
   SETS.forEach((s, i) => { for (const k in MOVES) if (s[k] === e.code) press(fighters[players === 1 ? 0 : i], k); });
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; touches.clear(); if (state === "fight") state = "pause"; });
 const BTN = { one: { x: 60, y: 520, w: 205, h: 54 }, two: { x: 285, y: 520, w: 205, h: 54 }, zero: { x: 180, y: 672, w: 190, h: 30 }, menu: { x: 535, y: 560, w: 130, h: 42 } }, LEVEL_BTN = LEVELS.map((_, i) => ({ x: 60 + i * 147, y: 588, w: 136, h: 34 }));
-const PAD = { left: { x: 18, y: 640, s: "Left" }, right: { x: 218, y: 640, s: "Right" }, guard: { x: 118, y: 560, s: "Guard" }, duck: { x: 118, y: 672, s: "Duck" }, punch: { x: 980, y: 560, s: "Punch" }, head: { x: 1086, y: 560, s: "Head" }, body: { x: 980, y: 666, s: "Body" }, spin: { x: 1086, y: 666, s: "Spin" } }; for (const k in PAD) { PAD[k].w = 96; PAD[k].h = 96; }
+const PAD = { left: { x: 18, y: 640, s: "Left" }, right: { x: 218, y: 640, s: "Right" }, guard: { x: 118, y: 560, s: "Guard" }, duck: { x: 118, y: 672, s: "Duck" }, punch: { x: 980, y: 560, s: "Punch" }, head: { x: 1086, y: 560, s: "Head" }, body: { x: 980, y: 666, s: "Body" }, spin: { x: 1086, y: 666, s: "Spin" }, star: { x: 874, y: 613, s: "Jingle" } }; for (const k in PAD) { PAD[k].w = 96; PAD[k].h = 96; }
 const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 cv.addEventListener("pointerdown", e => {
   e.preventDefault(); wakeAudio(); const r = cv.getBoundingClientRect(), p = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; if (e.pointerType === "touch") touchMode = true;
   if (state === "title") { LEVEL_BTN.forEach((b, i) => { if (inside(p, b)) setLevel(i); }); if (stage && inside(p, BTN.zero)) { stage = 0; save("stage", 0); } if (inside(p, BTN.one)) startMatch(1); else if (inside(p, BTN.two)) { if (e.pointerType === "touch") needKeys = true; else startMatch(2); } return; }
   if (state !== "fight") { if (inside(p, BTN.menu)) demo(); else next(); return; }
-  if (p.y < 90 && Math.abs(p.x - W / 2) < 70) { togglePause(); return; }
+  if (p.y < 90 && Math.abs(p.x - W / 2) < 70) { togglePause(); return; } if (skipReplay()) return;
   if (touchMode && players === 1) for (const k in PAD) if (inside(p, PAD[k])) { if (MOVES[k]) press(fighters[0], k); else touches.set(e.pointerId, k); }
 });
 for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => touches.delete(e.pointerId));
@@ -448,6 +496,7 @@ function look(dt) {
   const [a, b] = fighters, e = q => 1 - Math.exp(-q * dt), mid = (a.x + b.x) / 2, sep = b.x - a.x, near = slow > 0.1 ? 0.8 : 1;
   lens.x += (mid - lens.x) * e(4); lens.d += ((92 + Math.max(0, sep - 24) * 0.75) * near - lens.d) * e(slow > 0.1 ? 9 : 3);
   const won = phase === "end" && fighters.find(f => f.won); if (won && state !== "title") { lens.x += (won.x - lens.x) * e(2); }
+  if (replaying()) { const [p, q] = replayed(), k = (phaseT - REP.from) / REP.len, t = mix(0.8, -0.25, ease(k)) * (won && won.i ? -1 : 1), d = mix(84, 66, k), x = (p.x + q.x) / 2, s = Math.sin(time * 71) * shake * 0.8; return { eye: [x + Math.sin(t) * d + s, 27, Math.cos(t) * d], to: [x + s, 27, 0], fov: 0.82 }; }
   const sway = Math.sin(time * 0.23) * 0.1 + (state === "title" ? 0.12 : 0), q = shake * 0.8, sx = Math.sin(time * 71) * q, sy = Math.cos(time * 83) * q, off = state === "title" ? -lens.d * 0.3 : 0;
   return { eye: [lens.x + off + Math.sin(sway) * lens.d + sx, 37 + sy, Math.cos(sway) * lens.d], to: [lens.x + off + sx, 29 + sy, 0], fov: 0.82 };
 }
@@ -459,10 +508,11 @@ function scene(cam) {
   gl.depthMask(false); put(skyMesh, model(ex, ey, ez, 0, 0, 2000)); gl.depthMask(true); gl.uniform1f(solid.fogK, 0.00095);
   put(arena, ID); crowd.forEach((m, i) => put(m, model(0, Math.max(0, Math.sin(time * (5 + cheer * 5) + i * 1.7)) * (0.7 + cheer * 4.5), 0)));
   const rival = players === 1 && state !== "title" ? BELTS[Math.min(5, (result && result.belt ? result.belt - 1 : stage) + 1)][1] : BELTS[5][1], mine = players === 1 && state !== "title" ? BELTS[result && result.belt ? result.belt : Math.min(stage, 5)][1] : BELTS[5][1];
+  const again = replaying(), seen = again ? replayed() : fighters;
   rig(CAST.elf, ref.cur, ref.x, -44, ref.dir, "#1a1a22", -1, 1.35);
-  for (const f of fighters) rig(CAST[f.who], f.cur, f.x, 0, f.dir, f.i ? rival : mine, f.i, phase === "end" && f.won ? 1.1 : 0.35);
+  for (const f of seen) rig(CAST[f.who], f.cur, f.x, 0, f.dir, f.i ? rival : mine, f.i, phase === "end" && f.won && !again ? 1.1 : 0.35);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(solid.alpha, 0.3);
-  put(shadowMesh, model(ref.x, 0.3, -44, 0, 0, 8)); for (const f of fighters) put(shadowMesh, model(f.x + f.dir * f.cur[0], 0.35, 0, 0, 0, clamp(15 - f.cur[1] * 0.12, 9, 15)));
+  put(shadowMesh, model(ref.x, 0.3, -44, 0, 0, 8)); for (const f of seen) put(shadowMesh, model(f.x + f.dir * f.cur[0], 0.35, 0, 0, 0, clamp(15 - f.cur[1] * 0.12, 9, 15)));
   gl.blendFunc(gl.ONE, gl.ONE); const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
   for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 0.9 : 0.35, b.s);
   for (const b of bits) add(b.x, b.y, b.z, rgb(b.c), Math.min(1, b.t * 2.4), 4.5);
@@ -485,37 +535,40 @@ function hud() {
     rr(i ? W - 486 : 12, 12, 474, 74, 12, "rgba(36,48,79,.88)"); rr(i ? W - 92 - 20 + 10 : 12, 12, 90, 74, 12, CORNER[i]); text(String(f.pts), i ? W - 57 : 57, 64, 46, "#fff");
     text(f.name, x + s * 92, 40, 21, "#fff", al); for (let k = 0; k < 2; k++) { g.beginPath(); g.arc(x + s * (420 - k * 26), 33, 9, 0, TAU); g.fillStyle = k < f.rounds ? "#ffd166" : "rgba(255,255,255,.18)"; g.fill(); }
     const w = 340, ex = i ? W - 24 - 92 - w : 116; rr(ex, 56, w, 14, 6, "rgba(255,255,255,.16)"); const e = Math.max(12, w * f.energy / 100); rr(i ? ex + w - e : ex, 56, e, 14, 6, f.energy < 22 ? "#ff7a5c" : "#7ee0a1");
+    const full = f.star >= 100, u = w * f.star / 100, c = full && Math.sin(time * 9) > 0 ? "#fff" : "#ffd166"; rr(ex, 74, w, 7, 3, "rgba(255,255,255,.16)"); if (u > 6) rr(i ? ex + w - u : ex, 74, u, 7, 3, c);
+    if (full && f.human && state === "fight" && phase === "go") { const m = i ? W - 137 : 137; rr(m - 125, 92, 250, 30, 8, "rgba(36,48,79,.88)"); text(touchMode ? "Jingle Kick is ready!" : padMode && pads[i] ? "RB: Jingle Kick!" : `${players === 1 ? "Q or U" : i ? "U" : "Q"}: Jingle Kick!`, m, 113, 18, c); }
   });
   rr(W / 2 - 62, 12, 124, 74, 12, INK); text(golden ? "GOLD" : String(Math.ceil(clock)), W / 2, 58, golden ? 34 : 44, clock < 10 || golden ? "#ffd166" : "#fff"); text(`Round ${round}`, W / 2, 78, 14, "#9fb0d6");
   rr(W / 2 - 122, 90, 244, 22, 8, "rgba(36,48,79,.8)"); text(`Pause: P   ${muted ? "Sound on" : "Mute"}: M   Music ${musicOn ? "off" : "on"}: N`, W / 2, 105, 13, "#dfe7fa", "center", "normal");
-  if (touchMode && players === 1) { g.globalAlpha = 0.62; for (const k in PAD) button(PAD[k], PAD[k].s, MOVES[k] ? "#c42f3a" : INK, 20); g.globalAlpha = 1; }
-  else if (players === 1 && state === "fight" && stage === 0 && round === 1) { rr(W / 2 - 400, H - 42, 800, 30, 8, "rgba(36,48,79,.8)"); text("R punch 1    F body kick 2    T head kick 3    G spinning kick 5    W guards the body    S ducks high kicks", W / 2, H - 22, 15, "#fff"); }
+  if (touchMode && players === 1) { g.globalAlpha = 0.62; for (const k in PAD) if (k !== "star" || fighters[0].star >= 100) button(PAD[k], PAD[k].s, k === "star" ? "#b8860b" : MOVES[k] ? "#c42f3a" : INK, 20); g.globalAlpha = 1; }
+  else if (players === 1 && state === "fight" && stage === 0 && round === 1) { rr(W / 2 - 470, H - 42, 940, 30, 8, "rgba(36,48,79,.8)"); text((padMode ? "X punch 1    A body kick 2    B head kick 3    Y spinning kick 5    LB guards the body    Down ducks high kicks" : "R punch 1    F body kick 2    T head kick 3    G spinning kick 5    W guards the body    S ducks high kicks") + "    Tap twice to dash", W / 2, H - 22, 15, "#fff"); }
 }
 function ui(vp) {
   if (state === "title") {
     rr(36, 40, 478, 706, 16, "#fffaf0"); text("Jingle Kick 3D", 275, 110, 56, "#b3202e"); text("A Christmas taekwondo tournament", 275, 142, 19, INK, "center", "italic");
-    ["Punch 1 point   Body kick 2   Head kick 3   Spinning kick 5", "Guard stops punches and body kicks. Duck under the rest.", "Best of 3 rounds. 12 points ahead ends a round.", "Every kick costs energy. Stay on the mat!"].forEach((s, i) => text(s, 275, 180 + i * 24, 16, INK, "center", "normal"));
-    [["", "Move", "Guard", "Duck", "Punch", "Body", "Head", "Spin"], ["Blue", "A D", "W", "S", "R", "F", "T", "G"], ["Red", "← →", "↑", "↓", "I", "K", "O", "L"]].forEach((r, j) => { if (j) rr(56, 278 + j * 32, 438, 28, 6, j === 1 ? "#dfe9fb" : "#fbe0e0"); r.forEach((s, i) => text(s, i ? 78 + i * 55 : 64, 298 + j * 32, i && j ? 17 : 14, j ? CORNER[j - 1] : "#5a678c", i ? "center" : "left")); });
-    text("With one player, both sets of keys work.", 275, 396, 14, "#5a678c", "center", "normal");
+    ["Points: punch 1, body 2, head 3, spin 5, Jingle Kick 6", "Guard stops punches and body kicks. Duck under the rest.", "Strike right after a block or a miss: 1 extra point.", "Combos and blocks fill the gold bar for a Jingle Kick.", "Best of 3 rounds, 12 points ahead ends one. Stay on the mat!"].forEach((s, i) => text(s, 275, 172 + i * 23, 16, INK, "center", "normal"));
+    [["", "Move", "Guard", "Duck", "Punch", "Body", "Head", "Spin", "Jingle"], ["Blue", "A D", "W", "S", "R", "F", "T", "G", "Q"], ["Red", "← →", "↑", "↓", "I", "K", "O", "L", "U"]].forEach((r, j) => { if (j) rr(56, 278 + j * 32, 438, 28, 6, j === 1 ? "#dfe9fb" : "#fbe0e0"); r.forEach((s, i) => text(s, i ? 76 + i * 49 : 64, 298 + j * 32, i && j ? 17 : 13, j ? CORNER[j - 1] : "#5a678c", i ? "center" : "left")); });
+    text("Tap left or right twice to dash.", 275, 392, 14, INK); text("One player can use both sets of keys. Gamepads work too.", 275, 411, 14, "#5a678c", "center", "normal");
     text(stage > 4 ? "You wear the black belt! Start again from white?" : `Your belt: ${BELTS[stage][0]}.  Next rival: ${RIVALS[stage].name}`, 275, 438, 17); BELTS.forEach((b, i) => { g.globalAlpha = i <= stage ? 1 : 0.25; belt(62 + i * 72, 456, 64, b[1]); }); g.globalAlpha = 1;
     button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b"); LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? INK : "#e6e2d8"); text(LEVELS[i], b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
     text(needKeys ? "Two players need a keyboard. Press 2 to start." : "Press 1 or 2 to start, left or right for the level, or tap", 275, 650, 15, needKeys ? "#b3202e" : "#5a678c", "center", "normal"); if (stage) { rr(BTN.zero.x, BTN.zero.y, BTN.zero.w, BTN.zero.h, 7, "#e6e2d8"); text("0: back to white belt", 275, 692, 14, "#5a678c"); } text("P: pause   M: mute all   N: music on/off", 275, 728, 14, "#5a678c", "center", "normal"); return;
   }
   for (const p of pops) { const v = [p.x, p.y, 0, 1], q = [0, 1, 3].map(r => v.reduce((s, c, k) => s + vp[k * 4 + r] * c, 0)); g.globalAlpha = clamp(p.t * 3, 0, 1); outlined(p.s, (q[0] / q[2] * 0.5 + 0.5) * W, Math.max(150, (0.5 - q[1] / q[2] * 0.5) * H), p.z, p.c === CORNER[0] ? "#8ec0ff" : p.c === CORNER[1] ? "#ff9a9a" : p.c); } g.globalAlpha = 1;
   hud();
-  if (banner && state === "fight") { g.globalAlpha = clamp(banner.t * 5, 0, 1); outlined(banner.s, W / 2, 205, 66); if (banner.sub) outlined(banner.sub, W / 2, 245, 24); g.globalAlpha = 1; }
+  if (replaying()) { rr(W / 2 - 80, 150, 160, 44, 10, "#b3202e"); text("REPLAY", W / 2, 181, 26, "#fff"); outlined(touchMode ? "Tap to skip" : "Space to skip", W / 2, H - 40, 18, "#dfe7fa"); }
+  else if (banner && state === "fight") { g.globalAlpha = clamp(banner.t * 5, 0, 1); outlined(banner.s, W / 2, 205, 66); if (banner.sub) outlined(banner.sub, W / 2, 245, 24); g.globalAlpha = 1; }
   if (state === "fight" && players === 1 && phase === "intro" && round === 1 && phaseT < 1.9) outlined(`${RIVALS[stage].name}: "${RIVALS[stage].say}"`, W / 2, H - 70, 24, "#ffe9a8");
-  if (state === "pause") { g.fillStyle = "rgba(24,34,70,.5)"; g.fillRect(0, 0, W, H); rr(380, 250, 440, 380, 16, "#fffaf0"); text("Paused", W / 2, 340, 44, "#b3202e"); text("Space or tap to continue", W / 2, 395, 18, "#5a678c", "center", "normal"); }
+  if (state === "pause") { g.fillStyle = "rgba(24,34,70,.5)"; g.fillRect(0, 0, W, H); rr(380, 250, 440, 380, 16, "#fffaf0"); text("Paused", W / 2, 340, 44, "#b3202e"); text(padMode ? "A to continue, B for the menu" : "Space or tap to continue", W / 2, 395, 18, "#5a678c", "center", "normal"); }
   if (state === "over" && overT > 0.8) {
-    const { w, belt: b } = result; rr(340, 400, 520, 236, 16, "rgba(255,250,240,.96)");
-    text(players === 2 ? `${w.name} wins the match!` : b === 5 ? "Black belt! Champion!" : b ? `${BELTS[b][0]} belt earned!` : `${w.name} wins`, W / 2, 452, 36, "#b3202e"); if (b) belt(W / 2 - 70, 468, 140, BELTS[b][1]);
-    text(players === 2 ? `Next guest: ${RIVALS[guest % 5].name}` : b === 5 ? "Santa has beaten every rival. Merry Christmas!" : b ? `Next rival: ${RIVALS[stage].name}` : "Bow, breathe and try again.", W / 2, 508, 18); text(b === 5 ? "Space or tap to start again from the white belt" : "Space or tap for the next fight", W / 2, 536, 16, "#5a678c", "center", "normal");
+    const { w, belt: b } = result; rr(340, 376, 520, 260, 16, "rgba(255,250,240,.96)"); const tally = f => `${f.stats.hits} hits, ${f.stats.blocks} blocks, ${f.stats.counters} counters, best combo ${f.stats.combo}`;
+    text(players === 2 ? `${w.name} wins the match!` : b === 5 ? "Black belt! Champion!" : b ? `${BELTS[b][0]} belt earned!` : `${w.name} wins`, W / 2, 428, 36, "#b3202e"); if (b) belt(W / 2 - 70, 443, 140, BELTS[b][1]);
+    text(players === 2 ? `Next guest: ${RIVALS[guest % 5].name}` : b === 5 ? "Santa has beaten every rival. Merry Christmas!" : b ? `Next rival: ${RIVALS[stage].name}` : "Bow, breathe and try again.", W / 2, 482, 18); text(players === 2 ? fighters.map(f => `${f.name}: ${tally(f)}`).join("   ") : `You: ${tally(fighters[0])}`, W / 2, 509, players === 2 ? 13 : 16, INK, "center", "normal"); text(b === 5 ? "Space or tap to start again from the white belt" : "Space or tap for the next fight", W / 2, 536, 16, "#5a678c", "center", "normal");
   }
   if (state === "pause" || (state === "over" && overT > 0.8)) { button(BTN.menu, "Menu", INK); text("Esc for the menu", W / 2, 622, 14, "#5a678c", "center", "normal"); }
 }
 let lastDraw = performance.now(), last = performance.now();
 function draw() { const now = performance.now(), dt = Math.min(0.05, (now - lastDraw) / 1000); lastDraw = now; g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H); ui(scene(shot || look(dt))); }
-function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt); playMusic(); const shown = state + muted + musicOn; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; requestAnimationFrame(frame); }
+function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; readPads(); update(dt); playMusic(); const shown = state + muted + musicOn; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; requestAnimationFrame(frame); }
 demo(); requestAnimationFrame(frame);
 </script>
 </body>
