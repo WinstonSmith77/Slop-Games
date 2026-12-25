@@ -8,11 +8,13 @@
   html,body{margin:0;height:100%;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   body{display:flex;align-items:center;justify-content:center}
   canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
 </style>
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Rolandspurt 3D, a sled race through Christmas Stendal for one or two players. Press 1 or 2 to start."></canvas>
+<small>v1.1</small>
 <script>
 "use strict";
 const W = 1200, BAR = 46, MH = 740, H = BAR + MH, TAU = Math.PI * 2, LAPS = 5;
@@ -43,8 +45,19 @@ const track = (() => {
   return out;
 })();
 const N = track.length, LEN = N * GAP;
-const at = i => track[((Math.round(i) % N) + N) % N];
-const lane = (i, off) => { const p = at(i); return { x: p.x - Math.sin(p.a) * off, y: p.y + Math.cos(p.a) * off, a: p.a }; };
+const GATE = track.reduce((b, p, i) => Math.hypot(p.x - 599, p.y - 653) < Math.hypot(track[b].x - 599, track[b].y - 653) ? i : b, 0); // the magic gate, near the animal park
+const PARK = (() => { // the road through the big Tierpark behind the magic gate, open at both ends, far off the map
+  const C = [[-150,0],[0,0],[150,0],[320,20],[480,110],[610,250],[770,320],[940,280],[1060,160],[1210,100],[1370,130],[1500,230],[1660,270],[1820,270],[1980,270]].map(([x, y]) => [x + 6000, y + 6000]), raw = [], out = []; let need = 0;
+  for (let i = 1; i < C.length - 2; i++) for (let t = 0; t < 1; t += 0.01) { const [a, b, c, d] = [-1, 0, 1, 2].map(k => C[i + k]); raw.push([0, 1].map(k => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3))); }
+  for (let i = 0; i < raw.length - 1; i++) { const p = raw[i], q = raw[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]); while (need < l) { out.push({ x: p[0] + (q[0] - p[0]) * need / l, y: p[1] + (q[1] - p[1]) * need / l, lim: 54 }); need += GAP; } need -= l; }
+  // the end is a copy of the town road at the gate, so the bend behind the gate is in sight before the jump
+  out.length = 286; const e = out[285], f = out[284], o = track[GATE - 14], w = Math.atan2(e.y - f.y, e.x - f.x) - o.a, k = Math.cos(w), s = Math.sin(w);
+  for (let i = 1; i < 62; i++) { const q = track[GATE - 14 + i], x = q.x - o.x, y = q.y - o.y; out.push({ x: e.x + x * k - y * s, y: e.y + x * s + y * k, lim: 54 }); }
+  out.forEach((p, i) => { const q = out[Math.min(out.length - 1, i + 1)], o = out[Math.max(0, i - 1)]; p.a = Math.atan2(q.y - o.y, q.x - o.x); });
+  return out;
+})(), PARK_IN = 14, PARK_OUT = 285 + 14 + 3; // the same place as GATE + 3 in town
+const at = (i, r = track) => r === track ? track[((Math.round(i) % N) + N) % N] : r[clamp(Math.round(i), 0, r.length - 1)];
+const lane = (i, off, r = track) => { const p = at(i, r); return { x: p.x - Math.sin(p.a) * off, y: p.y + Math.cos(p.a) * off, a: p.a }; };
 const RIVER = [742, 888], onBridge = p => p.x > RIVER[0] - 14 && p.x < RIVER[1] + 14;
 const HALL = { x: 520, z: 130, len: 100 }, inHall = p => p.x > HALL.x - 4 && p.x < HALL.x + HALL.len + 4 && p.y < 220;
 const TOR = track.reduce((b, p) => Math.hypot(p.x - 1338, p.y - 592) < Math.hypot(b.x - 1338, b.y - 592) ? p : b), nearTor = (p, d) => Math.hypot(p.x - TOR.x, p.y - TOR.y) < d, narrow = p => onBridge(p) || inHall(p) || nearTor(p, 29); // the second gate, Tangermünder Tor
@@ -53,7 +66,7 @@ track.forEach((p, i) => { p.lim = 54; for (let k = -20; k <= 20; k++) if (narrow
 
 /* ---------- sound and storage ---------- */
 let ac = null, muted = false, best = 0;
-try { best = +localStorage.getItem("rolandspurt3d.bestlap.gates") || 0; } catch (e) {}
+try { best = +localStorage.getItem("rolandspurt3d.bestlap.tierpark2") || 0; } catch (e) {}
 function wakeAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} }
 function tone(f0, f1, dur, type, vol, delay = 0) {
   if (!ac || muted) return;
@@ -66,6 +79,8 @@ const bell = (f, d = 0, v = 0.08) => { tone(f, f, 0.9, "sine", v, d); tone(f * 2
 const sfx = {
   beep: () => bell(523), go: () => { tone(116, 112, 1.3, "sawtooth", 0.07); tone(174, 168, 1.3, "sawtooth", 0.05); },
   heart: () => { bell(1320, 0, 0.05); bell(1760, 0.07, 0.04); }, boost: () => tone(140, 620, 0.5, "sawtooth", 0.05),
+  magic: () => [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => bell(f, i * 0.055, 0.035)), // through the gate
+  animal: () => { const k = Math.floor(rand(0, 3)); if (k === 0) { tone(150, 70, 0.8, "sawtooth", 0.03); tone(96, 60, 0.9, "sawtooth", 0.03); } else if (k === 1) for (let i = 0; i < 3; i++) tone(520, 430, 0.12, "sawtooth", 0.012, i * 0.17); else tone(300, 520, 0.35, "triangle", 0.03); }, // a lion, a penguin, a deer
   bump: () => tone(130, 50, 0.12, "square", 0.05), lap: () => { bell(880); bell(1109, 0.12); },
   end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
 };
@@ -145,9 +160,9 @@ function startRace(n) {
   sleds = TEAMS.map((t, i) => {
     const s = -30 - grid[i] * 24, p = lane(s / GAP, grid[i] % 2 ? 15 : -15);
     return { id: i, ...t, human: i < n, x: p.x, y: p.y, a: p.a, vx: 0, vy: 0, idx: ((Math.round(s / GAP) % N) + N) % N, total: s, lap: 0, lapT: 0,
-      hearts: 1, boost: 0, done: 0, off: 0, wrong: 0, bumpT: 0, skill: [1, 1.02, 1.09, 1.05][i], line: rand(-12, 12), think: 0, trail: [], msg: null };
+      hearts: 1, boost: 0, done: 0, off: 0, wrong: 0, bumpT: 0, skill: [1, 1.02, 1.09, 1.05][i], line: rand(-12, 12), think: 0, trail: [], msg: null, road: track, base: 0, herd: null, warpAt: -9 };
   });
-  hearts = HEARTS.map(([i, o]) => ({ ...lane(i / 480 * N, o), t: 0 }));
+  hearts = [...HEARTS.map(([i, o]) => ({ ...lane(i / 480 * N, o), t: 0 })), ...[[70, 14], [150, -14], [230, 12]].map(([i, o]) => ({ ...lane(i, o, PARK), t: 0 }))];
   state = "race"; beat = 0; sfx.beep();
 }
 const ranking = () => [...sleds].sort((a, b) => (a.done && b.done) ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.total - a.total);
@@ -167,8 +182,8 @@ function control(c) {
 }
 function drive(c, dt) { // computer racers steer at a point further down the road
   c.think -= dt; if (c.think <= 0) { c.think = rand(1, 2.5); c.line = (c.id - 2) * 13 + rand(-7, 7); }
-  const sp = Math.hypot(c.vx, c.vy), p = lane(c.idx + 6 + sp / 30, c.line);
-  const err = wrapA(Math.atan2(p.y - c.y, p.x - c.x) - c.a), bend = Math.abs(wrapA(at(c.idx + 16).a - at(c.idx).a));
+  const sp = Math.hypot(c.vx, c.vy), p = lane(c.idx + 6 + sp / 30, c.line, c.road);
+  const err = wrapA(Math.atan2(p.y - c.y, p.x - c.x) - c.a), bend = Math.abs(wrapA(at(c.idx + 16, c.road).a - at(c.idx, c.road).a));
   if (bend < 0.15 && c.hearts > 0 && Math.random() < dt * LEVELS[level].boost) useBoost(c);
   return { turn: clamp(err * 4, -1, 1), gas: Math.abs(err) > 0.7 ? 0.35 : 1 };
 }
@@ -234,11 +249,12 @@ function moveSled(c, dt) {
   c.x += c.vx * dt; c.y += c.vy * dt;
 
   // Follow the road locally, so cutting across the map can never count
-  let bi = 0, bd = Infinity;
-  for (let k = -12; k <= 12; k++) { const p = at(c.idx + k), d = (p.x - c.x) ** 2 + (p.y - c.y) ** 2; if (d < bd) { bd = d; bi = k; } }
-  c.idx = (c.idx + bi + N) % N; c.total += bi * GAP;
-  const p = at(c.idx), nx = -Math.sin(p.a), ny = Math.cos(p.a);
+  let bi = 0, bd = Infinity; const was = c.idx, inTown = c.road === track;
+  for (let k = -12; k <= 12; k++) { if (!inTown && !c.road[c.idx + k]) continue; const p = at(c.idx + k, c.road), d = (p.x - c.x) ** 2 + (p.y - c.y) ** 2; if (d < bd) { bd = d; bi = k; } }
+  c.idx = inTown ? (c.idx + bi + N) % N : c.idx + bi; c.total += bi * GAP;
+  const p = at(c.idx, c.road), nx = -Math.sin(p.a), ny = Math.cos(p.a);
   c.off = (c.x - p.x) * nx + (c.y - p.y) * ny;
+  if (!inTown && c.idx === 0) { const d = (c.x - p.x) * ny - (c.y - p.y) * nx; if (d < 0) { c.x -= ny * d; c.y += nx * d; c.vx = c.vy = 0; } } // nobody backs out of the animal park
   const lim = p.lim;
   if (Math.abs(c.off) > lim) {
     const s = Math.sign(c.off), out = (c.vx * nx + c.vy * ny) * s;
@@ -257,13 +273,14 @@ function moveSled(c, dt) {
   else if (!end || Math.hypot(end[0] - c.x, end[2] - c.y) > 5) c.trail.push([c.x, bankY(c.off) + 0.95, c.y, -fy, fx]);
   if (c.trail.length > 90) c.trail.shift();
 
+  gates(c, was, dt);
   c.lapT += dt;
   if (c.total >= (c.lap + 1) * LEN && !c.done) {
     c.lap++;
     if (c.human) {
       const top = !best || c.lapT < best;
       c.msg = { s: c.lap === LAPS - 1 ? "Last lap!" : `Lap ${c.lap + 1}`, sub: c.lapT.toFixed(2) + " s" + (top ? ", best lap!" : ""), at: clock };
-      if (top) { best = c.lapT; record = true; try { localStorage.setItem("rolandspurt3d.bestlap.gates", best); } catch (e) {} }
+      if (top) { best = c.lapT; record = true; try { localStorage.setItem("rolandspurt3d.bestlap.tierpark2", best); } catch (e) {} }
       if (c.lap < LAPS) sfx.lap();
     }
     c.lapT = 0;
@@ -707,8 +724,9 @@ function rabbitAt(r) { // where a rabbit is now
   return { x: r.a.x + (r.b.x - r.a.x) * u, z: r.a.y + (r.b.y - r.a.y) * u, y: Math.abs(off) >= 70 ? 0 : bankY(off), up: run ? Math.sin(h * Math.PI) * 7 : 0, a: r.face + (back ? Math.PI : 0) + (run ? 0 : clamp((q - r.hops - 1) / 2, 0, 1) * Math.PI), jump: run && h > 0.08 && h < 0.92 ? 1 : 0 };
 }
 const ease3 = t => t * t * (3 - 2 * t);
-const beast = (c, legC, len, h, r, more) => make(m => { // four legs and a round body, looking along x
-  for (const s of [-1, 1]) for (const e of [-1, 1]) m.beam([e * len * 0.36, h, s * r * 0.5], [e * len * 0.38, 0, s * r * 0.55], r * 0.42, legC); for (let i = 0; i < 4; i++) m.ball((i / 3 - 0.5) * len * 0.72, h + r * 0.35, 0, r * (i === 1 || i === 2 ? 0.96 : 1.04), c); more(m, len * 0.5, h + r * 0.35, r); });
+const beast = (...q) => Object.assign(beastPose(0, ...q), { run: [beastPose(1, ...q), beastPose(-1, ...q)] }); // run: legs stretched out and gathered under the body
+const beastPose = (step, c, legC, len, h, r, more) => make(m => { // four legs and a round body, looking along x
+  for (const s of [-1, 1]) for (const e of [-1, 1]) m.beam([e * len * 0.36, h, s * r * 0.5], [e * len * 0.38 + e * step * h * (0.62 + s * 0.12), step ? h * 0.18 : 0, s * r * 0.55], r * 0.42, legC); for (let i = 0; i < 4; i++) m.ball((i / 3 - 0.5) * len * 0.72, h + r * 0.35, 0, r * (i === 1 || i === 2 ? 0.96 : 1.04), c); more(m, len * 0.5, h + r * 0.35, r); });
 const face3 = (m, x, y, w) => { for (const s of [-1, 1]) m.box(x, y, s * w, 1, 1.2, 0.9, "#1d2340"); };
 const ZOO_MESH = {
   stag: beast("#8a5a34", "#6b4327", 22, 11, 5, (m, x, y) => { m.beam([x - 3, y + 1, 0], [x + 4, y + 10, 0], 4.6, "#8a5a34"); m.ball(x + 5, y + 11.5, 0, 3.2, "#8a5a34"); m.beam([x + 6, y + 11, 0], [x + 11, y + 9.6, 0], 3, "#a87448"); m.ball(x + 11.6, y + 9.7, 0, 1.2, "#1d2340"); face3(m, x + 7, y + 12.6, 2.4); m.ball(-x - 1, y + 2, 0, 1.8, "#f4f1ea"); for (const s of [-1, 1]) { m.beam([x + 4, y + 14, s], [x + 1.5, y + 22, s * 6], 1.1, "#d8b98c"); m.beam([x + 1.5, y + 22, s * 6], [x + 4, y + 28, s * 5], 1, "#d8b98c"); m.beam([x + 2.6, y + 19, s * 4], [x + 8, y + 23, s * 5.6], 0.9, "#d8b98c"); m.beam([x + 4, y + 13, s * 2], [x + 2, y + 14.6, s * 5.6], 1.4, "#a87448"); } }),
@@ -727,6 +745,68 @@ const shadowMesh = make(m => { for (let i = 0; i < 16; i++) { const a = i / 16 *
 const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
   for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
   m.ball(-0.62, 0.42, 0.5, 0.045, "#fff6d8", 1); for (let i = 0; i < 160; i++) { const a = seeded(0, TAU), b = seeded(0.2, 1.4), s = seeded(0.0012, 0.0028); m.box(Math.cos(a) * Math.cos(b) * 0.95, Math.sin(b) * 0.95, Math.sin(a) * Math.cos(b) * 0.95, s, s, s, "#dfe8ff", 1); } });
+
+/* ---------- the magic gate and the big Tierpark behind it. It lies far off the map, on the road PARK ---------- */
+const parkBulbs = [], pbulb = (x, y, z, c, s = 9) => parkBulbs.push({ x, y, z, c: rgb(c), s, p: parkBulbs.length * 1.7 });
+const PORTALS = [{ r: track, i: GATE, word: "TIERPARK" }, { r: PARK, i: PARK_OUT, word: "STENDAL" }].map(q => ({ ...q, ...lane(q.i, 0, q.r) }));
+const portalMesh = PORTALS.map(p => make(m => m.at(p.x, 0, p.y, p.a, q => { // a glowing ring across the road
+  const at0 = (k, r) => [0, 20 + Math.sin(k / 28 * TAU) * r, Math.cos(k / 28 * TAU) * r];
+  for (let k = 0; k < 28; k++) { q.beam(at0(k, 64), at0(k + 1, 64), 7, k % 2 ? "#9a6be0" : "#6b43b8", 0.75); q.beam(at0(k, 58.5), at0(k + 1, 58.5), 2, "#bff4ff", 1); }
+  for (const s of [-1, 1]) { q.box(0, 0, s * 66, 16, 16, 14, "#7d86a8", 0, SNOW); q.ball(0, 90, s * 34, 4, "#ffd166", 0.9); q.beam([0, 72, s * 34], [0, 88, s * 34], 2, "#6b43b8", 0.5); }
+  q.box(0, 87, 0, 3, 17, 62, "#2c1f63", 0.5); letters(q, p.word, -1.8, 90.6, 0, 1.25, "#fff3c8", 1); letters(q, p.word, 1.8, 90.6, 0, 1.25, "#fff3c8", -1);
+})));
+const portalDisc = make(m => { for (let k = 0; k < 28; k++) { const e = j => [0, 20 + Math.sin(j / 28 * TAU) * 58, Math.cos(j / 28 * TAU) * 58]; m.tri([0, 20, 0], e(k), e(k + 1), k % 2 ? "#a887ff" : "#7fd8ff", 1); } });
+const PARK_LEN = PARK.length * GAP, alongPark = (s, off) => { // like lane, but smooth between the samples
+  const i = clamp(Math.floor(s / GAP), 0, PARK.length - 2), f = clamp(s / GAP - i, 0, 1), a = lane(i, off, PARK), b = lane(i + 1, off, PARK); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, a: a.a + wrapA(b.a - a.a) * f }; };
+const parkClear = (x, z, d) => PARK.every(p => Math.hypot(p.x - x, p.y - z) > d);
+// animals that live beside the road: kind, place along the road, sideways, direction, size
+const RESIDENTS = [["llama", 190, -128, 1, 1.5], ["llama", 225, -140, 2, 1.3], ["doe", 330, 130, -2, 1.5], ["stag", 372, 146, -1.6, 1.6], ["doe", 410, 128, -1, 1.2], ["lion", 610, -140, 1.2, 1.9], ["lion", 655, -132, 2, 1.5],
+  ...Array.from({ length: 9 }, (_, i) => ["penguin", 830 + i * 17, 124 + i * 7 % 18, -1.6 + i % 3 * 0.3, 1.5 + i % 4 * 0.18]), ["stag", 1090, -132, 1.7, 1.6], ["doe", 1130, -146, 1.2, 1.4], ["llama", 1290, 130, -1.7, 1.6], ["llama", 1325, 142, -1.2, 1.4], ["lion", 1470, 138, -1.6, 1.9], ["penguin", 1560, -122, 1.6, 1.7], ["penguin", 1582, -128, 1.4, 1.5]].map(([kind, s, off, a, k], i) => ({ kind, ...alongPark(s, off), turn: alongPark(s, off).a + a, k, i }));
+const parkMesh = make(m => {
+  let s0 = 11; const rnd = (a, b) => { s0 = (s0 * 16807) % 2147483647; return a + s0 / 2147483647 * (b - a); }, wood = "#7a5236", dark = "#5a3826", [X, Z] = [PARK[PARK.length >> 1].x, PARK[PARK.length >> 1].y];
+  m.quad([X - 3500, 0, Z - 3500], [X + 3500, 0, Z - 3500], [X + 3500, 0, Z + 3500], [X - 3500, 0, Z + 3500], "#a9bbe0");
+  const offs = [-70, -58, -48, -35, -17, 0, 17, 35, 48, 58, 70], cols = ["#dbe6fa", "#e4ecfb", "#cfdbf3", "#8e9fc6", "#8e9fc6", "#8e9fc6", "#8e9fc6", "#cfdbf3", "#e4ecfb", "#dbe6fa"], rib = i => offs.map(o => { const q = lane(i, o, PARK); return [q.x, Math.abs(o) === 70 ? 0 : bankY(o), q.y]; });
+  for (let i = 0; i < PARK.length - 1; i++) { const a = rib(i), b = rib(i + 1); for (let k = 0; k < 10; k++) m.quad(a[k], a[k + 1], b[k + 1], b[k], k > 2 && k < 7 && i % 8 < 4 ? "#8899c1" : cols[k]); }
+  for (let i = 4; i < PARK.length - 3; i += 6) { const p = PARK[i]; m.at(p.x, 0.8, p.y, p.a, q => q.quad([-8, 0, -1], [8, 0, -1], [8, 0, 1], [-8, 0, 1], "#f7faff", 0.8)); }
+  for (const s of [-1, 1]) { // the fence behind the running animals, and strings of lights beside the road
+    let old = null; for (let d = 0; d < PARK_LEN - 8; d += 14) { const p = alongPark(d, s * 112); m.box(p.x, 0, p.y, 2, 13, 2, dark, 0, SNOW); if (old) for (const y of [4.5, 10]) m.beam([old.x, y, old.y], [p.x, y, p.y], 1.3, wood); old = p; }
+    old = null; for (let d = 10, n = 0; d < PARK_LEN - 8; d += 60, n++) { const p = alongPark(d, s * 63), top = 30; m.tube(p.x, 0, p.y, 1.3, 1, 31, 5, "#6b4a36"); m.ball(p.x, 32, p.y, 2, "#fff");
+      if (old) { const pt = t => [old.x + (p.x - old.x) * t, top - Math.sin(t * Math.PI) * 6, old.y + (p.y - old.y) * t]; for (let k = 0; k < 5; k++) { m.beam(pt(k / 5), pt((k + 1) / 5), 0.5, "#2b3557"); pbulb(...pt((k + 0.5) / 5), LIGHTS[(n + k) % 4]); } } old = p; }
+  }
+  for (const [d, off] of [[205, -165], [375, 178], [1110, -172], [1310, 172]]) { const p = alongPark(d, off); m.at(p.x, 0, p.y, p.a, q => { q.box(0, 0, 0, 46, 22, 26, wood); q.box(0, 0, -Math.sign(off) * 13.4, 15, 15, 1, WARM, 0.85); }); m.at(p.x, 22, p.y, p.a + Math.PI / 2, q => q.roof(0, 0, 0, 34, 14, 52, SNOW, wood)); pbulb(p.x, 18, p.y, "#ffd98a", 60); const h = alongPark(d + 46, off * 0.84); m.ball(h.x, 5, h.y, 6, "#d9b45a"); m.ball(h.x + 5, 4, h.y + 3, 5, "#cfa84c"); } // stables and hay
+  for (const [d, off] of [[600, -172], [645, -180], [690, -168], [1450, 176], [1500, 170]]) { const p = alongPark(d, off), h = rnd(22, 42), r = rnd(18, 27); m.tube(p.x, 0, p.y, r, r * 0.6, h, 7, "#8d92a6"); m.tube(p.x, h, p.y, r * 0.62, r * 0.2, 3, 7, SNOW); } // lion rocks
+  { const p = alongPark(900, 168), e = (t, r) => [p.x + Math.cos(t / 24 * TAU) * r, 0.7, p.y + Math.sin(t / 24 * TAU) * r * 0.8]; for (let k = 0; k < 24; k++) { m.tri([p.x, 0.7, p.y], e(k, 44), e(k + 1, 44), "#4f9be0", 0.4); m.quad(e(k, 44), e(k + 1, 44), e(k + 1, 48), e(k, 48), "#fff", 0.2); } for (const [d, h] of [[830, 26], [880, 38], [945, 30], [985, 20]]) { const q = alongPark(d, 222); m.tube(q.x, 0, q.y, 20, 8, h, 6, "#dfeaff"); } } // penguin pool with icebergs
+  for (let i = 0, n = 0; i < 1500 && n < 330; i++) { const p = PARK[Math.floor(rnd(0, PARK.length))], x = p.x + rnd(-620, 620), z = p.y + rnd(-620, 620); if (!parkClear(x, z, 235)) continue; pine3(m, x, z, rnd(1, 2.4)); n++; }
+  for (let i = 0; i < 16; i++) { const p = alongPark(120 + i * 105, (i % 2 ? 1 : -1) * 190); if (!parkClear(p.x, p.y, 150) || i === 7) continue; pine3(m, p.x, p.y, 2.1); for (let k = 0; k < 12; k++) { const q = k / 12, a = k * 2.4, r = (1 - q) * 29 + 2; pbulb(p.x + Math.cos(a) * r, 16 + q * 72, p.y + Math.sin(a) * r, LIGHTS[k % 4], 12); } } // lit trees
+});
+// the animals that gallop along with each player: kind, sideways, how far ahead of the sled, size
+const HERD = [["stag", 82, 78, 1.5], ["doe", 96, 48, 1.4], ["doe", 80, 26, 1.1], ["llama", 99, 112, 1.4], ["rabbit", 76, 128, 1.7], ["lion", -84, 66, 1.6], ["llama", -98, 34, 1.4], ["penguin", -78, 104, 1.5], ["penguin", -90, 122, 1.3], ["penguin", -79, 142, 1.4], ["rabbit", -77, 24, 1.6]];
+function runHerd(c, dt) { // they wait at the roadside, then keep pace with the sled as far as the second gate
+  const s = c.idx * GAP, sp = Math.hypot(c.vx, c.vy); c.herd = c.herd || HERD.map(([kind, off, ahead, k], i) => ({ kind, off: off + Math.sign(off) * c.id * 5, ahead: ahead + c.id * 9, k, p: i * 1.9 + c.id, s: s + ahead + 40, v: 0 }));
+  for (const h of c.herd) {
+    const want = Math.min(PARK_LEN - 20, s + h.ahead + Math.sin(time * 0.9 + h.p) * 20), v = want > h.s ? clamp((want - h.s) * 2.5 + sp * 0.8, 0, 420) : clamp(sp + (want - h.s) * 2.5, 0, 420); h.v += (v - h.v) * (1 - Math.exp(-7 * dt)); h.s = Math.min(PARK_LEN - 20, h.s + h.v * dt);
+    if (h.kind === "penguin" && h.v > 60 && Math.random() < dt * 14) { const p = alongPark(h.s - 8, h.off); bits.push({ x: p.x, y: p.y, vx: rand(-30, 30), vy: rand(-30, 30), t: rand(0.2, 0.5), color: "#fff" }); }
+  }
+  if (c.human && Math.random() < dt * 0.7) sfx.animal();
+}
+function putHerd(c) {
+  for (const h of c.herd || []) {
+    const p = alongPark(h.s, h.off), go = Math.min(1, h.v / 90), g = time * (h.kind === "rabbit" ? 9 : 12) + h.p, up = Math.abs(Math.sin(g)) * go;
+    if (h.kind === "penguin") put(ZOO_MESH.penguin, model(p.x, go * 5.5, p.y, p.a + Math.sin(g * 0.3) * 0.15, -1.3 * go, h.k)); // on its belly
+    else if (h.kind === "rabbit") put(rabbitMesh[h.off > 0 ? 0 : 1][up > 0.35 ? 1 : 0], model(p.x, up * 11, p.y, p.a, Math.cos(g) * Math.sign(Math.sin(g)) * 0.25 * go, h.k));
+    else { const z = ZOO_MESH[h.kind]; put(go > 0.3 ? z.run[Math.sin(g) > 0 ? 0 : 1] : z, model(p.x, up * 5, p.y, p.a, Math.sin(g * 2) * 0.09 * go, h.k)); }
+  }
+}
+function warp(c, road, i, total) { // through a gate: same speed and same place across the road, new direction
+  const turn = wrapA(road[i].a - at(c.idx, c.road).a), k = Math.cos(turn), s = Math.sin(turn), p = lane(i, clamp(c.off, -48, 48), road), burst = q => { for (let n = 0; n < 26; n++) bits.push({ x: q.x + rand(-14, 14), y: q.y + rand(-14, 14), vx: rand(-110, 110), vy: rand(-110, 110), t: rand(0.3, 0.9), color: n % 2 ? "#a887ff" : "#7fd8ff" }); };
+  burst(c); [c.vx, c.vy] = [c.vx * k - c.vy * s, c.vx * s + c.vy * k]; c.a = wrapA(c.a + turn); c.a = wrapA(c.a - wrapA(c.a - p.a) * 0.35); c.x = p.x; c.y = p.y; c.idx = i; c.road = road; c.total = total; c.trail.push(null); c.wrong = 0; c.herd = null; if (c.cam) c.cam.a += turn; burst(c);
+  if (c.human) { c.warpAt = clock; sfx.magic(); c.msg = road === PARK ? { s: "Tierpark!", sub: "Run with the animals", at: clock } : { s: "Back in Stendal", sub: "", at: clock }; }
+}
+function gates(c, was, dt) { // was: the place on the road before this step
+  if (c.road === track) { if (was < GATE && was > GATE - 30 && c.idx >= GATE && c.idx < GATE + 30) { c.base = c.total; warp(c, PARK, PARK_IN, c.base); } return; }
+  c.total = c.base + (c.idx - PARK_IN) / (PARK_OUT - PARK_IN) * 3 * GAP; // the park counts as the few metres between the two sides of the gate
+  if (c.idx >= PARK_OUT) warp(c, track, GATE + 3, c.base + 3 * GAP); else if (c.human) runHerd(c, dt);
+}
 
 /* ---------- camera and frame ---------- */
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
@@ -763,7 +843,7 @@ function follow(c, dt) {
   const d = 74 + k.zoom * 12, fx = Math.cos(k.a), fz = Math.sin(k.a);
   const ex = c.x - fx * d; let ez = c.y - fz * d; // keep the camera between the walls of the gate
   if (ez < 260) { const half = 32 + Math.max(0, HALL.x - ex, ex - HALL.x - HALL.len); ez = clamp(ez, HALL.z - half, HALL.z + half); }
-  return { eye: [ex, 40 + k.y * 0.5, ez], to: [c.x + fx * 48, 13, c.y + fz * 48], fov: (players === 2 ? 1.2 : 1.02) + k.zoom * 0.14 };
+  return { eye: [ex, 40 + k.y * 0.5, ez], to: [c.x + fx * 48, 13, c.y + fz * 48], fov: (players === 2 ? 1.2 : 1.02) + k.zoom * 0.14, gate: clamp((clock - c.warpAt - 0.8) / 0.8, 0, 1) };
 }
 // Both boats follow one long loop between the bridges: down the west side, round, up the east side, round again
 const BOAT_LOOP = 640 + TAU * 30;
@@ -777,7 +857,8 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   const vp = camera(cam.eye, cam.to, cam.fov, v.w / v.h), [ex, ey, ez] = cam.eye;
   gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.vp, false, vp); gl.uniform3f(solid.cam, ex, ey, ez); gl.uniform3f(solid.fog, ...FOG); gl.uniform1f(solid.alpha, 1); gl.uniform1f(solid.fogK, 0);
   gl.depthMask(false); put(skyMesh, model(ex, ey, ez, 0, 0, 2000)); gl.depthMask(true); gl.uniform1f(solid.fogK, 0.00085);
-  put(city, ID);
+  const far = ex > 3000; put(far ? parkMesh : city, ID); portalMesh.forEach((m, i) => { if (far === (i === 1)) put(m, ID); }); // far: this camera is in the animal park behind the gate
+  if (far) { for (const q of RESIDENTS) if (Math.hypot(q.x - ex, q.y - ez) < 900) put(ZOO_MESH[q.kind], model(q.x, q.kind === "penguin" ? Math.abs(Math.sin(time * 5 + q.i)) * 3 : 0, q.y, q.turn + Math.sin(time * 0.7 + q.i) * 0.35, 0, q.k)); sleds.forEach(putHerd); }
   put(wheelMesh, model(985, WHEEL.y, 280, WHEEL.a, time * 0.2));
   for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10, q = Math.cos(a) * WHEEL.r; put(cabins[i % 4], model(985 + q * Math.cos(WHEEL.a), WHEEL.y + Math.sin(a) * WHEEL.r, 280 + q * Math.sin(WHEEL.a), WHEEL.a)); }
   boatMesh.forEach((m, i) => put(m, boatAt(time * 8 + i * BOAT_LOOP / 2)));
@@ -790,14 +871,16 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   if (live) {
     hearts.forEach((h, i) => { if (h.t <= 0) put(heartMesh, model(h.x, 13 + Math.sin(time * 3 + i) * 2, h.y, time * 2 + i)); });
     sleds.forEach((c, i) => put(sledMesh[i], model(c.x, bankY(c.off), c.y, c.a, Math.sin(time * 17 + i) * 0.012 * Math.min(1, Math.hypot(c.vx, c.vy) / 90))));
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(solid.alpha, 0.32); put({ vao: tvao, n: trailN }, ID);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(solid.alpha, 0.32); put({ vao: tvao, n: trailN }, ID); if (far) for (const c of sleds) for (const h of c.herd || []) { const q = alongPark(h.s, h.off); put(shadowMesh, model(q.x, 0.9, q.y, 0, 0, 13 * h.k)); }
     sleds.forEach(c => put(shadowMesh, model(c.x, bankY(c.off) + 0.9, c.y, c.a, 0, 17))); hearts.forEach(h => { if (h.t <= 0) put(shadowMesh, model(h.x, 1.2, h.y, 0, 0, 7)); }); for (const [, q] of hop) put(shadowMesh, model(q.x, q.y + 0.9, q.z, 0, 0, 6.5 - q.up * 0.3));
   }
+  { const q = PORTALS[far ? 1 : 0]; gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(solid.alpha, (0.3 + Math.sin(time * 3) * 0.08) * (cam.gate ?? 1)); put(portalDisc, model(q.x, 0, q.y, q.a)); }
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
   const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
   for (const s of [-1, 1]) { add(trainEnd + 17, RAIL.y + 4, RAIL.z + s * 2.4, [1, 0.95, 0.75], 0.9, 24); add(trainX - 17, RAIL.y + 4, RAIL.z + s * 2.4, [1, 0.95, 0.75], 0.9, 24); }
   { const k = Math.min(1, Math.abs(trainV) / 350), tail = trainV > 0 ? trainX - 17 : trainEnd + 17, d = -Math.sign(trainV); if (k > 0.1) for (let i = 0; i < 60; i++) { const t = (time * 1.6 + i * 0.618) % 1; add(tail + d * t * 170 * k, RAIL.y + 1 + (i * 7 % 13) * (0.3 + t), RAIL.z + ((i * 37) % 26 - 13) * (0.4 + t * 1.3), [0.85, 0.92, 1], 0.42 * k * (1 - t), 7 + t * 12); } } // whirled up snow
-  for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
+  { const q = PORTALS[far ? 1 : 0]; for (let k = 0; k < 150; k++) { const t = (time * 0.35 + k / 150) % 1, a = k * 2.4 + time * 1.6 + t * 5, r = 60 * (1 - t), y = 20 + Math.sin(a) * r; if (y > 1) add(q.x - Math.sin(q.a) * Math.cos(a) * r, y, q.y + Math.cos(q.a) * Math.cos(a) * r, k % 3 ? [0.66, 0.5, 1] : [0.5, 0.9, 1], 0.75 * Math.min(1, t * 5) * (cam.gate ?? 1), 6 + t * 8); } } // sparks swirl into the gate
+  for (const b of far ? parkBulbs : bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
   for (let k = 0; k < 70; k++) { const t = (time * 0.42 + k / 70) % 1, a = k * 2.4, h = 96 * 4 * t * (1 - t), w = t * (3 + k % 7) * 1.5; add(FOUNTAIN[0] + Math.cos(a) * w, 3 + h, FOUNTAIN[1] + Math.sin(a) * w, [0.7, 0.88, 1], 0.4, 9 + t * 7); } // lake fountain
   steam.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
   if (live) { for (const b of bits) add(b.x, 4 + (0.5 - b.t) * 16, b.y, rgb(b.color), b.t * (b.color === "#fff" ? 1.2 : 0.7), b.color === "#fff" ? 6 : 8); for (const c of sleds) for (const s of [-4, 4]) add(c.x + Math.cos(c.a) * 18 - Math.sin(c.a) * s, 9 + bankY(c.off), c.y + Math.sin(c.a) * 18 + Math.cos(c.a) * s, [1, 0.85, 0.5], 0.7, 11); }
@@ -812,7 +895,7 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   gl.disable(gl.BLEND); gl.depthMask(true);
   return vp;
 }
-const SIGNS = [["Uenglinger Tor", HALL.x + 50, 150, HALL.z + 40], ["Weihnachtsmarkt", 385, 52, 335], ["Marienkirche", 672, 182, 492], ["Marktplatz", 670, 92, 556], ["Roland", ...[ROLAND[0], 106, ROLAND[1]]], ["Trojanisches Pferd", HORSE[0], 108, HORSE[1]], ["Dom St. Nikolaus", 957, 140, 545], ["Pulverturm", 60, 126, 225], ["Elbbrücke Tangermünde", 815, 66, 130], ["Elbbrücke Hämerten", 815, 84, 670], ["Riesenrad", 985, 162, 280], ["Elbkahn", 753, 72, 400], ["Bockwindmühle", 914, 112, 330], ["Stadion am Hölzchen", 1370, 92, 262], ["Tangermünder Tor", TOR.x, 150, TOR.y], ["Hauptbahnhof", 916, 82, -30], ["Stadtsee", 1325, 100, 702], ["Tierpark Stendal", ZOO[0], 44, ZOO[1]], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
+const SIGNS = [["Uenglinger Tor", HALL.x + 50, 150, HALL.z + 40], ["Weihnachtsmarkt", 385, 52, 335], ["Marienkirche", 672, 182, 492], ["Marktplatz", 670, 92, 556], ["Roland", ...[ROLAND[0], 106, ROLAND[1]]], ["Trojanisches Pferd", HORSE[0], 108, HORSE[1]], ["Dom St. Nikolaus", 957, 140, 545], ["Pulverturm", 60, 126, 225], ["Elbbrücke Tangermünde", 815, 66, 130], ["Elbbrücke Hämerten", 815, 84, 670], ["Riesenrad", 985, 162, 280], ["Elbkahn", 753, 72, 400], ["Bockwindmühle", 914, 112, 330], ["Stadion am Hölzchen", 1370, 92, 262], ["Tangermünder Tor", TOR.x, 150, TOR.y], ["Hauptbahnhof", 916, 82, -30], ["Stadtsee", 1325, 100, 702], ["Tierpark Stendal", ZOO[0], 44, ZOO[1]], ["Magic gate", PORTALS[0].x, 122, PORTALS[0].y], ["Back to Stendal", PORTALS[1].x, 122, PORTALS[1].y], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
 function signs(v, vp, eye) {
   g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip(); g.lineJoin = "round";
   for (const [s, x, y, z] of SIGNS) {
@@ -825,7 +908,7 @@ function signs(v, vp, eye) {
 function minimap(x, y, k) {
   g.save(); g.translate(x, y); g.scale(k, k); g.globalAlpha = 0.75; rr(0, 50, 1640, 830, 80, "#24304f"); g.globalAlpha = 1; box(RIVER[0], 52, RIVER[1] - RIVER[0], 826, "#3f66b8");
   g.beginPath(); track.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p.x, p.y)); g.closePath(); g.lineJoin = "round"; g.strokeStyle = "#dfe8fa"; g.lineWidth = 58; g.stroke();
-  box(440, 80, 20, 100, "#c42f3a"); [...sleds].reverse().forEach(c => { dot(c.x, c.y, c.human ? 54 : 41, "#24304f"); dot(c.x, c.y, c.human ? 43 : 30, c.main); }); g.restore();
+  box(440, 80, 20, 100, "#c42f3a"); rr(ZOO[0] - 130, ZOO[1] - 45, 260, 100, 30, "#2f8f5b"); dot(PORTALS[0].x, PORTALS[0].y, 34, "#9a6be0"); [...sleds].reverse().map(c => c.road === track ? c : { ...c, x: ZOO[0] - 100 + 200 * clamp(c.idx / PARK_OUT, 0, 1), y: ZOO[1] + 5 }).forEach(c => { dot(c.x, c.y, c.human ? 54 : 41, "#24304f"); dot(c.x, c.y, c.human ? 43 : 30, c.main); }); g.restore();
 }
 let lastDraw = 0;
 function draw() {
@@ -837,7 +920,8 @@ function draw() {
     const vs = players === 1 ? [{ x: 0, y: BAR, w: W, h: MH }] : [0, 1].map(i => ({ x: i * W / 2, y: BAR, w: W / 2, h: MH }));
     buildTrails();
     vs.forEach((v, i) => {
-      const cam = follow(sleds[i], dt), vp = scene(v, cam); signs(v, vp, cam.eye);
+      const cam = follow(sleds[i], dt), vp = scene(v, cam); signs(v, vp, cam.eye); const c = sleds[i], gap = (c.road === PARK ? PARK_OUT : GATE) - c.idx, glow = Math.max(ease3(clamp(1 - (clock - c.warpAt) / 0.8, 0, 1)), gap > 0 && gap < 9 ? ease3(1 - gap / 9) : 0); if (glow > 0) { g.globalAlpha = glow * 0.6; // brightens before the gate and fades behind it
+      box(v.x, v.y, v.w, v.h, "#d9c8ff"); g.globalAlpha = 1; }
       if (sleds[i].wrong > 0.6 && state === "race") { rr(v.x + v.w / 2 - 90, 190, 180, 44, 10, "#fff"); text("Wrong way", v.x + v.w / 2, 220, 24, "#b3202e"); }
       const msg = sleds[i].msg, age = msg ? clock - msg.at : 9;
       if (age < 2.2 && !sleds[i].done && state === "race") { g.globalAlpha = clamp((2.2 - age) * 2, 0, 1); outlined(msg.s, v.x + v.w / 2, 130, 50); outlined(msg.sub, v.x + v.w / 2, 164, 24); g.globalAlpha = 1; }
@@ -869,7 +953,7 @@ function ui() {
   if (state === "title") {
     box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 530, 16, "#fffaf0");
     text("Rolandspurt 3D", W / 2, 208, 62, "#b3202e"); text("A Christmas sled race through Stendal in the Altmark", W / 2, 242, 19, "#24304f", "center", "italic");
-    [`Race ${LAPS} laps through two town gates, over the Elbe and back.`, "Grab Baumkuchen, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
+    [`Race ${LAPS} laps through two town gates, over the Elbe and back.`, "A magic gate takes you to run with the Tierpark animals.", "Grab Baumkuchen, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 284 + i * 24, 17, "#24304f", "center", "normal"));
     text("1 player: WASD or arrow keys, Space to boost", W / 2, 385, 16); text("2 players, Red: WASD and Space", W / 2, 413, 16, TEAMS[0].dark); text("2 players, Green: arrow keys and Enter", W / 2, 438, 16, TEAMS[1].dark);
     button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b");
     LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? "#24304f" : "#e6e2d8"); text(LEVELS[i].name, b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });

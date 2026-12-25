@@ -12,7 +12,7 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 | `domspurt-3d.html` | Domspurt 3D, the same idea in WebGL 2 |
 | `hafenspurt-3d.html` | Hafenspurt 3D, a Hamburg version cloned from Domspurt 3D |
 | `rheinspurt-3d.html` | Rheinspurt 3D, a Bonn version cloned from Hafenspurt 3D, with a broken bridge to jump |
-| `rolandspurt-3d.html` | Rolandspurt 3D, a Stendal version cloned from Hafenspurt 3D |
+| `rolandspurt-3d.html` | Rolandspurt 3D, a Stendal version cloned from Hafenspurt 3D, with a magic gate to a second road (`PARK`) through the Tierpark |
 | `jingle-kick-3d.html` | Jingle Kick 3D, a Christmas taekwondo tournament in WebGL 2 for 1 or 2 players |
 
 The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
@@ -47,4 +47,4 @@ There is no test suite. Check changes in headless Chrome:
 
 - Commit only when asked, and push every commit straight away.
 - `.githooks/pre-commit` runs before every commit. It renames a new `name.html` to `name_.html`, builds the minified `name.html` from the staged source and stages it. It needs Node.js (`npx`) and must be switched on once per clone: `git config core.hooksPath .githooks`. It refuses hand-edited minified pages and scripts with syntax errors. Never skip it with `--no-verify`. The `minify-html` skill in `.claude/skills` explains building and testing.
-- `santa-diorama_.html` shows its version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:santa-diorama_.html` to see which number is live.
+- `santa-diorama_.html` and `rolandspurt-3d_.html` each show their own version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:<file>` to see which number is live.
