@@ -46,13 +46,14 @@ const N = track.length, LEN = N * GAP;
 const at = i => track[((Math.round(i) % N) + N) % N];
 const lane = (i, off) => { const p = at(i); return { x: p.x - Math.sin(p.a) * off, y: p.y + Math.cos(p.a) * off, a: p.a }; };
 const RIVER = [742, 888], onBridge = p => p.x > RIVER[0] - 14 && p.x < RIVER[1] + 14;
-const HALL = { x: 520, z: 130, len: 100 }, inHall = p => p.x > HALL.x - 4 && p.x < HALL.x + HALL.len + 4 && p.y < 220, narrow = p => onBridge(p) || inHall(p);
-// How far from the centre a sled may go: narrows over the approach to a bridge or the Uenglinger Tor, so nobody is pushed sideways at once
+const HALL = { x: 520, z: 130, len: 100 }, inHall = p => p.x > HALL.x - 4 && p.x < HALL.x + HALL.len + 4 && p.y < 220;
+const TOR = track.reduce((b, p) => Math.hypot(p.x - 1338, p.y - 592) < Math.hypot(b.x - 1338, b.y - 592) ? p : b), nearTor = (p, d) => Math.hypot(p.x - TOR.x, p.y - TOR.y) < d, narrow = p => onBridge(p) || inHall(p) || nearTor(p, 29); // the second gate, Tangermünder Tor
+// How far from the centre a sled may go: narrows over the approach to a bridge or a town gate, so nobody is pushed sideways at once
 track.forEach((p, i) => { p.lim = 54; for (let k = -20; k <= 20; k++) if (narrow(at(i + k))) p.lim = Math.min(p.lim, 29 + Math.max(0, Math.abs(k) - 1) * 25 / 19); });
 
 /* ---------- sound and storage ---------- */
 let ac = null, muted = false, best = 0;
-try { best = +localStorage.getItem("rolandspurt3d.bestlap.long") || 0; } catch (e) {}
+try { best = +localStorage.getItem("rolandspurt3d.bestlap.gates") || 0; } catch (e) {}
 function wakeAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} }
 function tone(f0, f1, dur, type, vol, delay = 0) {
   if (!ac || muted) return;
@@ -261,7 +262,7 @@ function moveSled(c, dt) {
     if (c.human) {
       const top = !best || c.lapT < best;
       c.msg = { s: c.lap === LAPS - 1 ? "Last lap!" : `Lap ${c.lap + 1}`, sub: c.lapT.toFixed(2) + " s" + (top ? ", best lap!" : ""), at: clock };
-      if (top) { best = c.lapT; record = true; try { localStorage.setItem("rolandspurt3d.bestlap.long", best); } catch (e) {} }
+      if (top) { best = c.lapT; record = true; try { localStorage.setItem("rolandspurt3d.bestlap.gates", best); } catch (e) {} }
       if (c.lap < LAPS) sfx.lap();
     }
     c.lapT = 0;
@@ -457,10 +458,16 @@ function pulver3(m, x, z) { // the old powder tower of the town wall
   const brick = "#9c4f3a", white = "#efe4d2"; m.tube(x, 0, z, 19, 18, 18, 14, "#8d92a6"); m.tube(x, 18, z, 17.4, 16.4, 72, 14, brick); for (const y of [40, 66, 88]) m.tube(x, y, z, 17.8, 17.8, 1.8, 14, white); m.tube(x, 90, z, 16.4, 20, 5, 14, brick); m.tube(x, 95, z, 20, 20, 7, 14, brick);
   for (let k = 0; k < 10; k++) { const a = k / 10 * TAU, c = Math.cos(a), s = Math.sin(a); m.box(x + c * 18, 102, z + s * 18, 5.4, 6, 5.4, brick, 0, SNOW); if (k % 2) for (const y of [26, 48, 73]) m.box(x + c * 16.4, y, z + s * 16.4, 3.4, 10, 3.4, WARM, 0.95); } m.tube(x, 102, z, 14.5, 0, 44, 14, "#b8523c"); m.ball(x, 147, z, 2, "#ffd166", 1); bulb(x, 147, z, "#ffd166", 40);
 }
-function tmtor3(m, x, z) { // Tangermünder Tor: fieldstone below, a decorated brick storey above
-  const brick = "#a5503a", white = "#efe4d2"; m.box(x, 0, z, 40, 34, 32, "#8d92a6"); for (let i = 0; i < 26; i++) for (const s of [-1, 1]) m.box(x - 17 + i * 7.3 % 35, 3 + i * 11 % 29, z + s * 16, 4.4, 3, 1.2, i % 3 ? "#a4a9bb" : "#777c92"); m.box(x, 34, z, 40, 46, 32, brick); for (const y of [34, 56, 79]) m.box(x, y, z, 41.6, 1.8, 33.6, white);
-  for (const s of [-1, 1]) { m.box(x, 0, z + s * 16, 17, 22, 1.8, "#2a2347"); m.tube(x, 22, z + s * 16, 8.4, 0, 9, 4, "#2a2347"); for (const y of [39, 61]) for (let i = 0; i < 5; i++) { m.box(x - 14 + i * 7, y, z + s * 16, 4.4, 13, 1.6, i % 2 ? WARM : white, i % 2 ? 0.95 : 0.15); m.box(x + s * 20, y, z - 12 + i * 6, 1.6, 13, 3.8, i % 2 ? WARM : white, i % 2 ? 0.95 : 0.15); } }
-  m.roof(x, 80, z, 36, 28, 26, SNOW, brick); for (const a of [-1, 1]) for (const b of [-1, 1]) { m.tube(x + a * 18, 78, z + b * 14, 4.4, 4.4, 16, 8, brick); m.tube(x + a * 18, 94, z + b * 14, 5.2, 0, 13, 8, "#5fa593"); } bulb(x, 110, z, "#ffd166", 40);
+function tmtor3(m) { // Tangermünder Tor over the road: fieldstone below, two decorated brick storeys above. The road runs along local z
+  const brick = "#a5503a", dark = "#7c382f", white = "#efe4d2", D = 24, arch = fn => { for (let i = 0; i < 8; i++) fn(VAULT[i], VAULT[i + 1]); };
+  arch((a, b) => m.quad([a[0], a[1], -D], [b[0], b[1], -D], [b[0], b[1], D], [a[0], a[1], D], "#777c92")); for (const z of [-15, 0, 15]) arch((a, b) => m.beam([a[0] * 0.985, a[1] * 0.985, z], [b[0] * 0.985, b[1] * 0.985, z], 2.2, "#a4a9bb"));
+  for (const s of [-1, 1]) { m.box(s * 58, 0, 0, 32, 68, D * 2, "#8d92a6"); for (let i = 0; i < 34; i++) for (const z of [-D, D]) m.box(s * 58 - 13 + i * 7.3 % 27, 3 + i * 11.7 % 60, z, 4.8, 3.2, 1.4, i % 3 ? "#a4a9bb" : "#777c92"); for (let i = 0; i < 24; i++) m.box(s * 74, 3 + i * 11.7 % 60, -20 + i * 8.9 % 40, 1.4, 3.2, 4.8, i % 3 ? "#a4a9bb" : "#777c92"); }
+  for (const z of [-D, D]) { arch((a, b) => m.quad([a[0], a[1], z], [b[0], b[1], z], [b[0], 68, z], [a[0], 68, z], "#8d92a6")); arch((a, b) => m.beam([a[0], a[1], z], [b[0], b[1], z], 3.6, brick)); for (const s of [-1, 1]) m.box(s * 41.5, 0, z, 3.4, 30, 4, brick); }
+  m.box(0, 68, 0, 144, 46, D * 2 - 2, brick); for (const y of [67, 89, 113]) m.box(0, y, 0, 147, 2, D * 2 + 1.5, white);
+  for (const y of [72, 94]) { for (const f of [-1, 1]) for (let i = 0; i < 15; i++) { const x = -63 + i * 9, on = (i + (y > 80 ? 1 : 0)) % 2; m.box(x, y, f * (D - 1), 5, 12, 1.6, on ? WARM : white, on ? 0.95 : 0.15); m.box(x, y + 12, f * (D - 1), 2.6, 2.6, 1.6, on ? WARM : white, on ? 0.95 : 0.15); } for (const s of [-1, 1]) for (let i = 0; i < 5; i++) m.box(s * 72, y, -17 + i * 8.5, 1.6, 13, 5, i % 2 ? WARM : white, i % 2 ? 0.95 : 0.15); }
+  for (const f of [-1, 1]) { for (let i = 0; i < 5; i++) m.box(0, 115 + i * 8, f * (D - 4), 104 - i * 21, 8, 5, brick, 0, SNOW); for (let i = -2; i < 3; i++) m.box(i * 13, 118, f * (D - 1.6), 5, 17 - Math.abs(i) * 5, 1.4, i % 2 ? WARM : white, i % 2 ? 0.95 : 0.15); } // stepped gables
+  m.quad([-54, 115, -D + 5], [-54, 115, D - 5], [0, 152, D - 5], [0, 152, -D + 5], SNOW); m.quad([54, 115, -D + 5], [54, 115, D - 5], [0, 152, D - 5], [0, 152, -D + 5], SNOW);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { m.tube(a * 67, 98, b * (D - 5), 5, 7.6, 7, 10, dark); m.tube(a * 67, 105, b * (D - 5), 7.6, 7.6, 24, 10, brick); m.tube(a * 67, 127, b * (D - 5), 8.4, 8.4, 2, 10, white); m.tube(a * 67, 129, b * (D - 5), 9, 0, 24, 10, "#5fa593"); m.ball(a * 67, 153, b * (D - 5), 1.6, "#ffd166", 0.8); }
 }
 const LAKE = [1325, 702], FOUNTAIN = [1362, 702];
 function office3(m, x, z) { // glass office block, its billboard faces west towards the oncoming sleds
@@ -581,7 +588,7 @@ const city = make(m => {
   // Light strings beside the road
   const POSTS = Math.round(LEN / 59);
   for (const s of [-1, 1]) {
-    const ps = Array.from({ length: POSTS }, (_, i) => { const p = lane(i * N / POSTS, s * 61); return clearOf(p.x, p.y, 56) && !inHall(p) && (p.x < RIVER[0] - 6 || p.x > RIVER[1] + 6) ? p : null; });
+    const ps = Array.from({ length: POSTS }, (_, i) => { const p = lane(i * N / POSTS, s * 61); return clearOf(p.x, p.y, 56) && !inHall(p) && !nearTor(p, 82) && (p.x < RIVER[0] - 6 || p.x > RIVER[1] + 6) ? p : null; });
     ps.forEach((p, i) => {
       if (!p) return; m.tube(p.x, 0, p.y, 1.3, 1, 31, 5, "#6b4a36"); m.ball(p.x, 32, p.y, 2, "#fff");
       const q = ps[(i + 1) % POSTS]; if (!q || Math.hypot(q.x - p.x, q.y - p.y) > 110) return;
@@ -615,8 +622,8 @@ const city = make(m => {
   { const [x, z] = ARENA; m.tube(x, 0, z, 58, 58, 12, 24, "#8fa0c8"); m.tube(x, 12, z, 58.5, 58.5, 12, 24, WARM, 0.85); m.tube(x, 24, z, 60, 60, 8, 24, "#c3cde6"); m.tube(x, 32, z, 58, 14, 16, 24, SNOW);
     for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, p = (r, y) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; m.beam(p(56, 30), p(66, 76), 2.6, "#eef2fb"); m.beam(p(66, 76), p(20, 46), 0.9, "#eef2fb"); m.beam(p(66, 76), p(62, 0), 0.9, "#eef2fb"); const q = p(66, 78); bulb(...q, LIGHTS[i % 4], 14); } }
   pine3(m, 1290, 700, 2.4); bulb(1290, 109, 700, "#ffd166", 50); for (let i = 0; i < 46; i++) { const q = i / 46, a = i * 2.4, r = (1 - q) * 33 + 2; bulb(1290 + Math.cos(a) * r, 18 + q * 82, 700 + Math.sin(a) * r, LIGHTS[i % 4], 10); }
-  tmtor3(m, 1230, 480);
-  for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && !nearOffice(x, z) && [[...ARENA, 95], [1325, 702, 72], [1230, 480, 60], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
+  m.at(TOR.x, 0, TOR.y, TOR.a + Math.PI / 2, tmtor3, 1.2); for (const k of [-3, 0, 3]) { const p = lane(track.indexOf(TOR) + k, 0); bulb(p.x, 70, p.y, LIGHTS[(k + 3) / 3], 26); for (const s of [-1, 1]) { const q = lane(track.indexOf(TOR) + k, s * 37); bulb(q.x, 27, q.y, "#ffb347", 15); } }
+  for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && !nearOffice(x, z) && [[...ARENA, 95], [1325, 702, 72], [TOR.x, TOR.y, 95], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
   office3(m, ...OFFICE); station3(m); railway3(m); street3(m);
   for (const x of [RIVER[0] - 8, RIVER[1] + 8]) for (const z of [130, 670]) for (const s of [-1, 1]) banner3(m, x, z + s * 56, s);
   for (let k = 0; k < 24; k++) { const p = t => [LAKE[0] + Math.cos(t / 24 * TAU) * 62, 0.6, LAKE[1] + Math.sin(t / 24 * TAU) * 30]; m.tri([LAKE[0], 0.6, LAKE[1]], p(k), p(k + 1), "#7fb4ea", 0.35); } m.tube(FOUNTAIN[0], 0.6, FOUNTAIN[1], 5, 4, 2.5, 10, "#8b94b3");
@@ -628,7 +635,7 @@ const city = make(m => {
     for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); }
   }
   // Snowmen in bobble hats cheering from the banks
-  for (let i = 0; i < 26; i++) { const p = lane(i * N / 26 + 9, (i % 2 ? 1 : -1) * 78); if (!clearOf(p.x, p.y, 72) || nearOffice(p.x, p.y) || inHall(p) || (p.x > RIVER[0] - 20 && p.x < RIVER[1] + 20)) continue; m.at(p.x, 0, p.y, p.a + (i % 2 ? Math.PI : 0), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.tube(0, 29.6, 0, 4.7, 4.7, 2, 9, "#fff"); q.tube(0, 31.6, 0, 4.4, 1.4, 5.4, 9, LIGHTS[(i + 1) % 4]); q.ball(0, 38, 0, 1.8, "#fff"); q.beam([0, 27, 3], [0, 26.5, 10], 1.4, "#f08a3c"); for (const s of [-1, 1]) { q.box(s * 1.6, 28, 3.6, 1, 1.2, 1, "#1d2340"); q.beam([s * 5, 19, 0], [s * 14, 26, 1], 1, "#5c4033"); } }); }
+  for (let i = 0; i < 26; i++) { const p = lane(i * N / 26 + 9, (i % 2 ? 1 : -1) * 78); if (!clearOf(p.x, p.y, 72) || nearOffice(p.x, p.y) || inHall(p) || nearTor(p, 100) || (p.x > RIVER[0] - 20 && p.x < RIVER[1] + 20)) continue; m.at(p.x, 0, p.y, p.a + (i % 2 ? Math.PI : 0), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.tube(0, 29.6, 0, 4.7, 4.7, 2, 9, "#fff"); q.tube(0, 31.6, 0, 4.4, 1.4, 5.4, 9, LIGHTS[(i + 1) % 4]); q.ball(0, 38, 0, 1.8, "#fff"); q.beam([0, 27, 3], [0, 26.5, 10], 1.4, "#f08a3c"); for (const s of [-1, 1]) { q.box(s * 1.6, 28, 3.6, 1, 1.2, 1, "#1d2340"); q.beam([s * 5, 19, 0], [s * 14, 26, 1], 1, "#5c4033"); } }); }
 });
 const sledMesh = TEAMS.map(t => make(m => {
   for (const s of [-8, 8]) { m.beam([-16, 1.2, s], [13, 1.2, s], 1.6, "#6b4227"); m.beam([13, 1.2, s], [19, 6, s * 0.8], 1.6, "#6b4227"); for (const x of [-9, 7]) m.beam([x, 1.2, s], [x, 5, s * 0.8], 1.4, "#6b4227"); }
@@ -741,7 +748,7 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   gl.disable(gl.BLEND); gl.depthMask(true);
   return vp;
 }
-const SIGNS = [["Uenglinger Tor", HALL.x + 50, 150, HALL.z + 40], ["Weihnachtsmarkt", 385, 52, 335], ["Marienkirche", 672, 182, 492], ["Marktplatz", 670, 92, 556], ["Roland", ...[ROLAND[0], 106, ROLAND[1]]], ["Trojanisches Pferd", HORSE[0], 108, HORSE[1]], ["Dom St. Nikolaus", 957, 140, 545], ["Pulverturm", 60, 126, 225], ["Elbbrücke Tangermünde", 815, 66, 130], ["Elbbrücke Hämerten", 815, 84, 670], ["Riesenrad", 985, 162, 280], ["Elbkahn", 753, 72, 400], ["Bockwindmühle", 914, 112, 330], ["Stadion am Hölzchen", 1370, 92, 262], ["Tangermünder Tor", 1230, 122, 480], ["Hauptbahnhof", 916, 82, -30], ["Stadtsee", 1325, 100, 702], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
+const SIGNS = [["Uenglinger Tor", HALL.x + 50, 150, HALL.z + 40], ["Weihnachtsmarkt", 385, 52, 335], ["Marienkirche", 672, 182, 492], ["Marktplatz", 670, 92, 556], ["Roland", ...[ROLAND[0], 106, ROLAND[1]]], ["Trojanisches Pferd", HORSE[0], 108, HORSE[1]], ["Dom St. Nikolaus", 957, 140, 545], ["Pulverturm", 60, 126, 225], ["Elbbrücke Tangermünde", 815, 66, 130], ["Elbbrücke Hämerten", 815, 84, 670], ["Riesenrad", 985, 162, 280], ["Elbkahn", 753, 72, 400], ["Bockwindmühle", 914, 112, 330], ["Stadion am Hölzchen", 1370, 92, 262], ["Tangermünder Tor", TOR.x, 150, TOR.y], ["Hauptbahnhof", 916, 82, -30], ["Stadtsee", 1325, 100, 702], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
 function signs(v, vp, eye) {
   g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip(); g.lineJoin = "round";
   for (const [s, x, y, z] of SIGNS) {
@@ -798,7 +805,7 @@ function ui() {
   if (state === "title") {
     box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 530, 16, "#fffaf0");
     text("Rolandspurt 3D", W / 2, 208, 62, "#b3202e"); text("A Christmas sled race through Stendal in the Altmark", W / 2, 242, 19, "#24304f", "center", "italic");
-    [`Race ${LAPS} laps through the Uenglinger Tor, over the Elbe and back.`, "Grab Baumkuchen, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
+    [`Race ${LAPS} laps through two town gates, over the Elbe and back.`, "Grab Baumkuchen, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
     text("1 player: WASD or arrow keys, Space to boost", W / 2, 385, 16); text("2 players, Red: WASD and Space", W / 2, 413, 16, TEAMS[0].dark); text("2 players, Green: arrow keys and Enter", W / 2, 438, 16, TEAMS[1].dark);
     button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b");
     LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? "#24304f" : "#e6e2d8"); text(LEVELS[i].name, b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
