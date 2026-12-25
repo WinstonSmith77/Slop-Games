@@ -68,6 +68,36 @@ const sfx = {
   end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
 };
 
+/* ---------- music: an original waltz, scheduled a moment ahead, beat by beat ---------- */
+const CHORDS = { F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
+const SONG = [ // one bar each: chord, then note and length in beats
+  ["F", 72, 2, 69, 1], ["C", 67, 2, 76, 1], ["Dm", 74, 1, 77, 1, 76, 1], ["Am", 72, 3], ["Bb", 74, 2, 70, 1], ["F", 69, 1, 72, 1, 77, 1], ["Gm", 79, 2, 74, 1], ["C", 76, 3],
+  ["F", 72, 2, 69, 1], ["C", 67, 2, 76, 1], ["Dm", 74, 1, 77, 1, 81, 1], ["Am", 76, 3], ["Bb", 74, 1, 77, 1, 74, 1], ["C", 76, 2, 79, 1], ["F", 77, 3], ["F", 77, 2, 72, 1],
+  ["Dm", 81, 1, 81, 1, 77, 1], ["Dm", 74, 3], ["A", 76, 1, 73, 1, 76, 1], ["A", 69, 3], ["Gm", 70, 1, 74, 1, 79, 1], ["Dm", 77, 2, 74, 1], ["C", 76, 1, 77, 1, 79, 1], ["C", 72, 3]
+];
+const BEATS = SONG.flatMap(([ch, ...n]) => { const b = [0, 1, 2].map(i => ({ ch: CHORDS[ch], i })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+let bus = null, beat = 0, nextBeat = 0, musicOn = true;
+function note(m, t, dur, type, vol, cents = 0) {
+  const o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + 0.025); a.gain.setValueAtTime(vol, t + dur * 0.7); a.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(a).connect(bus); o.start(t); o.stop(t + dur);
+}
+function playMusic() {
+  if (!ac || ac.state !== "running") return;
+  if (!bus) { bus = ac.createGain(); bus.gain.value = 0; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; bus.connect(f).connect(ac.destination); }
+  const on = musicOn && !muted && state !== "pause" && !(state === "race" && count > 0.6);
+  bus.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.03);
+  if (!on) return;
+  nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
+  while (nextBeat < ac.currentTime + 0.2) {
+    const last = state === "race" && sleds.some(s => s.human && s.lap === LAPS - 1), len = 60 / (last ? 208 : 176), b = BEATS[beat % BEATS.length];
+    if (b.note) for (const d of [-7, 7]) note(b.note[0], nextBeat, b.note[1] * len * 0.95, "sawtooth", 0.026, d); // two reeds, like an accordion
+    if (b.i === 0) note(b.ch[0], nextBeat, len * 0.9, "triangle", 0.11); else for (const m of b.ch.slice(1)) note(m, nextBeat, len * 0.45, "triangle", 0.028);
+    beat++; nextBeat += len;
+  }
+}
+
 /* ---------- race state ---------- */
 const TEAMS = [
   { name: "Red", main: "#e23d3d", dark: "#8b1f2b" }, { name: "Green", main: "#2fae63", dark: "#14613a" },
@@ -86,7 +116,7 @@ function startRace(n) {
       hearts: 1, boost: 0, done: 0, off: 0, wrong: 0, bumpT: 0, skill: [1, 1.02, 1.09, 1.05][i], line: rand(-12, 12), think: 0 };
   });
   hearts = HEARTS.map(([i, o]) => ({ ...lane(i / 480 * N, o), t: 0 }));
-  state = "race"; sfx.beep();
+  state = "race"; beat = 0; sfx.beep();
 }
 const ranking = () => [...sleds].sort((a, b) => (a.done && b.done) ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.total - a.total);
 function useBoost(c) { if (c && !c.done && state === "race" && count <= 0.6 && c.hearts > 0 && c.boost <= 0) { c.hearts--; c.boost = 1.1; if (c.human) sfx.boost(); } }
@@ -124,6 +154,7 @@ addEventListener("keydown", e => {
   } else if (e.code === "Space" || e.code === "Enter") next();
   if (e.code === "KeyP") togglePause();
   if (e.code === "KeyM") muted = !muted;
+  if (e.code === "KeyN") musicOn = !musicOn;
   if (e.code === "Escape") { if (state === "race") state = "pause"; else state = "title"; }
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
@@ -587,7 +618,7 @@ function hud() {
   side(sleds[0], 22, "left", 1);
   if (players === 2) side(sleds[1], W - 22, "right", -1);
   else text(best ? `Lap ${sleds[0].lapT.toFixed(1)}   Best ${best.toFixed(2)}` : `Lap ${sleds[0].lapT.toFixed(1)}`, W - 22, 30, 18, "#cdd8f2", "right");
-  text(muted ? "Pause: P (muted)" : "Pause: P", W / 2, 29, 14, "#9fb0d6", "center", "normal");
+  text(`Pause: P   ${muted ? "Sound on" : "Mute"}: M   Music: N`, W / 2, 29, 14, "#9fb0d6", "center", "normal");
 }
 function button(b, s, c) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + 7, 19, "#fff"); }
 function big(s, y, size) { g.font = `bold ${size}px ${FONT}`; g.textAlign = "center"; g.lineWidth = 12; g.lineJoin = "round"; g.strokeStyle = "#24304f"; g.strokeText(s, W / 2, y); text(s, W / 2, y, size, "#fff"); }
@@ -598,7 +629,7 @@ function ui() {
     [`Race ${LAPS} laps through the Dom, over the Rhein and back.`, "Grab gingerbread hearts, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
     text("1 player: WASD or arrow keys, Space to boost", W / 2, 385, 16); text("2 players, Red: WASD and Space", W / 2, 413, 16, TEAMS[0].dark); text("2 players, Green: arrow keys and Enter", W / 2, 438, 16, TEAMS[1].dark);
     button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b");
-    if (needKeys) text("Two players need a keyboard. Press 2 to start.", W / 2, 556, 15, "#b3202e"); else text("Press 1 or 2, or tap a button", W / 2, 556, 15, "#5a678c", "center", "normal"); text("P: pause   M: mute   Touch works for 1 player", W / 2, 582, 15, "#5a678c", "center", "normal");
+    if (needKeys) text("Two players need a keyboard. Press 2 to start.", W / 2, 556, 15, "#b3202e"); else text("Press 1 or 2, or tap a button", W / 2, 556, 15, "#5a678c", "center", "normal"); text("P: pause   M: mute all   N: music on/off   Touch works for 1 player", W / 2, 582, 15, "#5a678c", "center", "normal");
     if (best) text(`Best lap ${best.toFixed(2)} s`, W / 2, 610, 15, "#5a678c");
     return;
   }
@@ -617,7 +648,7 @@ function ui() {
   }
 }
 let last = performance.now();
-function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt);
+function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt); playMusic();
   const shown = state + muted; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; // a paused picture is drawn once
   requestAnimationFrame(frame);
 }
