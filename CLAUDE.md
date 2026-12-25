@@ -9,6 +9,7 @@ Small browser games. Each game is one self-contained HTML file: no build step, n
 | `domspurt.html` | Domspurt, a top-down sled race through Köln |
 | `domspurt-3d.html` | Domspurt 3D, the same idea in WebGL 2 |
 | `hafenspurt-3d.html` | Hafenspurt 3D, a Hamburg version cloned from Domspurt 3D |
+| `rheinspurt-3d.html` | Rheinspurt 3D, a Bonn version cloned from Hafenspurt 3D, with a broken bridge to jump |
 
 The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
 https://winstonsmith77.github.io/Slop-Games/
@@ -17,10 +18,10 @@ https://winstonsmith77.github.io/Slop-Games/
 
 - Keep every game in its single file. Draw graphics in code and make sounds with Web Audio.
 - Only use music that is original or in the public domain.
-- The two 3D games share most of their code but are separate files. When you fix a shared bug in one, check the other too.
+- The three 3D games share most of their code but are separate files. When you fix a shared bug in one, check the others too.
 - In the 3D games, world x and z are the map's x and y, and y is up. `CTRL` defines the track. New scenery must keep clear of the road; check it with `clearOf(x, z, distance)`.
 - If a track changes, change its best lap key in `localStorage` too, because old times no longer compare.
-- Music starts on in Hafenspurt 3D and off in Domspurt 3D. N toggles the music and M mutes everything.
+- Music starts on in Hafenspurt 3D and Rheinspurt 3D, and off in Domspurt 3D. N toggles the music and M mutes everything.
 
 ## Testing
 
