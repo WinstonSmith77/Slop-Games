@@ -13,6 +13,12 @@
   button[aria-pressed=true]{background:#ffd98a;color:#4a1016}
   button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   p{position:absolute;top:14px;left:0;right:0;margin:0;padding:0 16px;text-align:center;color:#24304f;font-size:15px;pointer-events:none}
+  #arrow{position:absolute;left:0;top:0;width:92px;height:92px;min-height:0;padding:0;background:none;pointer-events:none;touch-action:none;animation:flash 1s ease-in-out infinite}
+  #arrow[hidden]{display:none}
+  #arrow svg{display:block;width:100%;height:100%}
+  #arrow path{pointer-events:auto}
+  @keyframes flash{0%,45%{opacity:1}70%,80%{opacity:.12}100%{opacity:1}}
+  @media (prefers-reduced-motion:reduce){#arrow{animation:none}}
   small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#24304f;font-size:12px;line-height:14px;pointer-events:none}
   body.eve p,body.eve small{color:#dfe7fa}
 </style>
@@ -20,8 +26,9 @@
 <body>
 <canvas id="v" aria-label="A 3D snow globe with five friends in Santa suits taking a selfie in the snow"></canvas>
 <p>Drag to turn, scroll or pinch to zoom, tap a Santa to make him hop</p>
+<button id="arrow" aria-label="Press the bobber" hidden><svg viewBox="0 0 92 92" aria-hidden="true"><path d="M89 89V41L73 57 21 5 5 21 57 73 41 89Z" fill="#ffd23c" stroke="#8c1c28" stroke-width="4" stroke-linejoin="round"/></svg></button>
 <nav><button id="shake">Shake</button><button id="photo" aria-pressed="false">Selfie view</button><button id="eve" aria-pressed="false">Evening</button><button id="spin" aria-pressed="false">Turntable</button></nav>
-<small>v1.2</small>
+<small>v1.3</small>
 <script>
 "use strict";
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -274,7 +281,7 @@ function wish(asp) { // where the camera wants to be
 function poses() { return SANTAS.map((s, i) => { const h = s.hop > 0 && s.hop < 0.7 ? Math.sin(s.hop / 0.7 * Math.PI) * 0.32 : 0, k = calm ? 0 : 1, sw = Math.sin(time * 1.3 + i * 1.9) * k, y = h + Math.max(0, Math.sin(time * 2.2 + i * 1.3)) * 0.008 * k; const top = (1.7 - (s.crouch || 0)) * s.size; return { body: model(s.x, y, s.z, s.turn, s.size), head: model(s.x, y + top, s.z + 0.03, s.turn + sw * 0.05, s.size, s.tilt + sw * 0.025, h * 0.5) }; }); }
 /* ---------- fishing gear and the singing bass ---------- */
 function shift(m, x, y, z, yaw, f) { const s = m.d.length, c = Math.cos(yaw), n = Math.sin(yaw), d = m.d; f(m); for (let i = s; i < d.length; i += 10) for (const [k, ox, oy, oz] of [[i, x, y, z], [i + 3, 0, 0, 0]]) { const a = d[k], b = d[k + 2]; d[k] = a * c + b * n + ox; d[k + 1] += oy; d[k + 2] = b * c - a * n + oz; } } // moves and turns whatever f adds
-const BOB = [1.72, 0.345, 1.95]; // the bobber on the tackle box is the hidden button
+const BOB = [1.72, 0.375, 1.95]; // the bobber on the tackle box is the hidden button
 const scales = d => d[0] > 0.72 ? hex("#33492a") : d[0] > 0.05 ? hex("#6f8a3c") : d[0] > -0.12 ? hex("#2c3a22") : d[0] > -0.6 ? hex("#a9b36a") : hex("#e6e0bd"); // dark back, stripe, pale belly
 function fish(m, P, dir = 1, col = scales) { // a body along x from [distance, middle, half height, half thickness]
   const q = curve(P, 5); m.grid(24, q.length - 1, (i, j) => { const a = i / 24 * TAU, [x, y, h, t] = q[j].map((v, k) => k > 1 ? Math.max(0.002, v) : v), A = q[Math.max(0, j - 1)], B = q[Math.min(q.length - 1, j + 1)], c = Math.cos(a), n = Math.sin(a); return [[x * dir, y + c * h, n * t], unit([-dir * (B[2] - A[2]) / (Math.abs(B[0] - A[0]) || 1), c, n * h / Math.max(t, h * 0.3)]), col([c]), M.gloss]; });
@@ -302,7 +309,7 @@ const gear = make(m => {
     const bag = (r, t) => on(Math.cos(t) * 0.18 * r, Math.sin(t) * 0.22 * r, -0.2 * (1 - r * r)); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI; m.tube(Array.from({ length: 13 }, (_, j) => bag(j / 6 - 1, t)), 0.0035, hex("#e4dcc4"), 0, 5); } for (const r of [0.25, 0.5, 0.75]) m.tube(Array.from({ length: 28 }, (_, i) => bag(r, i / 28 * TAU)), 0.0035, hex("#e4dcc4"), 0, 5, true);
   }
 });
-const bobber = make(m => { m.ball([0, 0, 0], 0.055, d => d[1] > 0.08 ? C.red : d[1] > -0.05 ? C.black : C.white, M.gloss, 24, 20); m.tube([[0, 0.05, 0], [0, 0.095, 0]], 0.009, C.white, M.gloss, 8); });
+const bobber = make(m => { m.ball([0, 0, 0], 0.09, d => d[1] > 0.08 ? C.red : d[1] > -0.05 ? C.black : C.white, M.gloss, 24, 20); m.tube([[0, 0.08, 0], [0, 0.15, 0]], 0.014, C.white, M.gloss, 8); });
 const plaque = make(m => { // middle of the board is the origin
   for (const q of [-1, 1]) m.box(q * 0.27, -0.62, -0.045, 0.06, 0.72, 0.045, hex("#6f4127"), M.wood); m.ball([0, 0, 0], [0.55, 0.27, 0.035], hex("#5a321d"), M.wood, 48, 16); m.tube(Array.from({ length: 56 }, (_, i) => { const a = i / 56 * TAU; return [Math.cos(a) * 0.54, Math.sin(a) * 0.262, 0.004]; }), 0.018, C.gold, M.gloss, 8, true); m.box(0, -0.225, 0.03, 0.2, 0.045, 0.02, C.gold, M.gloss);
   shift(m, 0, 0.01, 0.1, 0, () => { fish(m, [[-0.15, 0, 0.122, 0.074], [-0.02, 0, 0.134, 0.08], [0.1, 0, 0.115, 0.068], [0.17, 0, 0.092, 0.056]]); m.ball([0.02, 0.135, 0], [0.12, 0.055, 0.01], hex("#4a5f2c"), M.gloss); m.ball([0.07, -0.125, 0], [0.05, 0.045, 0.01], hex("#8a8f45"), M.gloss); });
@@ -318,10 +325,10 @@ const bassJaw = make(m => { const lip = d => d[0] > 0.3 ? hex("#a8323a") : hex("
 // Jingle Bells (James Lord Pierpont, 1857): [semitones above the root, beats, vowel]
 const BEAT = 0.27, SONG = (() => { const v = (n, b, w) => n.map((q, i) => [q, b[i], w[i]]), a = v([4, 4, 4, 4, 4, 4, 4, 7, 0, 2, 4], [1, 1, 2, 1, 1, 2, 1, 1, 1.5, 0.5, 4], "ieeieeieoee"), b = v([5, 5, 5, 5, 5, 4, 4, 4, 4], [1, 1, 1.5, 0.5, 1, 1, 1, 0.5, 0.5], "oaaiiuaia"); let t = 0; return [...a, ...b, ...v([4, 2, 2, 4, 2, 7], [1, 1, 1, 1, 2, 2], "aooeee"), ...a, ...b, ...v([7, 7, 5, 2, 0], [1, 1, 1, 1, 4], "aooee")].map(([n, l, w]) => { const o = { t: t * BEAT, l: l * BEAT, n, w }; t += l; return o; }); })();
 const VOWEL = { i: [310, 2050, 2700], e: [500, 1750, 2500], a: [720, 1150, 2450], o: [470, 860, 2400], u: [330, 780, 2300] }, LONG = SONG[SONG.length - 1].t + SONG[SONG.length - 1].l;
-let ac = null, song = null, press = 9;
+let ac = null, song = null, press = 9, found = false; // found: the song has been played, so the arrow is no longer needed
 function hush() { if (!song) return; const s = song, t = ac.currentTime; song = null; s.out.gain.cancelScheduledValues(t); s.out.gain.setTargetAtTime(0, t, 0.03); for (const o of s.osc) o.stop(t + 0.2); }
 function sing() { // the button starts the song, a second press stops it
-  press = 0; if (song) { hush(); return; } ac = ac || new AudioContext(); ac.resume();
+  press = 0; if (song) { hush(); return; } found = true; ac = ac || new AudioContext(); ac.resume();
   const t0 = ac.currentTime + 0.35, out = ac.createGain(), osc = [], hz = n => 110 * 2 ** (n / 12); out.gain.value = 0.55; out.connect(ac.destination);
   const saw = ac.createOscillator(), sub1 = ac.createOscillator(), wob = ac.createOscillator(), dep = ac.createGain(), env = ac.createGain(), low = ac.createBiquadFilter(); saw.type = "sawtooth"; sub1.type = "triangle"; wob.frequency.value = 5.4; dep.gain.value = 22; wob.connect(dep); dep.connect(saw.detune); dep.connect(sub1.detune); env.gain.value = 0; env.connect(out); low.type = "lowpass"; low.frequency.value = 260; saw.connect(low); low.connect(env); sub1.connect(low);
   const form = [[5, 1.5], [9, 0.8], [10, 0.35]].map(([q, g]) => { const f = ac.createBiquadFilter(), k = ac.createGain(); f.type = "bandpass"; f.Q.value = q; k.gain.value = g; saw.connect(f); f.connect(k); k.connect(env); return f; });
@@ -339,6 +346,10 @@ function tackle() { // everything here with its place, for drawing
   const p = model(2.42, 0.72, 1.5, -0.22, 1.15), h = mul(p, model(-0.13, 0.01, 0.1, bass.head, 1)), dip = press < 0.3 ? Math.sin(press / 0.3 * Math.PI) * 0.03 : 0;
   return [[gear, ID], [bobber, model(BOB[0], BOB[1] - dip, BOB[2], 0, 1)], [plaque, p], [bassTail, mul(p, model(0.16, 0.01, 0.1, -bass.tail, 1))], [bassHead, h], [bassJaw, mul(h, model(-0.09, -0.055, 0, 0, 1, bass.jaw))]];
 }
+function point() { // the arrow comes from the top left and ends at the bobber, the same size on every screen, until the song has been found
+  const q = [0, 1, 3].map(r => [...BOB, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)), gap = 0.065 * innerHeight / (2 * Math.tan(view.fov / 2) * q[2]) + 2, x = (q[0] / q[2] * 0.5 + 0.5) * innerWidth - gap, y = (0.5 - q[1] / q[2] * 0.5) * innerHeight - gap, a = document.getElementById("arrow");
+  a.hidden = found || selfie || q[2] < 0.1 || x < 0 || x > innerWidth || y < 0 || y > innerHeight; a.style.transform = `translate(${(x - 91).toFixed(1)}px,${(y - 91).toFixed(1)}px)`;
+}
 function draw(dt) {
   const d = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } buffers(w, h);
   const asp = w / h, to = wish(asp), k = 1 - Math.exp(-5 * dt); view.eye = tint(view.eye, to.eye, k); view.to = tint(view.to, to.to, k); view.fov = mix(view.fov, to.fov, k); eve = mix(eve, wantEve, 1 - Math.exp(-3 * dt));
@@ -350,16 +361,17 @@ function draw(dt) {
   const pts = []; for (const [p, f] of bulbs) { const b = (0.2 + eve * 0.5) * (calm ? 1 : 0.8 + 0.2 * Math.sin(time * 2 + f)); pts.push(...p, b, b * 0.7, b * 0.32, 0, 0.17 + eve * 0.09); } // colours are premultiplied, alpha 0 adds light
   const b = mix(1, 0.75, eve); for (const { x, y, z, s } of flakes) { const a = Math.min(1, y * 5) * 0.9; pts.push(x, y, z, b * a, b * a, b * a, a, s * (selfie ? 0.7 : 1.35)); }
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(blob.p); gl.uniformMatrix4fv(blob.u("vp"), false, vp); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.useProgram(flake.p); gl.uniformMatrix4fv(flake.u("vp"), false, vp); gl.uniform1f(flake.u("px"), h / Math.tan(view.fov / 2) / 2); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, pts.length / 8);
-  gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h);
+  gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h); point();
 }
 function update(dt) { time += dt; flap(dt); for (const s of SANTAS) s.hop += dt; if (!calm || stir > 0.05) drift(dt); if (turning && !selfie && !fingers.size) orbit.yaw += dt * 0.16; }
 
 /* ---------- input ---------- */
 const fingers = new Map(), el = id => document.getElementById(id); let moved = 0, pinch = 0;
 function labels() { el("photo").setAttribute("aria-pressed", selfie); el("eve").setAttribute("aria-pressed", !!wantEve); el("spin").setAttribute("aria-pressed", turning); document.body.className = wantEve ? "eve" : ""; }
-el("photo").onclick = () => { selfie = !selfie; labels(); }; el("eve").onclick = () => { wantEve = 1 - wantEve; labels(); }; el("spin").onclick = () => { turning = !turning; if (turning) selfie = false; labels(); }; el("shake").onclick = shakeGlobe; labels();
-function tap(x, y) { // the nearest head or chest under the finger
-  const spot = p => { const q = [0, 1, 3].map(r => [...p, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); return [Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y), q[2]]; }, b = spot(BOB); if (b[1] > 0.1 && b[0] < 22 && !SANTAS.some(s => [1.7, 1.1].some(e => { const q = spot([s.x, (e - (s.crouch || 0)) * s.size, s.z]); return q[1] > 0.1 && q[1] < b[1] && q[0] < 170 / q[1]; }))) { sing(); return; } // unless a Santa stands in front of it
+el("photo").onclick = () => { selfie = !selfie; labels(); }; el("eve").onclick = () => { wantEve = 1 - wantEve; labels(); }; el("spin").onclick = () => { turning = !turning; if (turning) selfie = false; labels(); }; el("shake").onclick = shakeGlobe; el("arrow").onclick = sing; labels();
+const slack = e => e.pointerType === "touch" ? 14 : 6; // a finger may wobble this much and still tap
+function tap(x, y, reach = 24) { // the nearest head or chest under the finger
+  const spot = p => { const q = [0, 1, 3].map(r => [...p, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); return [Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y), q[2]]; }, b = spot(BOB); if (b[1] > 0.1 && b[0] < reach && !SANTAS.some(s => [1.7, 1.1].some(e => { const q = spot([s.x, (e - (s.crouch || 0)) * s.size, s.z]); return q[1] > 0.1 && (q[0] < b[0] || q[1] < b[1] && q[0] < 170 / q[1]); }))) { sing(); return; } // unless a Santa is closer to the finger or stands in front of it
   let best = null, near = 90; for (const s of SANTAS) for (const e of [1.7, 1.1]) { const p = [s.x, (e - (s.crouch || 0)) * s.size, s.z, 1], q = [0, 1, 3].map(r => p.reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); if (q[2] < 0.1) continue; const l = Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y) * (1 + q[2] * 0.02); if (l < near) { near = l; best = s; } }
   if (best && best.hop > 0.7) best.hop = 0;
 }
@@ -367,9 +379,9 @@ cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); if 
 cv.addEventListener("pointermove", e => {
   const p = fingers.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
   if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) orbit.dist = clamp(orbit.dist * pinch / l, 3, 20); pinch = l; return; }
-  if (moved > 6) { if (selfie) { selfie = false; orbit.yaw = 0; orbit.tip = 0.15; labels(); } orbit.yaw -= dx * 0.007; orbit.tip = clamp(orbit.tip + dy * 0.005, 0.02, 1.35); }
+  if (moved > slack(e)) { if (selfie) { selfie = false; orbit.yaw = 0; orbit.tip = 0.15; labels(); } orbit.yaw -= dx * 0.007; orbit.tip = clamp(orbit.tip + dy * 0.005, 0.02, 1.35); }
 });
-cv.addEventListener("pointerup", e => { if (fingers.size === 1 && moved <= 6) tap(e.clientX, e.clientY); });
+cv.addEventListener("pointerup", e => { if (fingers.size === 1 && moved <= slack(e)) tap(e.clientX, e.clientY, e.pointerType === "touch" ? 40 : 24); });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, e => { fingers.delete(e.pointerId); pinch = 0; });
 cv.addEventListener("wheel", e => { e.preventDefault(); if (selfie) { selfie = false; labels(); } orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * 0.001), 3, 20); }, { passive: false });
 addEventListener("keydown", e => { const k = e.key; if ((k === "b" || k === "B") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) sing(); else if (k === "ArrowLeft") orbit.yaw -= 0.12; else if (k === "ArrowRight") orbit.yaw += 0.12; else if (k === "ArrowUp") orbit.tip = clamp(orbit.tip + 0.08, 0.02, 1.35); else if (k === "ArrowDown") orbit.tip = clamp(orbit.tip - 0.08, 0.02, 1.35); else return; e.preventDefault(); });
