@@ -19,6 +19,11 @@
   #arrow path{pointer-events:auto}
   @keyframes flash{0%,45%{opacity:1}70%,80%{opacity:.12}100%{opacity:1}}
   @media (prefers-reduced-motion:reduce){#arrow{animation:none}}
+  #cry{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  #cry span{display:block;margin:max(58px,8vh) 12px 0;text-align:center;font-weight:900;font-size:clamp(34px,min(7vw,13vh),92px);line-height:1;color:#e3192b;-webkit-text-stroke:.16em #fff;paint-order:stroke fill;transform:rotate(-3deg);animation:slam .35s cubic-bezier(.2,1.6,.4,1)}
+  #cry[hidden]{display:none}
+  @keyframes slam{from{transform:rotate(-14deg) scale(2.6);opacity:0}}
+  @media (prefers-reduced-motion:reduce){#cry span{animation:none}}
   small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#24304f;font-size:12px;line-height:14px;pointer-events:none}
   body.eve p,body.eve small{color:#dfe7fa}
 </style>
@@ -27,8 +32,9 @@
 <canvas id="v" aria-label="A 3D snow globe with five friends in Santa suits taking a selfie in the snow"></canvas>
 <p>Drag to turn, scroll or pinch to zoom, tap a Santa to make him hop</p>
 <button id="arrow" aria-label="Press the bobber" hidden><svg viewBox="0 0 92 92" aria-hidden="true"><path d="M89 89V41L73 57 21 5 5 21 57 73 41 89Z" fill="#ffd23c" stroke="#8c1c28" stroke-width="4" stroke-linejoin="round"/></svg></button>
+<div id="cry" role="alert" hidden><span>Revenge motherfuckers</span></div>
 <nav><button id="shake">Shake</button><button id="photo" aria-pressed="false">Selfie view</button><button id="eve" aria-pressed="false">Evening</button><button id="spin" aria-pressed="false">Turntable</button></nav>
-<small>v1.3</small>
+<small>v1.4</small>
 <script>
 "use strict";
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -275,10 +281,11 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let time = 0, eve = 0, wantEve = 0, selfie = false, turning = !calm, orbit = { yaw: 0.14, tip: 0.15, dist: 16 }, view = { eye: [4, 5, 15], to: [0, 0.8, 0], fov: 0.62 }, vpNow = null;
 const DAY = { sun: [1.5, 1.42, 1.3], sky: [0.62, 0.68, 0.78], gnd: [0.36, 0.35, 0.37], a: [0.86, 0.9, 0.95], b: [0.55, 0.62, 0.72] }, EVE = { sun: [0.16, 0.22, 0.42], sky: [0.1, 0.14, 0.28], gnd: [0.06, 0.06, 0.1], a: [0.16, 0.2, 0.36], b: [0.03, 0.04, 0.1] };
 function wish(asp) { // where the camera wants to be
+  if (rage !== null && !calm && raging() < END) { const d = 8.2 * Math.max(1, 1.15 / asp); return { eye: [0.12 * d, 1.5 + 0.32 * d, 0.94 * d], to: [0, 1.35, 0.3], fov: 0.62 }; } // a good seat for the revenge
   if (selfie) return { eye: [0.12, 1.62, 2.02], to: [0.14, 1.47, -0.3], fov: asp > 1.15 ? 1.12 : 2 * Math.atan(Math.tan(0.56) * 1.15 / asp) };
   const d = orbit.dist * Math.max(1, 1.3 / asp), c = Math.cos(orbit.tip), y = mix(1.15, 1.2, clamp((orbit.dist - 5) / 8, 0, 1)); return { eye: [Math.sin(orbit.yaw) * c * d, y + Math.sin(orbit.tip) * d, Math.cos(orbit.yaw) * c * d], to: [0, y, 0], fov: 0.62 };
 }
-function poses() { return SANTAS.map((s, i) => { const h = s.hop > 0 && s.hop < 0.7 ? Math.sin(s.hop / 0.7 * Math.PI) * 0.32 : 0, k = calm ? 0 : 1, sw = Math.sin(time * 1.3 + i * 1.9) * k, y = h + Math.max(0, Math.sin(time * 2.2 + i * 1.3)) * 0.008 * k; const top = (1.7 - (s.crouch || 0)) * s.size; return { body: model(s.x, y, s.z, s.turn, s.size), head: model(s.x, y + top, s.z + 0.03, s.turn + sw * 0.05, s.size, s.tilt + sw * 0.025, h * 0.5) }; }); }
+function poses() { return SANTAS.map((s, i) => { const h = s.hop > 0 && s.hop < 0.7 ? Math.sin(s.hop / 0.7 * Math.PI) * 0.32 : 0, k = calm ? 0 : 1, sw = Math.sin(time * 1.3 + i * 1.9) * k, y = h + Math.max(0, Math.sin(time * 2.2 + i * 1.3)) * 0.008 * k; const top = (1.7 - (s.crouch || 0)) * s.size; if (rage !== null && raging() > HIT + VICTIMS.indexOf(i) * GAP) return knocked(s, i, y, top); return { body: model(s.x, y, s.z, s.turn, s.size), head: model(s.x, y + top, s.z + 0.03, s.turn + sw * 0.05, s.size, s.tilt + sw * 0.025, h * 0.5) }; }); }
 /* ---------- fishing gear and the singing bass ---------- */
 function shift(m, x, y, z, yaw, f) { const s = m.d.length, c = Math.cos(yaw), n = Math.sin(yaw), d = m.d; f(m); for (let i = s; i < d.length; i += 10) for (const [k, ox, oy, oz] of [[i, x, y, z], [i + 3, 0, 0, 0]]) { const a = d[k], b = d[k + 2]; d[k] = a * c + b * n + ox; d[k + 1] += oy; d[k + 2] = b * c - a * n + oz; } } // moves and turns whatever f adds
 const BOB = [1.72, 0.375, 1.95]; // the bobber on the tackle box is the hidden button
@@ -312,6 +319,8 @@ const gear = make(m => {
 const bobber = make(m => { m.ball([0, 0, 0], 0.09, d => d[1] > 0.08 ? C.red : d[1] > -0.05 ? C.black : C.white, M.gloss, 24, 20); m.tube([[0, 0.08, 0], [0, 0.15, 0]], 0.014, C.white, M.gloss, 8); });
 const plaque = make(m => { // middle of the board is the origin
   for (const q of [-1, 1]) m.box(q * 0.27, -0.62, -0.045, 0.06, 0.72, 0.045, hex("#6f4127"), M.wood); m.ball([0, 0, 0], [0.55, 0.27, 0.035], hex("#5a321d"), M.wood, 48, 16); m.tube(Array.from({ length: 56 }, (_, i) => { const a = i / 56 * TAU; return [Math.cos(a) * 0.54, Math.sin(a) * 0.262, 0.004]; }), 0.018, C.gold, M.gloss, 8, true); m.box(0, -0.225, 0.03, 0.2, 0.045, 0.02, C.gold, M.gloss);
+});
+const bassBody = make(m => {
   shift(m, 0, 0.01, 0.1, 0, () => { fish(m, [[-0.15, 0, 0.122, 0.074], [-0.02, 0, 0.134, 0.08], [0.1, 0, 0.115, 0.068], [0.17, 0, 0.092, 0.056]]); m.ball([0.02, 0.135, 0], [0.12, 0.055, 0.01], hex("#4a5f2c"), M.gloss); m.ball([0.07, -0.125, 0], [0.05, 0.045, 0.01], hex("#8a8f45"), M.gloss); });
 });
 const bassTail = make(m => fish(m, TAIL));
@@ -327,24 +336,58 @@ const BEAT = 0.27, SONG = (() => { const v = (n, b, w) => n.map((q, i) => [q, b[
 const VOWEL = { i: [310, 2050, 2700], e: [500, 1750, 2500], a: [720, 1150, 2450], o: [470, 860, 2400], u: [330, 780, 2300] }, LONG = SONG[SONG.length - 1].t + SONG[SONG.length - 1].l;
 let ac = null, song = null, press = 9, found = false; // found: the song has been played, so the arrow is no longer needed
 function hush() { if (!song) return; const s = song, t = ac.currentTime; song = null; s.out.gain.cancelScheduledValues(t); s.out.gain.setTargetAtTime(0, t, 0.03); for (const o of s.osc) o.stop(t + 0.2); }
-function sing() { // the button starts the song, a second press stops it
-  press = 0; if (song) { hush(); return; } found = true; ac = ac || new AudioContext(); ac.resume();
-  const t0 = ac.currentTime + 0.35, out = ac.createGain(), osc = [], hz = n => 110 * 2 ** (n / 12); out.gain.value = 0.55; out.connect(ac.destination);
+function sing() { perform(SONG, LONG, 0.35, true); }
+function perform(notes, length, wait, bells) { // the bass voice sings the notes
+  found = true; ac = ac || new AudioContext(); ac.resume();
+  const t0 = ac.currentTime + wait, out = ac.createGain(), osc = [], hz = n => 110 * 2 ** (n / 12); out.gain.value = 0.55; out.connect(ac.destination);
   const saw = ac.createOscillator(), sub1 = ac.createOscillator(), wob = ac.createOscillator(), dep = ac.createGain(), env = ac.createGain(), low = ac.createBiquadFilter(); saw.type = "sawtooth"; sub1.type = "triangle"; wob.frequency.value = 5.4; dep.gain.value = 22; wob.connect(dep); dep.connect(saw.detune); dep.connect(sub1.detune); env.gain.value = 0; env.connect(out); low.type = "lowpass"; low.frequency.value = 260; saw.connect(low); low.connect(env); sub1.connect(low);
   const form = [[5, 1.5], [9, 0.8], [10, 0.35]].map(([q, g]) => { const f = ac.createBiquadFilter(), k = ac.createGain(); f.type = "bandpass"; f.Q.value = q; k.gain.value = g; saw.connect(f); f.connect(k); k.connect(env); return f; });
-  for (const { t, l, n, w } of SONG) { const s = t0 + t; for (const o of [saw, sub1]) o.frequency.setTargetAtTime(hz(n), s - 0.01, 0.014); form.forEach((f, i) => f.frequency.setTargetAtTime(VOWEL[w][i], s, 0.02)); env.gain.setTargetAtTime(0.5, s, 0.018); env.gain.setTargetAtTime(0, s + l * 0.78, 0.028); }
-  for (const o of [saw, sub1, wob]) { o.start(); o.stop(t0 + LONG + 0.3); osc.push(o); }
-  for (let i = 0; i < LONG / BEAT; i++) for (const [f, g] of [[3150, 0.035], [4480, 0.025], [5930, 0.02]]) { const o = ac.createOscillator(), k = ac.createGain(), s = t0 + i * BEAT; o.frequency.value = f; k.gain.setValueAtTime(0, s); k.gain.linearRampToValueAtTime(i % 2 ? g * 0.5 : g, s + 0.003); k.gain.exponentialRampToValueAtTime(0.0001, s + 0.16); o.connect(k); k.connect(out); o.start(s); o.stop(s + 0.18); osc.push(o); } // sleigh bells
-  song = { t0, out, osc, head: 0, tail: 0, jaw: 0 };
+  for (const { t, l, n, w } of notes) { const s = t0 + t; for (const o of [saw, sub1]) o.frequency.setTargetAtTime(hz(n), s - 0.01, 0.014); form.forEach((f, i) => f.frequency.setTargetAtTime(VOWEL[w][i], s, 0.02)); env.gain.setTargetAtTime(0.5, s, 0.018); env.gain.setTargetAtTime(0, s + l * 0.78, 0.028); }
+  for (const o of [saw, sub1, wob]) { o.start(); o.stop(t0 + length + 0.3); osc.push(o); }
+  if (!bells) slaps(t0, out, osc); else for (let i = 0; i < length / BEAT; i++) for (const [f, g] of [[3150, 0.035], [4480, 0.025], [5930, 0.02]]) { const o = ac.createOscillator(), k = ac.createGain(), s = t0 + i * BEAT; o.frequency.value = f; k.gain.setValueAtTime(0, s); k.gain.linearRampToValueAtTime(i % 2 ? g * 0.5 : g, s + 0.003); k.gain.exponentialRampToValueAtTime(0.0001, s + 0.16); o.connect(k); k.connect(out); o.start(s); o.stop(s + 0.18); osc.push(o); } // sleigh bells
+  song = { t0, out, osc, notes, length };
 }
 const bass = { head: 0, tail: 0, jaw: 0 };
+/* ---------- the revenge: the second touch of the bobber ---------- */
+const VICTIMS = [3, 2, 1, 0, 4], HIT = 1.2, GAP = 0.5, DONE = HIT + GAP * 4, CRY = DONE + 0.9, END = CRY + 1.9; // who is slapped in which order, and when, in seconds
+const FALL = [-0.75, -0.14, -0.14, -0.16, -0.75], CURSE = [[0, 0.24, 3, "i"], [0.26, 0.42, 0, "e"], [0.8, 0.2, 5, "a"], [1.0, 0.18, 3, "e"], [1.2, 0.2, 0, "a"], [1.42, 0.7, -5, "e"]].map(([t, l, n, w]) => ({ t: CRY + t, l, n, w })); // direction each one falls in; Re-venge mo-ther-fuck-ers
+let rage = null, touches = 0; // rage: the moment it began
+const raging = () => (performance.now() - rage) / 1000;
+function touchBobber() { // first touch: song, second: revenge, third: everybody gets up and the song starts again
+  press = 0; if (rage !== null) { if (raging() < END) return; rage = null; touches = 0; hush(); SANTAS.forEach((s, i) => { s.hop = -0.08 * i; }); }
+  touches++; if (touches === 1) { sing(); return; }
+  hush(); rage = performance.now() - (calm ? CRY * 1000 : 0); selfie = false; labels(); perform(CURSE, END, 0.02 - (calm ? CRY : 0), false);
+}
+function slaps(t0, out, osc) { // a wet smack and a thump for every Santa
+  const n = ac.sampleRate * 0.12 | 0, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+  for (let i = 0; i < 5; i++) { const s = t0 + HIT + i * GAP; if (s < ac.currentTime) continue; const a = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), k = ac.createGain(); a.buffer = buf; f.type = "bandpass"; f.frequency.value = 1500 + i * 120; f.Q.value = 0.7; g.gain.value = 1.1; a.connect(f); f.connect(g); g.connect(out); a.start(s);
+    o.frequency.setValueAtTime(190, s + 0.45); o.frequency.exponentialRampToValueAtTime(48, s + 0.62); k.gain.setValueAtTime(0, s + 0.45); k.gain.linearRampToValueAtTime(0.5, s + 0.46); k.gain.exponentialRampToValueAtTime(0.001, s + 0.7); o.connect(k); k.connect(out); o.start(s + 0.45); o.stop(s + 0.72); osc.push(a, o); }
+}
+const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, near = (a, b, t) => a + (((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI) * t;
+function hunter() { // place of the bass on its way from one Santa to the next
+  const t = raging(), home = [2.42, 0.72, 1.5], P = [home, ...VICTIMS.map(i => { const s = SANTAS[i]; return [s.x, (1.7 - (s.crouch || 0)) * s.size, s.z + 0.1]; }), [0, 2.1, 0.6]], T = [0.5, ...VICTIMS.map((_, i) => HIT + i * GAP), CRY];
+  if (t < T[0]) return model(home[0] + Math.sin(t * 60) * 0.015, home[1] + Math.sin(t * 47) * 0.02, home[2] + 0.02 + t * 0.1, -0.22, 1.15, Math.sin(t * 40) * 0.08);
+  const face = Math.atan2(view.eye[0], view.eye[2]), yaw = i => i > 5 ? face : Math.atan2(P[i][2] - P[i - 1][2], -(P[i][0] - P[i - 1][0])); let i = 1; while (i < 6 && t > T[i]) i++;
+  const u = clamp((t - T[i - 1]) / (T[i] - T[i - 1]), 0, 1), p = tint(P[i - 1], P[i], i > 5 ? ease(u) : u); p[1] += Math.sin(u * Math.PI) * (i > 5 ? 0.2 : 0.4) + (i > 5 && !calm ? Math.sin((t - CRY) * 2.4) * 0.05 * ease(t - CRY) : 0);
+  return model(...p, near(i > 1 ? yaw(i - 1) : -0.22, yaw(i), ease(u * 2.5)), mix(1.15, i > 5 ? mix(1.8, 2.7, ease(u)) : 1.8, i > 1 ? 1 : ease(u)), i > 5 ? 0 : Math.cos(u * Math.PI) * -0.5);
+}
+function topple(s, way, a) { // tips everything around the feet of s over towards way
+  const x = Math.cos(way), z = -Math.sin(way), c = Math.cos(a), n = Math.sin(a), k = 1 - c, R = [[x * x * k + c, z * n, x * z * k], [-z * n, c, x * n], [x * z * k, -x * n, z * z * k + c]], o = [s.x, 0, s.z], q = [0, 1, 2].map(r => o[r] - R[0][r] * o[0] - R[2][r] * o[2]); q[1] += Math.abs(n) * 0.3 * s.size;
+  return [...R[0], 0, ...R[1], 0, ...R[2], 0, ...q, 1];
+}
+function knocked(s, i, y, top) { // a Santa after his slap: he spins round and drops on his back
+  const t = raging() - HIT - VICTIMS.indexOf(i) * GAP, u = t / 0.62, a = u < 1 ? 1.5 * u * u : 1.5 - Math.abs(Math.sin((u - 1) * 5)) * 0.16 * Math.exp(-(u - 1) * 3.5), way = FALL[i], yaw = mix(s.turn, way + Math.PI + TAU, ease(u)), M = topple(s, way, a); y = Math.sin(clamp(u, 0, 1) * Math.PI) * 0.3;
+  return { body: mul(M, model(s.x, y, s.z, yaw, s.size)), head: mul(M, model(s.x, y + top, s.z, yaw, s.size, s.tilt + 0.16 * ease(u))), out: true };
+}
+const crosses = make(m => { for (const q of [-1, 1]) { const o = [q * 0.082, 0.025]; m.ball(onFace(...o, 0.004), [0.05, 0.042, 0.02], C.white, M.gloss, 18, 12); for (const k of [-1, 1]) m.tube([-1, -0.5, 0, 0.5, 1].map(t => { const p = onFace(o[0] + t * 0.034, o[1] + t * k * 0.032, 0); return [p[0], p[1], p[2] + 0.034 - t * t * 0.008]; }), 0.0095, C.black, 0, 8); } });
 function flap(dt) { // moves the fish with the song
-  press += dt; let head = 0, tail = 0, jaw = 0; if (song) { const t = ac.currentTime - song.t0, b = t / BEAT; if (t > LONG + 0.4) song = null; else if (t >= 0) { const n = SONG.find(q => t >= q.t && t < q.t + q.l * 0.8); if (n) jaw = 0.5; if (!calm) { head = b % 16 < 13 ? 0.72 : 0.1; tail = t < LONG && b % 2 < 0.9 ? 0.6 : 0; } } }
+  press += dt; let head = 0, tail = 0, jaw = 0; if (song) { const t = ac.currentTime - song.t0, b = t / BEAT; if (t > song.length + 0.4) song = null; else if (t >= 0) { const n = song.notes.find(q => t >= q.t && t < q.t + q.l * 0.8); if (n) jaw = 0.5; if (!calm && rage === null) { head = b % 16 < 13 ? 0.72 : 0.1; tail = t < song.length && b % 2 < 0.9 ? 0.6 : 0; } } }
+  if (rage !== null && !calm) { const t = raging(); tail = Math.sin(t * (t < CRY ? 26 : 5)) * (t < CRY ? 0.7 : 0.35); if (t < CRY) jaw = 0.3; }
   const k = 1 - Math.exp(-22 * dt), s = 1 - Math.exp(-9 * dt); bass.jaw = mix(bass.jaw, jaw, k); bass.tail = mix(bass.tail, tail, k); bass.head = mix(bass.head, head, s);
 }
 function tackle() { // everything here with its place, for drawing
-  const p = model(2.42, 0.72, 1.5, -0.22, 1.15), h = mul(p, model(-0.13, 0.01, 0.1, bass.head, 1)), dip = press < 0.3 ? Math.sin(press / 0.3 * Math.PI) * 0.03 : 0;
-  return [[gear, ID], [bobber, model(BOB[0], BOB[1] - dip, BOB[2], 0, 1)], [plaque, p], [bassTail, mul(p, model(0.16, 0.01, 0.1, -bass.tail, 1))], [bassHead, h], [bassJaw, mul(h, model(-0.09, -0.055, 0, 0, 1, bass.jaw))]];
+  const p = model(2.42, 0.72, 1.5, -0.22, 1.15), f = rage === null ? p : hunter(), h = mul(f, model(-0.13, 0.01, 0.1, bass.head, 1)), dip = press < 0.3 ? Math.sin(press / 0.3 * Math.PI) * 0.03 : 0;
+  return [[gear, ID], [bobber, model(BOB[0], BOB[1] - dip, BOB[2], 0, 1)], [plaque, p], [bassBody, f], [bassTail, mul(f, model(0.16, 0.01, 0.1, -bass.tail, 1))], [bassHead, h], [bassJaw, mul(h, model(-0.09, -0.055, 0, 0, 1, bass.jaw))]];
 }
 function point() { // the arrow comes from the top left and ends at the bobber, the same size on every screen, until the song has been found
   const q = [0, 1, 3].map(r => [...BOB, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)), gap = 0.065 * innerHeight / (2 * Math.tan(view.fov / 2) * q[2]) + 2, x = (q[0] / q[2] * 0.5 + 0.5) * innerWidth - gap, y = (0.5 - q[1] / q[2] * 0.5) * innerHeight - gap, a = document.getElementById("arrow");
@@ -353,7 +396,7 @@ function point() { // the arrow comes from the top left and ends at the bobber, 
 function draw(dt) {
   const d = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } buffers(w, h);
   const asp = w / h, to = wish(asp), k = 1 - Math.exp(-5 * dt); view.eye = tint(view.eye, to.eye, k); view.to = tint(view.to, to.to, k); view.fov = mix(view.fov, to.fov, k); eve = mix(eve, wantEve, 1 - Math.exp(-3 * dt));
-  const P = poses(), T = tackle(), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); for (const [m, q] of T) put(m, q); SANTAS.forEach((s, i) => { put(s.body, P[i].body); if (s.fore && !(selfie && Math.hypot(...sub(view.eye, to.eye)) < 1.2)) put(s.fore, P[i].body); put(s.head, P[i].head); }); };
+  const P = poses(), T = tackle(), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); for (const [m, q] of T) put(m, q); SANTAS.forEach((s, i) => { put(s.body, P[i].body); if (s.fore && !(selfie && Math.hypot(...sub(view.eye, to.eye)) < 1.2)) put(s.fore, P[i].body); put(s.head, P[i].head); if (P[i].out) put(crosses, P[i].head); }); };
   gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p); gl.uniformMatrix4fv(depth.u("vp"), false, LVP); all(depth);
   gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.f); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const c = q => tint(DAY[q], EVE[q], eve);
   gl.disable(gl.DEPTH_TEST); gl.useProgram(back.p); gl.uniform3fv(back.u("a"), c("a")); gl.uniform3fv(back.u("b"), c("b")); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
@@ -361,17 +404,18 @@ function draw(dt) {
   const pts = []; for (const [p, f] of bulbs) { const b = (0.2 + eve * 0.5) * (calm ? 1 : 0.8 + 0.2 * Math.sin(time * 2 + f)); pts.push(...p, b, b * 0.7, b * 0.32, 0, 0.17 + eve * 0.09); } // colours are premultiplied, alpha 0 adds light
   const b = mix(1, 0.75, eve); for (const { x, y, z, s } of flakes) { const a = Math.min(1, y * 5) * 0.9; pts.push(x, y, z, b * a, b * a, b * a, a, s * (selfie ? 0.7 : 1.35)); }
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(blob.p); gl.uniformMatrix4fv(blob.u("vp"), false, vp); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.useProgram(flake.p); gl.uniformMatrix4fv(flake.u("vp"), false, vp); gl.uniform1f(flake.u("px"), h / Math.tan(view.fov / 2) / 2); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, pts.length / 8);
-  gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h); point();
+  gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h); point(); document.getElementById("cry").hidden = rage === null || raging() < CRY;
 }
 function update(dt) { time += dt; flap(dt); for (const s of SANTAS) s.hop += dt; if (!calm || stir > 0.05) drift(dt); if (turning && !selfie && !fingers.size) orbit.yaw += dt * 0.16; }
 
 /* ---------- input ---------- */
 const fingers = new Map(), el = id => document.getElementById(id); let moved = 0, pinch = 0;
 function labels() { el("photo").setAttribute("aria-pressed", selfie); el("eve").setAttribute("aria-pressed", !!wantEve); el("spin").setAttribute("aria-pressed", turning); document.body.className = wantEve ? "eve" : ""; }
-el("photo").onclick = () => { selfie = !selfie; labels(); }; el("eve").onclick = () => { wantEve = 1 - wantEve; labels(); }; el("spin").onclick = () => { turning = !turning; if (turning) selfie = false; labels(); }; el("shake").onclick = shakeGlobe; el("arrow").onclick = sing; labels();
+el("photo").onclick = () => { selfie = !selfie; labels(); }; el("eve").onclick = () => { wantEve = 1 - wantEve; labels(); }; el("spin").onclick = () => { turning = !turning; if (turning) selfie = false; labels(); }; el("shake").onclick = shakeGlobe; el("arrow").onclick = touchBobber; labels();
 const slack = e => e.pointerType === "touch" ? 14 : 6; // a finger may wobble this much and still tap
 function tap(x, y, reach = 24) { // the nearest head or chest under the finger
-  const spot = p => { const q = [0, 1, 3].map(r => [...p, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); return [Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y), q[2]]; }, b = spot(BOB); if (b[1] > 0.1 && b[0] < reach && !SANTAS.some(s => [1.7, 1.1].some(e => { const q = spot([s.x, (e - (s.crouch || 0)) * s.size, s.z]); return q[1] > 0.1 && (q[0] < b[0] || q[1] < b[1] && q[0] < 170 / q[1]); }))) { sing(); return; } // unless a Santa is closer to the finger or stands in front of it
+  const spot = p => { const q = [0, 1, 3].map(r => [...p, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); return [Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y), q[2]]; }, b = spot(BOB); if (b[1] > 0.1 && b[0] < reach && (rage !== null || !SANTAS.some(s => [1.7, 1.1].some(e => { const q = spot([s.x, (e - (s.crouch || 0)) * s.size, s.z]); return q[1] > 0.1 && (q[0] < b[0] || q[1] < b[1] && q[0] < 170 / q[1]); })))) { touchBobber(); return; } // unless a Santa is closer to the finger or stands in front of it
+  if (rage !== null) return;
   let best = null, near = 90; for (const s of SANTAS) for (const e of [1.7, 1.1]) { const p = [s.x, (e - (s.crouch || 0)) * s.size, s.z, 1], q = [0, 1, 3].map(r => p.reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); if (q[2] < 0.1) continue; const l = Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y) * (1 + q[2] * 0.02); if (l < near) { near = l; best = s; } }
   if (best && best.hop > 0.7) best.hop = 0;
 }
@@ -384,7 +428,7 @@ cv.addEventListener("pointermove", e => {
 cv.addEventListener("pointerup", e => { if (fingers.size === 1 && moved <= slack(e)) tap(e.clientX, e.clientY, e.pointerType === "touch" ? 40 : 24); });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, e => { fingers.delete(e.pointerId); pinch = 0; });
 cv.addEventListener("wheel", e => { e.preventDefault(); if (selfie) { selfie = false; labels(); } orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * 0.001), 3, 20); }, { passive: false });
-addEventListener("keydown", e => { const k = e.key; if ((k === "b" || k === "B") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) sing(); else if (k === "ArrowLeft") orbit.yaw -= 0.12; else if (k === "ArrowRight") orbit.yaw += 0.12; else if (k === "ArrowUp") orbit.tip = clamp(orbit.tip + 0.08, 0.02, 1.35); else if (k === "ArrowDown") orbit.tip = clamp(orbit.tip - 0.08, 0.02, 1.35); else return; e.preventDefault(); });
+addEventListener("keydown", e => { const k = e.key; if ((k === "b" || k === "B") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) touchBobber(); else if (k === "ArrowLeft") orbit.yaw -= 0.12; else if (k === "ArrowRight") orbit.yaw += 0.12; else if (k === "ArrowUp") orbit.tip = clamp(orbit.tip + 0.08, 0.02, 1.35); else if (k === "ArrowDown") orbit.tip = clamp(orbit.tip - 0.08, 0.02, 1.35); else return; e.preventDefault(); });
 let last = performance.now();
 function frame(now) { const dt = clamp((now - last) / 1000, 0, 0.05); last = now; update(dt); draw(dt); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
