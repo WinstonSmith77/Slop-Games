@@ -21,7 +21,7 @@
 <canvas id="v" aria-label="A 3D snow globe with five friends in Santa suits taking a selfie in the snow"></canvas>
 <p>Drag to turn, scroll or pinch to zoom, tap a Santa to make him hop</p>
 <nav><button id="shake">Shake</button><button id="photo" aria-pressed="false">Selfie view</button><button id="eve" aria-pressed="false">Evening</button><button id="spin" aria-pressed="false">Turntable</button></nav>
-<small>v1.1</small>
+<small>v1.2</small>
 <script>
 "use strict";
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -272,10 +272,77 @@ function wish(asp) { // where the camera wants to be
   const d = orbit.dist * Math.max(1, 1.3 / asp), c = Math.cos(orbit.tip), y = mix(1.15, 1.2, clamp((orbit.dist - 5) / 8, 0, 1)); return { eye: [Math.sin(orbit.yaw) * c * d, y + Math.sin(orbit.tip) * d, Math.cos(orbit.yaw) * c * d], to: [0, y, 0], fov: 0.62 };
 }
 function poses() { return SANTAS.map((s, i) => { const h = s.hop > 0 && s.hop < 0.7 ? Math.sin(s.hop / 0.7 * Math.PI) * 0.32 : 0, k = calm ? 0 : 1, sw = Math.sin(time * 1.3 + i * 1.9) * k, y = h + Math.max(0, Math.sin(time * 2.2 + i * 1.3)) * 0.008 * k; const top = (1.7 - (s.crouch || 0)) * s.size; return { body: model(s.x, y, s.z, s.turn, s.size), head: model(s.x, y + top, s.z + 0.03, s.turn + sw * 0.05, s.size, s.tilt + sw * 0.025, h * 0.5) }; }); }
+/* ---------- fishing gear and the singing bass ---------- */
+function shift(m, x, y, z, yaw, f) { const s = m.d.length, c = Math.cos(yaw), n = Math.sin(yaw), d = m.d; f(m); for (let i = s; i < d.length; i += 10) for (const [k, ox, oy, oz] of [[i, x, y, z], [i + 3, 0, 0, 0]]) { const a = d[k], b = d[k + 2]; d[k] = a * c + b * n + ox; d[k + 1] += oy; d[k + 2] = b * c - a * n + oz; } } // moves and turns whatever f adds
+const BOB = [1.72, 0.345, 1.95]; // the bobber on the tackle box is the hidden button
+const scales = d => d[0] > 0.72 ? hex("#33492a") : d[0] > 0.05 ? hex("#6f8a3c") : d[0] > -0.12 ? hex("#2c3a22") : d[0] > -0.6 ? hex("#a9b36a") : hex("#e6e0bd"); // dark back, stripe, pale belly
+function fish(m, P, dir = 1, col = scales) { // a body along x from [distance, middle, half height, half thickness]
+  const q = curve(P, 5); m.grid(24, q.length - 1, (i, j) => { const a = i / 24 * TAU, [x, y, h, t] = q[j].map((v, k) => k > 1 ? Math.max(0.002, v) : v), A = q[Math.max(0, j - 1)], B = q[Math.min(q.length - 1, j + 1)], c = Math.cos(a), n = Math.sin(a); return [[x * dir, y + c * h, n * t], unit([-dir * (B[2] - A[2]) / (Math.abs(B[0] - A[0]) || 1), c, n * h / Math.max(t, h * 0.3)]), col([c]), M.gloss]; });
+}
+const TAIL = [[-0.02, 0, 0.094, 0.057], [0.08, 0, 0.066, 0.04], [0.17, 0, 0.038, 0.02], [0.21, 0, 0.05, 0.012], [0.3, 0, 0.13, 0.008], [0.33, 0, 0.12, 0.002]];
+const gear = make(m => {
+  shift(m, BOB[0], 0, BOB[2], -0.25, () => { // tackle box
+    m.box(0, 0, 0, 0.5, 0.2, 0.26, hex("#2f6b4a"), M.gloss); m.box(0, 0.2, 0, 0.53, 0.075, 0.29, hex("#1f4a34"), M.gloss); m.box(0, 0.275, 0, 0.3, 0.012, 0.16, hex("#16382a"), M.gloss);
+    for (const q of [-1, 1]) { m.box(q * 0.15, 0.165, 0.145, 0.05, 0.075, 0.015, C.gold, M.gloss); m.tube([[q * 0.265, 0.16, -0.07], [q * 0.285, 0.12, 0], [q * 0.265, 0.16, 0.07]], 0.012, C.black, M.gloss, 8); }
+  });
+  shift(m, 2.3, 0, 2.3, 0.3, () => { // bucket with today's catch
+    m.lathe([[0.001, 0.02], [0.12, 0.02], [0.12, 0], [0.165, 0.29], [0.175, 0.3], [0.155, 0.29], [0.15, 0.24], [0.001, 0.24]], hex("#8f9aa8"), M.gloss, 32); m.tube(ring(0.2, 0.153, 0.153, 32), 0.007, hex("#c3ccd6"), M.gloss, 8, true);
+    m.tube(Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI; return [Math.cos(a) * 0.17, 0.27 + Math.sin(a) * 0.07, Math.sin(a) * 0.17]; }), 0.008, hex("#50565e"), M.gloss, 8);
+    for (const [x, z, a, t] of [[-0.05, 0.01, 0.5, 0.2], [0.05, -0.04, -0.7, -0.2], [0.01, 0.05, 1.5, 0.1]]) shift(m, x, 0.25, z, a, () => { const s = m.d.length, d = m.d, c = Math.cos(t), n = Math.sin(t); fish(m, TAIL, 1); for (let i = s; i < d.length; i += 10) for (const k of [i, i + 3]) { const X = d[k], Y = d[k + 1]; d[k] = -Y * c + X * n; d[k + 1] = X * c + Y * n; } }); // tails up
+  });
+  for (const [x, X, z, c] of [[2.2, 1.95, 0.42, "#b5482c"], [2.4, 2.32, 0.46, "#2d5f8f"]]) { // two rods against the bonnet of the van
+    const a = [x, 0.02, z], b = [X, 2.15, z - 1.38], p = t => tint(a, b, t), u = unit(sub(b, a)), out = unit(cross([1, 0, 0], u)), o = add([0, 0, 0], out, out[2] < 0 ? -1 : 1);
+    m.tube([p(0), p(0.17)], 0.024, hex("#b98a5a"), M.wood, 12); m.tube([p(0.17), p(0.55), p(1)], [0.014, 0.01, 0.004], hex(c), M.gloss, 10);
+    const r = add(p(0.2), o, 0.065); m.tube([add(r, [1, 0, 0], -0.035), add(r, [1, 0, 0], 0.035)], 0.045, hex("#c7ced8"), M.gloss, 18); m.tube([p(0.2), r], 0.01, C.black, M.gloss, 8); m.tube([add(r, [1, 0, 0], 0.035), add(r, [1, 0, 0], 0.08), add(add(r, [1, 0, 0], 0.08), u, 0.05)], 0.008, C.black, M.gloss, 8); // reel
+    const line = [0.3, 0.45, 0.6, 0.75, 0.88, 0.99].map(t => { const e = add(p(t), o, 0.028); m.tube([p(t), e], 0.004, C.gold, M.gloss, 6); return e; }); m.tube([r, ...line], 0.0025, hex("#dfe6ee"), 0, 5);
+  }
+  { // landing net, propped against the plaque
+    const a = [3.02, 0.02, 1.62], u = unit([-0.16, 0.9, -0.3]), s = unit(cross(u, [0, 0, 1])), k = cross(s, u), c = add(a, u, 0.98), on = (x, y, z) => add(add(add(c, s, x), u, y), k, z); m.tube([a, add(a, u, 0.76)], 0.017, hex("#b98a5a"), M.wood, 10);
+    m.tube(ring(0, 0.18, 0.22, 36).map(p => on(p[0], p[2], 0)), 0.012, hex("#aeb8c4"), M.gloss, 8, true);
+    const bag = (r, t) => on(Math.cos(t) * 0.18 * r, Math.sin(t) * 0.22 * r, -0.2 * (1 - r * r)); for (let i = 0; i < 9; i++) { const t = i / 9 * Math.PI; m.tube(Array.from({ length: 13 }, (_, j) => bag(j / 6 - 1, t)), 0.0035, hex("#e4dcc4"), 0, 5); } for (const r of [0.25, 0.5, 0.75]) m.tube(Array.from({ length: 28 }, (_, i) => bag(r, i / 28 * TAU)), 0.0035, hex("#e4dcc4"), 0, 5, true);
+  }
+});
+const bobber = make(m => { m.ball([0, 0, 0], 0.055, d => d[1] > 0.08 ? C.red : d[1] > -0.05 ? C.black : C.white, M.gloss, 24, 20); m.tube([[0, 0.05, 0], [0, 0.095, 0]], 0.009, C.white, M.gloss, 8); });
+const plaque = make(m => { // middle of the board is the origin
+  for (const q of [-1, 1]) m.box(q * 0.27, -0.62, -0.045, 0.06, 0.72, 0.045, hex("#6f4127"), M.wood); m.ball([0, 0, 0], [0.55, 0.27, 0.035], hex("#5a321d"), M.wood, 48, 16); m.tube(Array.from({ length: 56 }, (_, i) => { const a = i / 56 * TAU; return [Math.cos(a) * 0.54, Math.sin(a) * 0.262, 0.004]; }), 0.018, C.gold, M.gloss, 8, true); m.box(0, -0.225, 0.03, 0.2, 0.045, 0.02, C.gold, M.gloss);
+  shift(m, 0, 0.01, 0.1, 0, () => { fish(m, [[-0.15, 0, 0.122, 0.074], [-0.02, 0, 0.134, 0.08], [0.1, 0, 0.115, 0.068], [0.17, 0, 0.092, 0.056]]); m.ball([0.02, 0.135, 0], [0.12, 0.055, 0.01], hex("#4a5f2c"), M.gloss); m.ball([0.07, -0.125, 0], [0.05, 0.045, 0.01], hex("#8a8f45"), M.gloss); });
+});
+const bassTail = make(m => fish(m, TAIL));
+const bassHead = make(m => {
+  fish(m, [[-0.02, 0, 0.122, 0.074], [0.07, 0.012, 0.112, 0.075], [0.15, 0.034, 0.08, 0.068], [0.23, 0.04, 0.052, 0.055], [0.285, 0.036, 0.028, 0.036], [0.3, 0.034, 0.002, 0.002]], -1);
+  for (const q of [-1, 1]) { m.ball([-0.165, 0.062, q * 0.056], 0.026, hex("#f3e7b0"), M.gloss, 14, 10); m.ball([-0.17, 0.063, q * 0.075], [0.014, 0.014, 0.009], C.black, M.gloss, 10, 8); } m.ball([-0.13, -0.012, 0], [0.12, 0.03, 0.05], hex("#a8323a"), M.gloss, 14, 10); m.ball([0, -0.03, 0.078], [0.05, 0.032, 0.012], hex("#8a9a48"), M.gloss, 12, 8); // eyes, mouth, fin
+  smooth(m, [[-0.1, 0.12, 0, 0.055], [-0.085, 0.18, 0, 0.04], [-0.05, 0.225, 0.01, 0.024], [-0.01, 0.21, 0.02, 0.012]], C.red, M.velvet, 14); m.tube(ring(0.118, 0.054, 0.05, 20).map(p => [p[0] - 0.1, p[1], p[2]]), 0.018, C.fur, M.fur, 8, true); m.ball([-0.002, 0.2, 0.022], 0.022, C.fur, M.fur, 12, 8); // his own hat
+});
+const bassJaw = make(m => { const lip = d => d[0] > 0.3 ? hex("#a8323a") : hex("#dcd6a8"); fish(m, [[-0.02, 0, 0.04, 0.056], [0.06, -0.004, 0.036, 0.058], [0.13, 0.002, 0.024, 0.048], [0.175, 0.01, 0.012, 0.028], [0.19, 0.012, 0.002, 0.002]], -1, lip); });
+
+// Jingle Bells (James Lord Pierpont, 1857): [semitones above the root, beats, vowel]
+const BEAT = 0.27, SONG = (() => { const v = (n, b, w) => n.map((q, i) => [q, b[i], w[i]]), a = v([4, 4, 4, 4, 4, 4, 4, 7, 0, 2, 4], [1, 1, 2, 1, 1, 2, 1, 1, 1.5, 0.5, 4], "ieeieeieoee"), b = v([5, 5, 5, 5, 5, 4, 4, 4, 4], [1, 1, 1.5, 0.5, 1, 1, 1, 0.5, 0.5], "oaaiiuaia"); let t = 0; return [...a, ...b, ...v([4, 2, 2, 4, 2, 7], [1, 1, 1, 1, 2, 2], "aooeee"), ...a, ...b, ...v([7, 7, 5, 2, 0], [1, 1, 1, 1, 4], "aooee")].map(([n, l, w]) => { const o = { t: t * BEAT, l: l * BEAT, n, w }; t += l; return o; }); })();
+const VOWEL = { i: [310, 2050, 2700], e: [500, 1750, 2500], a: [720, 1150, 2450], o: [470, 860, 2400], u: [330, 780, 2300] }, LONG = SONG[SONG.length - 1].t + SONG[SONG.length - 1].l;
+let ac = null, song = null, press = 9;
+function hush() { if (!song) return; const s = song, t = ac.currentTime; song = null; s.out.gain.cancelScheduledValues(t); s.out.gain.setTargetAtTime(0, t, 0.03); for (const o of s.osc) o.stop(t + 0.2); }
+function sing() { // the button starts the song, a second press stops it
+  press = 0; if (song) { hush(); return; } ac = ac || new AudioContext(); ac.resume();
+  const t0 = ac.currentTime + 0.35, out = ac.createGain(), osc = [], hz = n => 110 * 2 ** (n / 12); out.gain.value = 0.55; out.connect(ac.destination);
+  const saw = ac.createOscillator(), sub1 = ac.createOscillator(), wob = ac.createOscillator(), dep = ac.createGain(), env = ac.createGain(), low = ac.createBiquadFilter(); saw.type = "sawtooth"; sub1.type = "triangle"; wob.frequency.value = 5.4; dep.gain.value = 22; wob.connect(dep); dep.connect(saw.detune); dep.connect(sub1.detune); env.gain.value = 0; env.connect(out); low.type = "lowpass"; low.frequency.value = 260; saw.connect(low); low.connect(env); sub1.connect(low);
+  const form = [[5, 1.5], [9, 0.8], [10, 0.35]].map(([q, g]) => { const f = ac.createBiquadFilter(), k = ac.createGain(); f.type = "bandpass"; f.Q.value = q; k.gain.value = g; saw.connect(f); f.connect(k); k.connect(env); return f; });
+  for (const { t, l, n, w } of SONG) { const s = t0 + t; for (const o of [saw, sub1]) o.frequency.setTargetAtTime(hz(n), s - 0.01, 0.014); form.forEach((f, i) => f.frequency.setTargetAtTime(VOWEL[w][i], s, 0.02)); env.gain.setTargetAtTime(0.5, s, 0.018); env.gain.setTargetAtTime(0, s + l * 0.78, 0.028); }
+  for (const o of [saw, sub1, wob]) { o.start(); o.stop(t0 + LONG + 0.3); osc.push(o); }
+  for (let i = 0; i < LONG / BEAT; i++) for (const [f, g] of [[3150, 0.035], [4480, 0.025], [5930, 0.02]]) { const o = ac.createOscillator(), k = ac.createGain(), s = t0 + i * BEAT; o.frequency.value = f; k.gain.setValueAtTime(0, s); k.gain.linearRampToValueAtTime(i % 2 ? g * 0.5 : g, s + 0.003); k.gain.exponentialRampToValueAtTime(0.0001, s + 0.16); o.connect(k); k.connect(out); o.start(s); o.stop(s + 0.18); osc.push(o); } // sleigh bells
+  song = { t0, out, osc, head: 0, tail: 0, jaw: 0 };
+}
+const bass = { head: 0, tail: 0, jaw: 0 };
+function flap(dt) { // moves the fish with the song
+  press += dt; let head = 0, tail = 0, jaw = 0; if (song) { const t = ac.currentTime - song.t0, b = t / BEAT; if (t > LONG + 0.4) song = null; else if (t >= 0) { const n = SONG.find(q => t >= q.t && t < q.t + q.l * 0.8); if (n) jaw = 0.5; if (!calm) { head = b % 16 < 13 ? 0.72 : 0.1; tail = t < LONG && b % 2 < 0.9 ? 0.6 : 0; } } }
+  const k = 1 - Math.exp(-22 * dt), s = 1 - Math.exp(-9 * dt); bass.jaw = mix(bass.jaw, jaw, k); bass.tail = mix(bass.tail, tail, k); bass.head = mix(bass.head, head, s);
+}
+function tackle() { // everything here with its place, for drawing
+  const p = model(2.42, 0.72, 1.5, -0.22, 1.15), h = mul(p, model(-0.13, 0.01, 0.1, bass.head, 1)), dip = press < 0.3 ? Math.sin(press / 0.3 * Math.PI) * 0.03 : 0;
+  return [[gear, ID], [bobber, model(BOB[0], BOB[1] - dip, BOB[2], 0, 1)], [plaque, p], [bassTail, mul(p, model(0.16, 0.01, 0.1, -bass.tail, 1))], [bassHead, h], [bassJaw, mul(h, model(-0.09, -0.055, 0, 0, 1, bass.jaw))]];
+}
 function draw(dt) {
   const d = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } buffers(w, h);
   const asp = w / h, to = wish(asp), k = 1 - Math.exp(-5 * dt); view.eye = tint(view.eye, to.eye, k); view.to = tint(view.to, to.to, k); view.fov = mix(view.fov, to.fov, k); eve = mix(eve, wantEve, 1 - Math.exp(-3 * dt));
-  const P = poses(), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); SANTAS.forEach((s, i) => { put(s.body, P[i].body); if (s.fore && !(selfie && Math.hypot(...sub(view.eye, to.eye)) < 1.2)) put(s.fore, P[i].body); put(s.head, P[i].head); }); };
+  const P = poses(), T = tackle(), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); for (const [m, q] of T) put(m, q); SANTAS.forEach((s, i) => { put(s.body, P[i].body); if (s.fore && !(selfie && Math.hypot(...sub(view.eye, to.eye)) < 1.2)) put(s.fore, P[i].body); put(s.head, P[i].head); }); };
   gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p); gl.uniformMatrix4fv(depth.u("vp"), false, LVP); all(depth);
   gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.f); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const c = q => tint(DAY[q], EVE[q], eve);
   gl.disable(gl.DEPTH_TEST); gl.useProgram(back.p); gl.uniform3fv(back.u("a"), c("a")); gl.uniform3fv(back.u("b"), c("b")); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
@@ -285,13 +352,14 @@ function draw(dt) {
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(blob.p); gl.uniformMatrix4fv(blob.u("vp"), false, vp); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.useProgram(flake.p); gl.uniformMatrix4fv(flake.u("vp"), false, vp); gl.uniform1f(flake.u("px"), h / Math.tan(view.fov / 2) / 2); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, pts.length / 8);
   gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h);
 }
-function update(dt) { time += dt; for (const s of SANTAS) s.hop += dt; if (!calm || stir > 0.05) drift(dt); if (turning && !selfie && !fingers.size) orbit.yaw += dt * 0.16; }
+function update(dt) { time += dt; flap(dt); for (const s of SANTAS) s.hop += dt; if (!calm || stir > 0.05) drift(dt); if (turning && !selfie && !fingers.size) orbit.yaw += dt * 0.16; }
 
 /* ---------- input ---------- */
 const fingers = new Map(), el = id => document.getElementById(id); let moved = 0, pinch = 0;
 function labels() { el("photo").setAttribute("aria-pressed", selfie); el("eve").setAttribute("aria-pressed", !!wantEve); el("spin").setAttribute("aria-pressed", turning); document.body.className = wantEve ? "eve" : ""; }
 el("photo").onclick = () => { selfie = !selfie; labels(); }; el("eve").onclick = () => { wantEve = 1 - wantEve; labels(); }; el("spin").onclick = () => { turning = !turning; if (turning) selfie = false; labels(); }; el("shake").onclick = shakeGlobe; labels();
 function tap(x, y) { // the nearest head or chest under the finger
+  const spot = p => { const q = [0, 1, 3].map(r => [...p, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); return [Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y), q[2]]; }, b = spot(BOB); if (b[1] > 0.1 && b[0] < 22 && !SANTAS.some(s => [1.7, 1.1].some(e => { const q = spot([s.x, (e - (s.crouch || 0)) * s.size, s.z]); return q[1] > 0.1 && q[1] < b[1] && q[0] < 170 / q[1]; }))) { sing(); return; } // unless a Santa stands in front of it
   let best = null, near = 90; for (const s of SANTAS) for (const e of [1.7, 1.1]) { const p = [s.x, (e - (s.crouch || 0)) * s.size, s.z, 1], q = [0, 1, 3].map(r => p.reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); if (q[2] < 0.1) continue; const l = Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y) * (1 + q[2] * 0.02); if (l < near) { near = l; best = s; } }
   if (best && best.hop > 0.7) best.hop = 0;
 }
@@ -304,7 +372,7 @@ cv.addEventListener("pointermove", e => {
 cv.addEventListener("pointerup", e => { if (fingers.size === 1 && moved <= 6) tap(e.clientX, e.clientY); });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, e => { fingers.delete(e.pointerId); pinch = 0; });
 cv.addEventListener("wheel", e => { e.preventDefault(); if (selfie) { selfie = false; labels(); } orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * 0.001), 3, 20); }, { passive: false });
-addEventListener("keydown", e => { const k = e.key; if (k === "ArrowLeft") orbit.yaw -= 0.12; else if (k === "ArrowRight") orbit.yaw += 0.12; else if (k === "ArrowUp") orbit.tip = clamp(orbit.tip + 0.08, 0.02, 1.35); else if (k === "ArrowDown") orbit.tip = clamp(orbit.tip - 0.08, 0.02, 1.35); else return; e.preventDefault(); });
+addEventListener("keydown", e => { const k = e.key; if ((k === "b" || k === "B") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) sing(); else if (k === "ArrowLeft") orbit.yaw -= 0.12; else if (k === "ArrowRight") orbit.yaw += 0.12; else if (k === "ArrowUp") orbit.tip = clamp(orbit.tip + 0.08, 0.02, 1.35); else if (k === "ArrowDown") orbit.tip = clamp(orbit.tip - 0.08, 0.02, 1.35); else return; e.preventDefault(); });
 let last = performance.now();
 function frame(now) { const dt = clamp((now - last) / 1000, 0, 0.05); last = now; update(dt); draw(dt); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
