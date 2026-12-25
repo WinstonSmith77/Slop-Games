@@ -383,7 +383,25 @@ const WARM = "#ffd98a", SNOW = "#e8effc", bulbs = [], steam = [];
 const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
 const bankY = off => { const o = Math.abs(off); return o < 35 ? 0.4 : o < 48 ? 0.4 + (o - 35) * 0.12 : o < 58 ? 2 + (o - 48) * 0.65 : 8.5; };
 
-const ARENA = [1370, 262];
+const ARENA = [1370, 262], OFFICE = [1636, 165], nearOffice = (x, z) => Math.hypot(x - OFFICE[0], z - OFFICE[1]) < 100;
+const GLYPHS = { // 5 x 7 dot letters for the billboard
+  t: [".#...", ".#...", "####.", ".#...", ".#...", ".#..#", "..##."], e: [".....", ".....", ".###.", "#...#", "#####", "#....", ".###."], c: [".....", ".....", ".###.", "#....", "#....", "#...#", ".###."],
+  h: ["#....", "#....", "#.##.", "##..#", "#...#", "#...#", "#...#"], 2: [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"], g: [".....", ".####", "#...#", "#...#", ".####", "....#", ".###."], o: [".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###."]
+};
+function office3(m, x, z) { // glass office block, its billboard faces west towards the oncoming sleds
+  const w = 44, h = 78, d = 112, f = x - w / 2; m.box(x, 0, z, w, h, d, "#56719f", 0, SNOW); m.box(x, h, z, w + 2, 3, d + 2, "#dfe6f5", 0, SNOW);
+  for (let r = 0; r < 6; r++) {
+    const y = 13 + r * 11; m.box(x, y - 2.4, z, w + 1.4, 1.6, d + 1.4, "#dfe6f5");
+    for (let k = 0; k < 12; k++) { const on = (r * 5 + k * 3) % 7 > 2; for (const s of [-1, 1]) m.box(x + s * w / 2, y, z - 49.5 + k * 9, 1.6, 7, 7, on ? WARM : "#8fb8e0", on ? 0.9 : 0.25); }
+    for (let k = 0; k < 4; k++) { const on = (r * 3 + k * 5) % 4 > 0; for (const s of [-1, 1]) m.box(x - 15 + k * 10, y, z + s * d / 2, 7, 7, 1.6, on ? WARM : "#8fb8e0", on ? 0.9 : 0.25); }
+  }
+  m.box(f, 0, z, 3, 9, 22, WARM, 0.95); m.box(f - 5, 9, z, 12, 1.6, 28, "#24304f", 0, SNOW);
+  for (let i = -2; i < 3; i++) { m.beam([f + 5, h, z + i * 26], [f + 5, h + 40, z + i * 26], 2, "#33324a"); m.beam([f + 24, h, z + i * 26], [f + 5, h + 32, z + i * 26], 1.4, "#33324a"); }
+  m.box(f + 2, h + 8, z, 3, 36, 126, "#f4f7ff"); m.box(f + 0.4, h + 9.5, z, 1, 33, 123, "#14224d", 0.8);
+  const px = 2.75, word = "tech2go", left = z - (word.length * 6 - 1) * px / 2;
+  [...word].forEach((ch, n) => GLYPHS[ch].forEach((row, r) => { for (const run of row.matchAll(/#+/g)) m.box(f - 0.6, h + 16 + (6 - r) * px, left + (n * 6 + run.index + run[0].length / 2) * px, 1.4, px, run[0].length * px, ch === "2" ? "#ffa63d" : "#fff", 1); }));
+  for (let i = 0; i < 5; i++) { m.beam([f + 1, h + 45, z - 50 + i * 25], [f - 7, h + 49, z - 50 + i * 25], 1, "#33324a"); bulb(f - 7, h + 48, z - 50 + i * 25, "#fff3c8", 12); }
+}
 function elphi3(m, x, z) { // brick quay warehouse with the glass wave on top
   const R = 23, G = 10; m.box(x, 0, z, 44, 60, 44, "#9a4f40"); m.box(x, 60, z, 40, 5, 40, "#33405e");
   for (const s of [-1, 1]) for (let r = 0; r < 7; r++) for (let k = 0; k < 7; k++) { m.box(x - 18 + k * 6, 6 + r * 7.5, z + s * 22, 2.4, 3, 1, "#5a2c26"); m.box(x + s * 22, 6 + r * 7.5, z - 18 + k * 6, 1, 3, 2.4, "#5a2c26"); }
@@ -540,9 +558,10 @@ const city = make(m => {
     for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, p = (r, y) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; m.beam(p(56, 30), p(66, 76), 2.6, "#eef2fb"); m.beam(p(66, 76), p(20, 46), 0.9, "#eef2fb"); m.beam(p(66, 76), p(62, 0), 0.9, "#eef2fb"); const q = p(66, 78); bulb(...q, LIGHTS[i % 4], 14); } }
   pine3(m, 1290, 700, 2.4); bulb(1290, 109, 700, "#ffd166", 50); for (let i = 0; i < 46; i++) { const q = i / 46, a = i * 2.4, r = (1 - q) * 33 + 2; bulb(1290 + Math.cos(a) * r, 18 + q * 82, 700 + Math.sin(a) * r, LIGHTS[i % 4], 10); }
   for (let i = 0; i < 6; i++) m.tube(1230, i * 15, 480, 15 - i * 1.1, 13.9 - i * 1.1, 15, 12, i % 2 ? "#fff" : "#d2353f"); m.tube(1230, 90, 480, 12, 12, 2.5, 12, "#33324a"); m.tube(1230, 92, 480, 6.5, 6.5, 11, 10, WARM, 1); m.tube(1230, 103, 480, 9, 0, 10, 10, "#d2353f"); bulb(1230, 98, 480, "#ffe9a8", 90); // lighthouse
-  for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && [[...ARENA, 95], [1290, 700, 55], [1230, 480, 60], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
+  for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && !nearOffice(x, z) && [[...ARENA, 95], [1290, 700, 55], [1230, 480, 60], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
+  office3(m, ...OFFICE);
   // Beyond the map: woods and a lit skyline
-  for (let i = 0; i < 230; i++) { const a = seeded(0, TAU), r = seeded(1, 1.7), x = 600 + Math.cos(a) * 720 * r, z = 370 + Math.sin(a) * 520 * r; if (x > RIVER[0] - 40 && x < RIVER[1] + 40 || !clearOf(x, z, 100)) continue; pine3(m, x, z, seeded(0.9, 1.9)); }
+  for (let i = 0; i < 230; i++) { const a = seeded(0, TAU), r = seeded(1, 1.7), x = 600 + Math.cos(a) * 720 * r, z = 370 + Math.sin(a) * 520 * r; if (x > RIVER[0] - 40 && x < RIVER[1] + 40 || !clearOf(x, z, 100) || nearOffice(x, z)) continue; pine3(m, x, z, seeded(0.9, 1.9)); }
   for (let i = 0; i < 70; i++) {
     const a = i / 70 * TAU, r = seeded(1, 1.25), x = 600 + Math.cos(a) * 1330 * r, z = 370 + Math.sin(a) * 1080 * r, w = seeded(50, 95), h = seeded(50, 170); if (x > RIVER[0] - 70 && x < RIVER[1] + 70) continue;
     m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW);
