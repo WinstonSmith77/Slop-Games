@@ -78,7 +78,7 @@ const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenth
 const CHORUS = VERSE.map((b, i) => i === 0 || i === 4 ? ["Dm", 69, 4, 69, 3, 69, 1] : i === 2 ? ["C", 67, 4, 67, 3, 67, 1] : b); // "Way hay and up she rises"
 const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
 const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
-let bus = null, beat = 0, nextBeat = 0, musicOn = false; // the music starts off, N turns it on
+let bus = null, beat = 0, nextBeat = 0, musicOn = true; // N turns the music off and on
 function note(m, t, dur, type, vol, cents = 0) {
   const o = ac.createOscillator(), a = ac.createGain();
   o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
