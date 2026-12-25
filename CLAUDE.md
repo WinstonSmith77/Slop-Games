@@ -1,0 +1,43 @@
+# SlopGames
+
+Small browser games. Each game is one self-contained HTML file: no build step, no dependencies, no external assets.
+
+| File | Game |
+|---|---|
+| `index.html` | Lampwick, an arcade shooter (also what the site's root address opens) |
+| `branch-line.html` | Branch Line, a train game for 1 or 2 players |
+| `domspurt.html` | Domspurt, a top-down sled race through Köln |
+| `domspurt-3d.html` | Domspurt 3D, the same idea in WebGL 2 |
+| `hafenspurt-3d.html` | Hafenspurt 3D, a Hamburg version cloned from Domspurt 3D |
+
+The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
+https://winstonsmith77.github.io/Slop-Games/
+
+## Working on the games
+
+- Keep every game in its single file. Draw graphics in code and make sounds with Web Audio.
+- Only use music that is original or in the public domain.
+- The two 3D games share most of their code but are separate files. When you fix a shared bug in one, check the other too.
+- In the 3D games, world x and z are the map's x and y, and y is up. `CTRL` defines the track. New scenery must keep clear of the road; check it with `clearOf(x, z, distance)`.
+- If a track changes, change its best lap key in `localStorage` too, because old times no longer compare.
+- Music starts on in Hafenspurt 3D and off in Domspurt 3D. N toggles the music and M mutes everything.
+
+## Testing
+
+**Tests must be silent.** Never let sound effects or music reach the speakers:
+
+- Always start the test browser with `--mute-audio`. The Web Audio graph still runs, so gain values and an `AnalyserNode` can still be checked.
+- Do not open a game in the user's normal browser to test it. Only open it there when the user asks to play.
+- Do not change a game's own sound defaults to keep a test quiet.
+
+There is no test suite. Check changes in headless Chrome:
+
+- Flags: `--headless=new --mute-audio --use-angle=swiftshader --enable-unsafe-swiftshader --no-first-run --remote-debugging-port=<port> --remote-allow-origins=* --user-data-dir=<temp folder>`
+- `--dump-dom` and `--screenshot` give no output on this machine. Drive the page over the DevTools protocol instead, with a WebSocket from PowerShell 7. Python, Node and `gh` were not found here.
+- Top-level names such as `startRace`, `update`, `draw`, `sleds` and `track` can be used from `Runtime.evaluate`. Step a race with `update(1 / 60)` rather than waiting for it in real time.
+- After a change, run a full race, check for script errors, and look at screenshots of whatever changed. Software rendering is slow, so its frame rate says nothing about real speed.
+- Close the test browser with `Browser.close`, and keep test files out of the repo.
+
+## Git
+
+- Commit only when asked, and push every commit straight away.
