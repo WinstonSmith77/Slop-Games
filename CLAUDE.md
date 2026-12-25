@@ -1,6 +1,8 @@
 # SlopGames
 
-Small browser games. Each game is one self-contained HTML file: no build step, no dependencies, no external assets.
+Small browser games. Each game is one self-contained HTML file: no dependencies, no external assets.
+
+Every game has two files. **Edit only `name_.html`**, the readable source. `name.html` is the minified page that visitors get, and the pre-commit hook builds it. The table lists the public names.
 
 | File | Game |
 |---|---|
@@ -18,7 +20,7 @@ https://winstonsmith77.github.io/Slop-Games/
 
 ## Working on the games
 
-- Keep every game in its single file. Draw graphics in code and make sounds with Web Audio.
+- Keep every game in its single source file, `name_.html`. Draw graphics in code and make sounds with Web Audio.
 - Only use music that is original or in the public domain.
 - The four 3D sled games share most of their code but are separate files. When you fix a shared bug in one, check the others too.
 - In the 3D games, world x and z are the map's x and y, and y is up. `CTRL` defines the track. New scenery must keep clear of the road; check it with `clearOf(x, z, distance)`.
@@ -44,4 +46,5 @@ There is no test suite. Check changes in headless Chrome:
 ## Git
 
 - Commit only when asked, and push every commit straight away.
-- `santa-diorama.html` shows its version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:santa-diorama.html` to see which number is live.
+- `.githooks/pre-commit` runs before every commit. It renames a new `name.html` to `name_.html`, builds the minified `name.html` from the staged source and stages it. It needs Node.js (`npx`) and must be switched on once per clone: `git config core.hooksPath .githooks`. Never skip it with `--no-verify`.
+- `santa-diorama_.html` shows its version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:santa-diorama_.html` to see which number is live.

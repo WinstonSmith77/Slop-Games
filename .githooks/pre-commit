@@ -1,0 +1,36 @@
+#!/bin/sh
+# name_.html is the readable source, name.html is the minified page that visitors get.
+# Before each commit: a page without a source is renamed to name_.html, then name.html is built from it.
+# Switch it on once per clone: git config core.hooksPath .githooks
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+staged() { ! git diff --cached --quiet -- "$1"; }
+
+for page in $(git ls-files '*.html'); do
+  case $page in *_.html) continue ;; esac
+  src=${page%.html}_.html
+  if [ ! -e "$src" ]; then git mv "$page" "$src"; echo "renamed $page to $src"
+  elif staged "$page" && ! staged "$src"; then echo "pre-commit: $page is built from $src. Edit $src instead." >&2; exit 1; fi
+done
+
+todo=
+for src in $(git ls-files '*_.html'); do
+  page=${src%_.html}.html
+  if staged "$src" || [ ! -e "$page" ]; then todo="$todo $src"; fi
+done
+[ -n "$todo" ] || exit 0
+command -v npx >/dev/null || { echo "pre-commit: Node.js (npx) is needed to minify the pages." >&2; exit 1; }
+
+pids=
+for src in $todo; do ( # built from what is staged, not from unstaged edits
+  name=$(basename "$src"); git show ":$src" > "$tmp/$name"
+  npx --yes --prefer-offline html-minifier-terser@7.2.0 --collapse-whitespace --conservative-collapse --remove-comments --minify-css true --minify-js true -o "$tmp/$name.min" "$tmp/$name"
+  [ "$(wc -c < "$tmp/$name.min")" -lt "$(wc -c < "$tmp/$name")" ]
+) & pids="$pids $!"; done
+for p in $pids; do wait "$p" || { echo "pre-commit: minifying failed, nothing was committed." >&2; exit 1; }; done
+
+for src in $todo; do
+  page=${src%_.html}.html; cat "$tmp/$(basename "$src").min" > "$page"; git add "$page"
+  echo "minified $page: $(($(wc -c < "$src") / 1024)) KB -> $(($(wc -c < "$page") / 1024)) KB"
+done
