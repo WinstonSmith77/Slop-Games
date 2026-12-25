@@ -40,22 +40,23 @@ function program(vs, fs) {
 const M = { plain: 0, fur: 1, velvet: 2, glow: 3, gloss: 4, brick: 5, slate: 6, paving: 7, snow: 8, wood: 9 };
 const VERT = `layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec4 col; uniform mat4 vp, model, lvp; out vec3 w, n, l; out vec4 c, s;
   void main(){ vec4 q = model * vec4(pos, 1.); w = q.xyz; l = pos; n = mat3(model) * nor; c = col; s = lvp * vec4(w + normalize(n) * .02, 1.); gl_Position = vp * q; }`;
-const solid = program(VERT, `in vec3 w, n, l; in vec4 c, s; uniform vec3 cam, sun, sunC, skyC, gndC; uniform float eve; uniform sampler2DShadow sh; out vec4 o;
+const solid = program(VERT, `in vec3 w, n, l; in vec4 c, s; uniform vec3 cam, sun, sunC, skyC, gndC; uniform float eve, time; uniform sampler2DShadow sh; out vec4 o;
   float h3(vec3 p){ p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float ns(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + 1.), f.x), f.y), f.z); }
+  float glint(vec3 p, vec3 V){ p *= 24.; vec3 i = floor(p); float h = h3(i + 7.), k = h3(i + 19.); vec3 e = fract(p) - .5; return step(.9, h) * smoothstep(.34, .0, length(e)) * pow(.5 + .5 * sin(time * (1. + k * 1.6) + k * 60. + dot(V, vec3(17., 23., 19.))), 10.); } // ice crystals catching the light
   vec2 bond(vec2 p, vec2 z){ p /= z; float r = floor(p.y); p.x += mod(r, 2.) * .5; vec2 f = fract(p); vec2 e = min(f, 1. - f) * z; return vec2(smoothstep(.004, .011, min(e.x, e.y)), h3(vec3(floor(p), 3.))); }
   void main(){
     int m = int(c.a + .5); vec3 a = c.rgb, N = normalize(n), V = normalize(cam - w); if (dot(N, V) < 0. && m != 1) N = -N;
-    float spec = 0., rim = 0., wrap = .15;
+    float spec = 0., rim = 0., wrap = .15, snow = m == 8 && a.b > .6 ? 1. : 0., up = N.y;
     if (m == 1) { vec3 q = l * 70.; float k = ns(q), k2 = ns(q * 2.3 + 9.); N = normalize(N + (vec3(k, k2, ns(q + 31.)) - .5) * 1.1); a *= .74 + .4 * k; wrap = .45; rim = .22; }
-    else if (m == 2) { float k = ns(l * vec3(9., 5., 9.)); N = normalize(N + (vec3(k, ns(l * 8. + 5.), ns(l * 9. + 17.)) - .5) * .45); a *= .85 + .3 * k; rim = .5; }
+    else if (m == 2) { float k = ns(l * vec3(9., 5., 9.)); N = normalize(N + (vec3(k, ns(l * 8. + 5.), ns(l * 9. + 17.)) - .5) * .45); a *= .85 + .3 * k; rim = .5; snow = smoothstep(.62, .84, up + (ns(l * 11.) - .5) * .5 + (ns(l * 34.) - .5) * .22); a = mix(a, vec3(.7,.75,.84), snow); rim *= 1. - snow; }
     else if (m == 4) spec = .6;
     else if (m == 5) { vec2 b = bond(abs(N.x) > .5 ? l.zy : l.xy, vec2(.2, .07)); a = mix(vec3(.42,.38,.35), a * (.7 + .6 * b.y), b.x); }
     else if (m == 6) { vec2 b = bond(abs(N.x) > .5 ? l.zy : l.xy, vec2(.16, .1)); a *= (.65 + .6 * b.y) * mix(.45, 1., b.x); spec = .15; }
-    else if (m == 7) { vec2 b = bond(l.xz, vec2(.24, .12)); a *= (.75 + .5 * b.y) * mix(.45, 1., b.x); float k = ns(l * 1.7 + 4.) * .7 + ns(l * 9.) * .3; a = mix(a, vec3(.82,.87,.95), smoothstep(.56, .68, k)); }
-    else if (m == 8) { a *= .93 + .1 * ns(l * 14.); N = normalize(N + (vec3(ns(l * 6.), 0., ns(l * 6. + 8.)) - .5) * .25); wrap = .4; }
+    else if (m == 7) { vec2 b = bond(l.xz, vec2(.24, .12)); a *= (.75 + .5 * b.y) * mix(.45, 1., b.x); float k = ns(l * 1.7 + 4.) * .7 + ns(l * 9.) * .3; snow = smoothstep(.47, .6, k); a = mix(a, vec3(.64,.68,.77), snow); }
+    else if (m == 8) { a *= .7 + .1 * ns(l * 14.); N = normalize(N + (vec3(ns(l * 6.), 0., ns(l * 6. + 8.)) - .5) * .25); wrap = .4; }
     else if (m == 9) { a *= .72 + .5 * ns(vec3(l.x * 2., l.y * 26., l.z * 2.) + ns(l * 3.) * 3.); spec = .25; }
-    if (m == 3) { o = vec4(pow(a * mix(.85, 1.35, eve), vec3(1. / 2.2)), 1.); return; }
+    if (m == 3) { o = vec4(pow(a * mix(.85, 1.35, eve), vec3(1. / 2.2)), mix(.5, 1., eve)); return; }
     vec3 q = s.xyz / s.w * .5 + .5; float lit = 0.; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) lit += texture(sh, vec3(q.xy + vec2(i, j) * .0009, q.z - .0012)); lit /= 9.; if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) lit = 1.;
     float d = max(0., (dot(N, sun) + wrap) / (1. + wrap)) * mix(lit, 1., .12);
     vec3 r = a * (mix(gndC, skyC, .5 + .5 * N.y) + sunC * d);
@@ -63,9 +64,14 @@ const solid = program(VERT, `in vec3 w, n, l; in vec4 c, s; uniform vec3 cam, su
     r += spec * lit * sunC * pow(max(dot(N, normalize(sun + V)), 0.), 60.) + spec * .12 * skyC * pow(1. - max(dot(N, V), 0.), 3.);
     vec3 P[3] = vec3[3](vec3(-1.55, 1.15, -1.25), vec3(-2.6, 1.3, -.9), vec3(.3, 2.2, 2.6)); vec3 L[3] = vec3[3](vec3(1.9, .95, .35), vec3(1.6, .8, .3), vec3(2.6, 1.9, 1.25));
     for (int i = 0; i < 3; i++) { vec3 e = P[i] - w; float k = dot(e, e); r += a * L[i] * eve * max(dot(N, e / sqrt(k)) * .8 + .2, 0.) / (1. + k * .8); }
-    r = r / (1. + r * .22); o = vec4(pow(r, vec3(1. / 2.2)), 1.); }`);
+    float tw = snow * glint(l, V); r += snow * a * vec3(.07, .13, .27) * eve + tw * mix(vec3(1.6), vec3(1.3, 1.7, 2.4), eve); // snow keeps a faint blue light of its own
+    r = r / (1. + r * .22); o = vec4(pow(r, vec3(1. / 2.2)), clamp(snow * mix(.2, .5, eve) + tw, 0., 1.)); }`); // alpha says how much a spot glows
 const depth = program(`layout(location=0) in vec3 pos; uniform mat4 vp, model; void main(){ gl_Position = vp * model * vec4(pos, 1.); }`, `void main(){}`);
-const back = program(`out vec2 p; void main(){ p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; gl_Position = vec4(p, 1., 1.); }`, `in vec2 p; uniform vec3 a, b; out vec4 o; void main(){ float r = length(p * vec2(.8, 1.) - vec2(0., .1)); o = vec4(mix(a, b, smoothstep(.1, 1.5, r)), 1.); }`);
+const back = program(`out vec2 p; void main(){ p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; gl_Position = vec4(p, 1., 1.); }`, `in vec2 p; uniform vec3 a, b; out vec4 o; void main(){ float r = length(p * vec2(.8, 1.) - vec2(0., .1)); o = vec4(mix(a, b, smoothstep(.1, 1.5, r)), 0.); }`);
+const FULL = `out vec2 p; void main(){ p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+const bright = program(FULL, `in vec2 p; uniform sampler2D t; uniform vec2 px; out vec4 o; void main(){ vec3 s = vec3(0.); for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) { vec4 c = texture(t, p + (vec2(i, j) - 1.5) * px); s += c.rgb * c.rgb * c.a; } o = vec4(s / 16., 1.); }`);
+const blur = program(FULL, `in vec2 p; uniform sampler2D t; uniform vec2 px; out vec4 o; void main(){ vec3 s = vec3(0.); float w = 0.; for (int i = -6; i < 7; i++) { float k = exp(-float(i * i) / 14.); s += texture(t, p + float(i) * px).rgb * k; w += k; } o = vec4(s / w, 1.); }`);
+const finish = program(FULL, `in vec2 p; uniform sampler2D t, near, far; uniform float eve; out vec4 o; void main(){ vec3 c = texture(t, p).rgb, g = texture(near, p).rgb * mix(.35, .8, eve) + texture(far, p).rgb * mix(.45, 1.1, eve); g *= mix(vec3(1.), vec3(.9, 1., 1.15), eve); o = vec4(1. - (1. - min(c, 1.)) * (1. - min(g, 1.)), 1.); }`);
 const flake = program(`layout(location=0) in vec3 pos; layout(location=1) in vec4 col; layout(location=2) in float size; uniform mat4 vp; uniform float px; out vec4 c; void main(){ gl_Position = vp * vec4(pos, 1.); gl_PointSize = clamp(size * px / gl_Position.w, 1., 160.); c = col; }`,
   `in vec4 c; out vec4 o; void main(){ float d = max(0., 1. - 2. * length(gl_PointCoord - .5)); o = c * smoothstep(0., 1., d); }`);
 
@@ -84,7 +90,7 @@ class Mesh {
     if (typeof R === "number") R = P.map(() => R); const N = P.length, T = P.map((_, i) => unit(sub(P[closed ? (i + 1) % N : Math.min(N - 1, i + 1)], P[closed ? (i + N - 1) % N : Math.max(0, i - 1)]))), F = []; let f = Math.abs(T[0][1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     for (let i = 0; i < N; i++) { f = unit(add(f, T[i], -dot(f, T[i]))); F.push([f, cross(T[i], f)]); }
     this.grid(n, closed ? N : N - 1, (i, j) => { const k = j % N, a = i / n * TAU, [x, y] = F[k], d = add(x.map(q => q * Math.cos(a)), y, Math.sin(a)), e = Math.min(N - 1, k + 1), s = Math.max(0, k - 1), g = closed ? 0 : (R[e] - R[s]) / (Math.hypot(...sub(P[e], P[s])) || 1); return [add(P[k], d, R[k]), unit(add(d, T[k], -g)), col, m]; });
-    if (!closed) for (const i of [0, N - 1]) if (R[i] > 0.004) this.ball(P[i], R[i], col, m, n, 8);
+    if (!closed) for (const i of [0, N - 1]) if (R[i] > 0.004 && R[i] < 0.19) this.ball(P[i], R[i], col, m, n, 8);
   }
   lathe(prof, col, m, n = 32, sz = 1) { this.grid(n, prof.length - 1, (i, j) => { const a = i / n * TAU, [r, y] = prof[j], p = prof[Math.max(0, j - 1)], q = prof[Math.min(prof.length - 1, j + 1)], dr = q[0] - p[0], dy = q[1] - p[1]; return [[Math.cos(a) * r, y, Math.sin(a) * r * sz], unit([Math.cos(a) * dy, -dr, Math.sin(a) * dy / sz]), col, m]; }); }
   quad(a, b, c, d, col, m = 0) { const n = unit(cross(sub(b, a), sub(c, a))); for (const p of [a, b, c, a, c, d]) this.v(p, n, col, m); }
@@ -110,11 +116,11 @@ const ring = (y, rx, rz, n = 32, f = () => 0) => Array.from({ length: n }, (_, i
 /* ---------- the five Santas, as cartoon figures ---------- */
 const C = { red: hex("#c2121f"), fur: hex("#fbf8f2"), black: hex("#17171c"), gold: hex("#d9a93a"), white: hex("#ffffff"), mouth: hex("#5a1420"), lip: hex("#b5615a"), snow: hex("#eef4ff") };
 const SANTAS = [ // left to right in the picture, the last one takes it. hat: side the tip falls to
-  { x: -0.92, z: -0.22, turn: 0.18, size: 1.0, wide: 1, hat: -1, skin: "#ecb79a", hair: "#a9825a", eye: "#6d8296", brow: "#a07a52", smile: "soft", long: true, tilt: 0.03, arms: { 1: ["peace", [-0.63, 1.86, 0.36]] } },
+  { x: -0.86, z: -0.24, turn: 0.18, size: 1.09, wide: 1, hat: -1, skin: "#ecb79a", hair: "#a9825a", eye: "#6d8296", brow: "#a07a52", smile: "soft", long: true, tilt: 0.03, arms: { 1: ["peace", [-0.4, 1.7, 0.36]] } },
   { x: -0.3, z: -0.85, turn: 0.05, size: 1.09, wide: 0.92, hat: -1, skin: "#dca27e", hair: "#33231b", eye: "#4a3022", brow: "#33231b", smile: "open", lift: 0.012, tilt: 0.05, arms: { 1: ["fist", [0.1, 2.5, -0.72]] } },
   { x: 0.38, z: -0.3, turn: -0.08, size: 1.1, wide: 1.12, hat: 1, skin: "#e9b196", hair: "#5a4333", eye: "#5f7486", brow: "#6b503c", smile: "open", tilt: -0.04, arms: {} },
   { x: 1.2, z: 0.02, turn: -0.42, size: 1.12, wide: 1.06, hat: -1, skin: "#ecb99e", hair: "#8d8780", eye: "#5a5148", brow: "#8a7a68", smile: "laugh", glasses: true, beard: true, tilt: 0.1, arms: {} },
-  { x: -0.46, z: 0.72, turn: 0.12, size: 1.0, wide: 1.05, hat: -1, skin: "#e2a588", hair: "#2a201c", eye: "#4a2c1c", brow: "#2f221c", smile: "smirk", lift: 0.022, stubble: true, crouch: 0.28, tilt: 0.06, arms: { 1: ["phone", [-0.02, 1.38, 1.36]] } }
+  { x: -0.46, z: 0.72, turn: 0.12, size: 1.0, wide: 1.05, hat: -1, skin: "#e2a588", hair: "#2a201c", eye: "#4a2c1c", brow: "#2f221c", smile: "smirk", lift: 0.022, stubble: true, crouch: 0.4, tilt: 0.06, arms: { 1: ["phone", [-0.02, 1.3, 1.36]] } }
 ];
 const HR = [0.215, 0.262, 0.225];
 const onFace = (x, y, up = 0) => [x, y, HR[2] * Math.sqrt(Math.max(0.02, 1 - (x / HR[0]) ** 2 - (y / HR[1]) ** 2)) + up];
@@ -123,10 +129,10 @@ const headMesh = s => make(m => {
   const skin = hex(s.skin), blush = hex("#dd7f70"), hair = hex(s.hair), grey = tint(skin, hex("#5b4b48"), 0.42), up = s.lift || 0;
   m.ball([0, 0, 0], HR, d => { const ck = Math.exp(-((Math.abs(d[0]) - 0.58) ** 2 + (d[1] + 0.18) ** 2) * 14) * (d[2] > 0 ? 1 : 0); let c = tint(skin, blush, ck * 0.6); if (s.stubble) c = tint(c, grey, clamp((-d[1] - 0.32) * 3.2, 0, 1) * clamp(d[2] * 2.5, 0, 1) * 0.75); return c; }, 0, 40, 28);
   m.tube([[0, -0.36, -0.03], [0, -0.16, -0.02]], 0.1, skin); for (const q of [-1, 1]) { m.ball([q * 0.215, -0.03, -0.02], [0.03, 0.058, 0.04], tint(skin, blush, 0.3)); }
-  m.ball([0, 0.03, -0.04], [0.226, 0.262, 0.215], hair, M.fur); if (!s.long) for (const q of [-1, 1]) m.ball([q * 0.202, 0.03, 0.035], [0.022, 0.075, 0.035], hair, M.fur);
+  m.ball([0, 0.03, -0.04], [0.226, 0.262, 0.215], hair, M.fur); if (!s.long) for (const q of [-1, 1]) m.ball([q * 0.206, 0.035, 0.0], [0.018, 0.075, 0.04], hair, M.fur);
   if (s.long) for (let i = 0; i < 30; i++) { const a = Math.PI * (1.0 + 0.13) + (i / 29) * Math.PI * 0.74 , x = Math.cos(a), z = Math.sin(a), l = 0.2 + rnd(0, 0.06), k = rnd(0, 6); smooth(m, [0, 1, 2, 3, 4].map(j => { const t = j / 4, r = 0.215 + t * 0.045 + Math.sin(t * 7 + k) * 0.012; return [x * r, 0.08 - t * (l + 0.08), z * r + 0.01, 0.027 * (1 - t * 0.6)]; }), tint(hair, hex("#d8b98a"), rnd(0, 0.5)), M.fur, 7); }
   for (const q of [-1, 1]) {
-    const e = onFace(q * 0.08, 0.025, -0.008); m.ball(e, [0.037, 0.029, 0.02], C.white, M.gloss); const p = [e[0] - q * 0.003, e[1], e[2] + 0.013]; m.ball(p, [0.0175, 0.0185, 0.011], hex(s.eye), M.gloss, 14, 10); m.ball([p[0], p[1], p[2] + 0.006], [0.0095, 0.0105, 0.007], C.black, M.gloss, 12, 8); m.ball([p[0] + 0.007, p[1] + 0.008, p[2] + 0.011], 0.0036, C.white, M.glow, 8, 6);
+    const e = onFace(q * 0.08, 0.025, -0.008); m.ball(e, [0.036, 0.0235, 0.02], C.white, M.gloss); const p = [e[0] - q * 0.003, e[1], e[2] + 0.013]; m.ball(p, [0.0175, 0.0185, 0.011], hex(s.eye), M.gloss, 14, 10); m.ball([p[0], p[1], p[2] + 0.006], [0.0095, 0.0105, 0.007], C.black, M.gloss, 12, 8); m.ball([p[0] + 0.007, p[1] + 0.008, p[2] + 0.011], 0.0036, C.white, M.glow, 8, 6);
     smooth(m, [-1, -0.3, 0.4, 1].map(t => [...onFace(q * 0.08 + t * 0.041, 0.054 - t * t * 0.013, 0.002), 0.0055]), tint(skin, blush, 0.35), 0, 8); // lids
     smooth(m, [-1, -0.35, 0.35, 1].map(t => [...onFace(q * 0.083 + t * 0.048, 0.083 + up - t * t * 0.013 + (s.stubble ? -t * q * 0.006 : 0), 0.004), 0.0105 - Math.abs(t) * 0.004]), hex(s.brow), M.fur, 8);
   }
@@ -142,7 +148,7 @@ const headMesh = s => make(m => {
   smooth(m, [[0, 0.12, 0, 0.235], [0, 0.22, -0.015, 0.215], [h * 0.03, 0.325, -0.03, 0.16], [h * 0.13, 0.385, -0.035, 0.108], [h * 0.245, 0.32, -0.02, 0.08], [h * 0.31, 0.18, 0.01, 0.055], [h * 0.325, 0.06, 0.03, 0.03]], C.red, M.velvet, 26); m.ball([h * 0.327, 0.01, 0.035], 0.072, C.fur, M.fur, 22, 16);
 });
 function place(s) { const c = Math.cos(s.turn), n = Math.sin(s.turn); return p => { const x = (p[0] - s.x) / s.size, y = p[1] / s.size, z = (p[2] - s.z) / s.size; return [x * c - z * n, y, x * n + z * c]; }; }
-const bodyMesh = s => make(m => {
+const bodyMesh = s => make(b => { let m = b;
   const dy = -(s.crouch || 0), w = s.wide, local = place(s), skin = hex(s.skin), P = curve([[0.3, 0.56], [0.345, 0.66], [0.35, 0.82], [0.335, 0.96], [0.33, 1.08], [0.315, 1.22], [0.27, 1.36], [0.17, 1.45], [0.09, 1.5]].map(([r, y]) => [r * (y < 1.3 ? w : 1), y + dy]), 5), sz = 0.84;
   m.lathe(P, C.red, M.velvet, 40, sz); const at = y => { let i = 0; while (i < P.length - 2 && P[i + 1][1] < y + dy) i++; return mix(P[i][0], P[i + 1][0], clamp((y + dy - P[i][1]) / (P[i + 1][1] - P[i][1] || 1), 0, 1)); };
   m.tube(ring(0.585 + dy, at(0.6), at(0.6) * sz, 40, a => Math.sin(a * 7) * 0.006), 0.062, C.fur, M.fur, 14, true); m.tube(ring(1.455 + dy, 0.155, 0.15, 30, a => -Math.sin(a) * 0.03), 0.066, C.fur, M.fur, 14, true);
@@ -154,21 +160,23 @@ const bodyMesh = s => make(m => {
     m.tube([[foot[0], 0.04, foot[2]], [foot[0], 0.24, foot[2]]], [0.088, 0.1], C.black, M.gloss, 14); m.ball([foot[0] + q * 0.012, 0.055, foot[2] + 0.09], [0.09, 0.065, 0.16], C.black, M.gloss); m.tube(ring(0, 0.1, 0.1, 18).map(p => [p[0] + foot[0], 0.26, p[2] + foot[2]]), 0.036, C.fur, M.fur, 10, true);
     const sh = [q * 0.255, 1.325 + dy, 0], [kind, goal] = s.arms[q] || ["down"], hand = goal ? local(goal) : [q * 0.46 * w, 0.8 + dy, 0.12]; // arms
     const d = sub(hand, sh), l = Math.hypot(...d), a = Math.max(0.34, l * 0.51), u = unit(d), pole = unit(kind === "down" ? [q, 0, -0.8] : [q * 1, -0.8, -0.1]), side = unit(add(pole, u, -dot(pole, u))), el = add(add(sh, u, l / 2), side, Math.sqrt(Math.max(0, a * a - l * l / 4)));
-    const fw = unit(sub(hand, el)), cuff = add(hand, fw, -0.085); smooth(m, [[...sh, 0.125], [...tint(sh, el, 0.5), 0.112], [...el, 0.102], [...tint(el, cuff, 0.6), 0.092], [...cuff, 0.088]], C.red, M.velvet, 16); m.tube([add(cuff, fw, -0.035), add(cuff, fw, 0.03)], 0.088, C.fur, M.fur, 14);
+    const fw = unit(sub(hand, el)), cuff = add(hand, fw, -0.085); smooth(m, [[...sh, 0.125], [...tint(sh, el, 0.5), 0.112], [...el, 0.102]], C.red, M.velvet, 16);
+    if (kind === "phone") m = new Mesh(); // the forearm with the phone is a part of its own, because the selfie view looks out of that phone
+    smooth(m, [[...el, 0.102], [...tint(el, cuff, 0.6), 0.092], [...cuff, 0.088]], C.red, M.velvet, 16); m.tube([add(cuff, fw, -0.035), add(cuff, fw, 0.03)], 0.104, C.fur, M.fur, 14);
     const palm = add(hand, fw, 0.025); m.ball(palm, kind === "down" ? [0.05, 0.066, 0.058] : 0.058, skin);
     if (kind === "peace") { for (const e of [-1, 1]) smooth(m, [[...add(palm, [e * 0.02, 0.03, 0.01]), 0.019], [...add(palm, [e * 0.04, 0.1, 0.02]), 0.0175], [...add(palm, [e * 0.066, 0.165, 0.025]), 0.0155]], skin, 0, 10); for (const e of [0, 1]) m.ball(add(palm, [0.03 + e * 0.022, 0.012 - e * 0.02, 0.045]), 0.019, skin); m.ball(add(palm, [-0.02, -0.005, 0.052]), [0.032, 0.017, 0.017], skin); }
     if (kind === "fist") for (let i = 0; i < 4; i++) m.ball(add(palm, [-0.036 + i * 0.024, 0.036, 0.035]), [0.0155, 0.026, 0.025], skin);
-    if (kind === "phone") { const p = add(palm, [0, 0.085, 0.035]); m.box(p[0], p[1] - 0.08, p[2], 0.09, 0.18, 0.014, C.black, M.gloss); m.box(p[0], p[1] - 0.07, p[2] - 0.0085, 0.08, 0.16, 0.002, hex("#a9d4ff"), M.glow); for (let i = 0; i < 3; i++) m.ball([p[0] + 0.045, p[1] - 0.05 + i * 0.024, p[2]], [0.013, 0.011, 0.02], skin); m.ball([p[0] - 0.046, p[1] - 0.03, p[2]], [0.013, 0.032, 0.018], skin); }
+    if (kind === "phone") { const p = add(palm, [0, 0.085, 0.035]); m.box(p[0], p[1] - 0.08, p[2], 0.09, 0.18, 0.014, C.black, M.gloss); m.box(p[0], p[1] - 0.07, p[2] - 0.0085, 0.08, 0.16, 0.002, hex("#a9d4ff"), M.glow); for (let i = 0; i < 3; i++) m.ball([p[0] + 0.045, p[1] - 0.05 + i * 0.024, p[2]], [0.013, 0.011, 0.02], skin); m.ball([p[0] - 0.046, p[1] - 0.03, p[2]], [0.013, 0.032, 0.018], skin); s.fore = m; m = b; }
     if (kind === "down") for (let i = 0; i < 4; i++) smooth(m, [[...add(palm, [0, -0.02, -0.036 + i * 0.024]), 0.0165], [...add(palm, [-q * 0.012, -0.085, -0.03 + i * 0.022]), 0.014]], skin, 0, 8);
   }
 });
-for (const s of SANTAS) { s.body = bodyMesh(s); s.head = headMesh(s); s.hop = 9; }
+for (const s of SANTAS) { s.body = bodyMesh(s); s.head = headMesh(s); s.hop = 9; if (s.fore) s.fore.done(); }
 
 /* ---------- the front yard ---------- */
 const bulbs = [], COL = ["#ffd98a", "#ffcf70", "#ffe2a6"].map(hex);
 function lights(m, P, gap = 0.1) { m.tube(P, 0.006, C.black, 0, 5); let left = 0; for (let i = 0; i < P.length - 1; i++) { const d = sub(P[i + 1], P[i]), l = Math.hypot(...d); let t = left; for (; t < l; t += gap) { const p = add(add(P[i], d, t / l), [0, -0.022, 0.012]); m.ball(p, 0.017, COL[bulbs.length % 3], M.glow, 8, 6); bulbs.push([p, rnd(0, TAU)]); } left = t - l; } }
 const sag = (a, b, h, n = 8) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, p = tint(a, b, t); p[1] -= Math.sin(t * Math.PI) * h; return p; });
-function pine(m, x, z, h, w) { m.tube([[x, 0, z], [x, h * 0.3, z]], w * 0.12, hex("#4d3626")); const g = hex("#2c5a45"); for (let k = 0; k < 7; k++) { const t = k / 7, y = h * (0.14 + t * 0.78), r = w * (1 - t) * 0.95 + 0.04, n = Math.round(9 + r * 16); for (let i = 0; i < n; i++) { const a = (i + rnd(0, 0.7)) / n * TAU, c = Math.cos(a), s = Math.sin(a), q = r * rnd(0.85, 1.1), th = h * 0.05; smooth(m, [[x, y + h * 0.1, z, th], [x + c * q * 0.55, y + h * 0.045, z + s * q * 0.55, th * 0.95], [x + c * q, y - h * 0.02, z + s * q, th * 0.25]], tint(g, hex("#4c7a5a"), rnd()), M.fur, 6); if (i % 2) m.ball([x + c * q * 0.62, y + h * 0.075, z + s * q * 0.62], [w * 0.13, h * 0.02, w * 0.13], C.snow, M.snow, 9, 6); } } m.ball([x, h * 0.98, z], [w * 0.09, h * 0.045, w * 0.09], C.snow, M.snow, 10, 8); }
+function pine(m, x, z, h, w) { m.tube([[x, 0, z], [x, h * 0.3, z]], w * 0.12, hex("#4d3626")); const g = hex("#2c5a45"); m.tube([[x, h * 0.13, z], [x, h * 0.5, z], [x, h, z]], [w * 0.62, w * 0.36, 0.004], g, M.fur, 14); for (let k = 0; k < 7; k++) { const t = k / 7, y = h * (0.14 + t * 0.78), r = w * (1 - t) * 0.95 + 0.04, n = Math.round(9 + r * 16); for (let i = 0; i < n; i++) { const a = (i + rnd(0, 0.7)) / n * TAU, c = Math.cos(a), s = Math.sin(a), q = r * rnd(0.85, 1.1), th = Math.min(h * 0.05, r * 0.3); smooth(m, [[x, y + h * 0.1, z, th], [x + c * q * 0.55, y + h * 0.045, z + s * q * 0.55, th * 0.95], [x + c * q, y - h * 0.02, z + s * q, th * 0.25]], tint(g, hex("#4c7a5a"), rnd()), M.fur, 6); if (i % 2) m.ball([x + c * q * 0.62, y + h * 0.075, z + s * q * 0.62], [w * 0.13, h * 0.02, w * 0.13], C.snow, M.snow, 9, 6); } } m.ball([x, h * 0.98, z], [w * 0.09, h * 0.045, w * 0.09], C.snow, M.snow, 10, 8); }
 function bush(m, x, z, r, c) { m.ball([x, r * 0.55, z], [r, r * 0.8, r * 0.9], hex(c), M.fur, 18, 12); for (let i = 0; i < 16; i++) { const a = rnd(0, TAU), b = rnd(0.1, 1.2); m.ball([x + Math.cos(a) * Math.sin(b) * r * 0.95, r * 0.55 + Math.cos(b) * r * 0.8, z + Math.sin(a) * Math.sin(b) * r * 0.88], [r * 0.26, r * 0.1, r * 0.24], C.snow, M.snow, 9, 6); } }
 const BX = 3.3, BZ = 2.75, corner = (x, z, r) => { const p = []; for (const [sx, sz, a] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 8; i++) { const t = (a + i / 8) * Math.PI / 2; p.push([sx * (x - r) + Math.cos(t) * r, sz * (z - r) + Math.sin(t) * r]); } return p; };
 const yard = make(m => {
@@ -187,9 +195,11 @@ const yard = make(m => {
   pine(m, -2.72, 0.5, 1.15, 0.42); pine(m, 1.0, -2.35, 2.9, 0.62); pine(m, 2.75, -2.25, 2.3, 0.55); pine(m, -1.0, -2.5, 3.0, 0.6);
   bush(m, -2.0, -0.95, 0.24, "#3f6a48"); bush(m, -2.72, -0.78, 0.29, "#5d7a4c"); bush(m, -1.95, -0.2, 0.2, "#4b7350"); bush(m, -2.35, 1.35, 0.32, "#9a9340"); bush(m, -1.95, 0.75, 0.19, "#3f6a48"); bush(m, -2.75, 1.95, 0.23, "#3f6a48");
   for (let i = 0; i < 7; i++) m.ball([rnd(-3, -1.8), 0, rnd(-0.6, 2.4)], [rnd(0.25, 0.5), rnd(0.03, 0.07), rnd(0.2, 0.4)], C.snow, M.snow, 14, 8);
-  const vx = 2.0, vz = -1.2, vw = 1.12, body = hex("#20252e"), glass = hex("#0b0f16"), side = [[-1.0, 0.24], [1.02, 0.24], [1.08, 0.5], [1.0, 0.8], [0.6, 0.9], [0.22, 1.42], [0.1, 1.5], [-0.95, 1.5], [-1.03, 1.35]]; // the van, its nose towards the camera
-  side.forEach((a, i) => { const b = side[(i + 1) % side.length]; m.quad([vx - vw / 2, a[1], vz + a[0]], [vx + vw / 2, a[1], vz + a[0]], [vx + vw / 2, b[1], vz + b[0]], [vx - vw / 2, b[1], vz + b[0]], i === 4 ? glass : body, M.gloss); for (const q of [-1, 1]) for (const p of [[0.68, -0.05], a, b]) m.v([vx + q * vw / 2, p === a || p === b ? p[1] : 0.68, vz + (p === a || p === b ? p[0] : -0.05)], [q, 0, 0], body, M.gloss); });
-  for (const q of [-1, 1]) { const x = vx + q * (vw / 2 + 0.006); for (const [a, b, c] of [[-0.9, -0.45, -0.45], [-0.38, 0.02, 0.02], [0.09, 0.5, 0.2]]) m.quad([x, 0.93, vz + a], [x, 0.93, vz + b], [x, 1.38, vz + c], [x, 1.38, vz + a], glass, M.gloss); for (const z of [-0.62, 0.66]) { m.tube([[vx + q * 0.4, 0.22, vz + z], [vx + q * 0.575, 0.22, vz + z]], 0.2, hex("#121216"), 0, 22); m.ball([vx + q * 0.7, 0.22, vz + z], [0.09, 0.11, 0.11], hex("#9aa2ad"), M.gloss, 14, 8); } m.ball([vx + q * 0.4, 0.66, vz + 1.04], [0.11, 0.065, 0.04], hex("#fff3d0"), M.glow, 14, 8); m.ball([vx + q * 0.64, 0.98, vz + 0.42], [0.065, 0.06, 0.035], body, M.gloss, 10, 8); }
+  for (const [x, z, a, b, c] of [[3.05, 1.7, 0.3, 0.13, 0.75], [3.08, 0.2, 0.26, 0.1, 0.7], [-1.62, 1.9, 0.2, 0.11, 0.6], [-1.42, 0.55, 0.16, 0.09, 0.55], [2.2, 2.55, 0.6, 0.12, 0.2], [0.4, 2.62, 0.7, 0.08, 0.14], [-0.5, -2.1, 0.7, 0.16, 0.35], [1.0, -2.2, 0.8, 0.18, 0.4], [-2.9, -1.3, 0.35, 0.14, 0.3]]) m.ball([x, 0, z], [a, b, c], C.snow, M.snow, 20, 10); // drifts
+  for (let i = 0; i < 34; i++) { const x = -3.2 + i * 0.069 + rnd(-0.02, 0.02); m.tube([[x, 1.6, f + 0.205], [x, 1.6 - rnd(0.04, 0.15), f + 0.205]], [0.012, 0.001], hex("#d5e8fb"), M.gloss, 6); } // icicles
+  const vx = 2.0, vz = -1.2, vw = 1.12, body = hex("#20252e"), glass = hex("#1a2330"), side = [[-1.0, 0.24], [1.02, 0.24], [1.08, 0.5], [1.0, 0.8], [0.6, 0.9], [0.22, 1.42], [0.1, 1.5], [-0.95, 1.5], [-1.03, 1.35]]; // the van, its nose towards the camera
+  side.forEach((a, i) => { const b = side[(i + 1) % side.length]; m.quad([vx - vw / 2, a[1], vz + a[0]], [vx + vw / 2, a[1], vz + a[0]], [vx + vw / 2, b[1], vz + b[0]], [vx - vw / 2, b[1], vz + b[0]], i === 4 ? glass : body, i === 4 ? M.plain : M.gloss); for (const q of [-1, 1]) for (const p of [[0.68, -0.05], a, b]) m.v([vx + q * vw / 2, p === a || p === b ? p[1] : 0.68, vz + (p === a || p === b ? p[0] : -0.05)], [q, 0, 0], body, M.gloss); });
+  for (const q of [-1, 1]) { const x = vx + q * (vw / 2 + 0.006); for (const [a, b, c] of [[-0.9, -0.45, -0.45], [-0.38, 0.02, 0.02], [0.09, 0.5, 0.2]]) m.quad([x, 0.93, vz + a], [x, 0.93, vz + b], [x, 1.38, vz + c], [x, 1.38, vz + a], glass); for (const z of [-0.62, 0.66]) { m.tube([[vx + q * 0.4, 0.22, vz + z], [vx + q * 0.575, 0.22, vz + z]], 0.2, hex("#121216"), 0, 22); m.ball([vx + q * 0.575, 0.22, vz + z], [0.03, 0.2, 0.2], hex("#121216"), 0, 22, 14); m.ball([vx + q * 0.59, 0.22, vz + z], [0.03, 0.11, 0.11], hex("#9aa2ad"), M.gloss, 14, 8); } m.ball([vx + q * 0.4, 0.66, vz + 1.04], [0.11, 0.065, 0.04], hex("#fff3d0"), M.glow, 14, 8); m.ball([vx + q * 0.64, 0.98, vz + 0.42], [0.065, 0.06, 0.035], body, M.gloss, 10, 8); }
   for (let i = 0; i < 3; i++) m.box(vx, 0.5 + i * 0.055, vz + 1.075, 0.5, 0.025, 0.03, hex("#aab2bd"), M.gloss); m.box(vx, 0.3, vz + 1.05, 1.0, 0.12, 0.08, hex("#15181e"));
   m.box(vx, 1.49, vz - 0.43, vw - 0.04, 0.075, 1.06, C.snow, M.snow); for (let i = 0; i < 16; i++) m.ball([vx + rnd(-0.44, 0.44), 1.56, vz - 0.43 + rnd(-0.44, 0.44)], [rnd(0.1, 0.2), 0.03, rnd(0.1, 0.2)], C.snow, M.snow, 10, 6); m.quad([vx - 0.45, 0.9, vz + 0.65], [vx + 0.45, 0.9, vz + 0.65], [vx + 0.42, 0.835, vz + 0.94], [vx - 0.42, 0.835, vz + 0.94], C.snow, M.snow);
 });
@@ -203,27 +213,41 @@ const ID = model(0, 0, 0, 0, 1), SUN = unit([-0.42, 0.8, 0.62]), LVP = mul([1 / 
 const SM = 2048, stex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, stex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
 for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
 const sfb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, stex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+let msaa = null, wide = null, glowA = null, glowB = null, farA = null, farB = null, size = ""; // the picture is drawn off screen first, so that the glow can be blurred over it
+function target(w, h) { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h }; }
+function buffers(w, h) {
+  if (size === w + "x" + h) return; size = w + "x" + h; for (const b of [wide, glowA, glowB, farA, farB]) if (b) { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); } if (msaa) { gl.deleteFramebuffer(msaa.f); msaa.r.forEach(r => gl.deleteRenderbuffer(r)); }
+  const q = n => [Math.max(1, Math.ceil(w / n)), Math.max(1, Math.ceil(h / n))]; wide = target(w, h); glowA = target(...q(4)); glowB = target(...q(4)); farA = target(...q(12)); farB = target(...q(12));
+  const f = gl.createFramebuffer(), n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), r = [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].map(([k, a]) => { const b = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, k, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, a, gl.RENDERBUFFER, b); return b; }); msaa = { f, r };
+}
+function pass(p, src, dst, x, y) { gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); gl.viewport(0, 0, dst ? dst.w : cv.width, dst ? dst.h : cv.height); gl.useProgram(p.p); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform2f(p.u("px"), x, y); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+function glow(w, h) {
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaa.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, wide.f); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(bare);
+  pass(bright, wide, glowA, 1 / w, 1 / h); pass(blur, glowA, glowB, 1 / glowA.w, 0); pass(blur, glowB, glowA, 0, 1 / glowA.h); pass(blur, glowA, farA, 1 / farA.w, 0); pass(blur, farA, farB, 0, 1 / farA.h); pass(blur, farB, farA, 1 / farA.w, 0);
+  gl.useProgram(finish.p); [["near", 1, glowA], ["far", 2, farA]].forEach(([k, i, b]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, b.t); gl.uniform1i(finish.u(k), i); }); gl.activeTexture(gl.TEXTURE0); gl.uniform1f(finish.u("eve"), eve); pass(finish, wide, null, 0, 0);
+  for (const i of [1, 2]) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); } gl.activeTexture(gl.TEXTURE0);
+}
 const pvao = gl.createVertexArray(), pbuf = gl.createBuffer(); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); [[0, 3, 0], [1, 4, 12], [2, 1, 28]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, o); });
-const bare = gl.createVertexArray(), flakes = Array.from({ length: 520 }, () => [rnd(-BX, BX), rnd(0, 3.6), rnd(-BZ, BZ), rnd(0.018, 0.045), rnd(0, TAU)]);
+const bare = gl.createVertexArray(), flakes = Array.from({ length: 1500 }, (_, i) => [rnd(-BX, BX), rnd(0, 3.6), rnd(-BZ, BZ), i % 12 ? rnd(0.018, 0.045) : rnd(0.05, 0.075), rnd(0, TAU)]);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let time = 0, eve = 0, wantEve = 0, selfie = false, turning = !calm, orbit = { yaw: 0.32, tip: 0.3, dist: 8.2 }, view = { eye: [2.5, 3.4, 8], to: [0, 0.8, 0], fov: 0.62 }, vpNow = null;
 const DAY = { sun: [1.5, 1.42, 1.3], sky: [0.62, 0.68, 0.78], gnd: [0.36, 0.35, 0.37], a: [0.86, 0.9, 0.95], b: [0.55, 0.62, 0.72] }, EVE = { sun: [0.16, 0.22, 0.42], sky: [0.1, 0.14, 0.28], gnd: [0.06, 0.06, 0.1], a: [0.16, 0.2, 0.36], b: [0.03, 0.04, 0.1] };
 function wish(asp) { // where the camera wants to be
-  if (selfie) return { eye: [0.2, 1.6, 1.74], to: [0.13, 1.5, -0.3], fov: asp > 1.15 ? 1.12 : 2 * Math.atan(Math.tan(0.56) * 1.15 / asp) };
+  if (selfie) return { eye: [0.12, 1.62, 2.02], to: [0.14, 1.47, -0.3], fov: asp > 1.15 ? 1.12 : 2 * Math.atan(Math.tan(0.56) * 1.15 / asp) };
   const d = orbit.dist * Math.max(1, 1.35 / asp), c = Math.cos(orbit.tip); return { eye: [Math.sin(orbit.yaw) * c * d, 0.75 + Math.sin(orbit.tip) * d, Math.cos(orbit.yaw) * c * d], to: [0, 0.75, 0], fov: 0.62 };
 }
 function poses() { return SANTAS.map((s, i) => { const h = s.hop < 0.7 ? Math.sin(s.hop / 0.7 * Math.PI) * 0.32 : 0, k = calm ? 0 : 1, sw = Math.sin(time * 1.3 + i * 1.9) * k, y = h + Math.max(0, Math.sin(time * 2.2 + i * 1.3)) * 0.008 * k; const top = (1.7 - (s.crouch || 0)) * s.size; return { body: model(s.x, y, s.z, s.turn, s.size), head: model(s.x, y + top, s.z + 0.03, s.turn + sw * 0.05, s.size, s.tilt + sw * 0.025, h * 0.5) }; }); }
 function draw(dt) {
-  const d = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const d = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } buffers(w, h);
   const asp = w / h, to = wish(asp), k = 1 - Math.exp(-5 * dt); view.eye = tint(view.eye, to.eye, k); view.to = tint(view.to, to.to, k); view.fov = mix(view.fov, to.fov, k); eve = mix(eve, wantEve, 1 - Math.exp(-3 * dt));
-  const P = poses(), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); SANTAS.forEach((s, i) => { put(s.body, P[i].body); put(s.head, P[i].head); }); };
+  const P = poses(), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); SANTAS.forEach((s, i) => { put(s.body, P[i].body); if (s.fore && !(selfie && Math.hypot(...sub(view.eye, to.eye)) < 1.2)) put(s.fore, P[i].body); put(s.head, P[i].head); }); };
   gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p); gl.uniformMatrix4fv(depth.u("vp"), false, LVP); all(depth);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const c = q => tint(DAY[q], EVE[q], eve);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.f); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const c = q => tint(DAY[q], EVE[q], eve);
   gl.disable(gl.DEPTH_TEST); gl.useProgram(back.p); gl.uniform3fv(back.u("a"), c("a")); gl.uniform3fv(back.u("b"), c("b")); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
-  const vp = vpNow = mul(lens(view.fov, asp), lookAt(view.eye, view.to)); gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.u("vp"), false, vp); gl.uniformMatrix4fv(solid.u("lvp"), false, LVP); gl.uniform3fv(solid.u("cam"), view.eye); gl.uniform3fv(solid.u("sun"), SUN); gl.uniform3fv(solid.u("sunC"), c("sun")); gl.uniform3fv(solid.u("skyC"), c("sky")); gl.uniform3fv(solid.u("gndC"), c("gnd")); gl.uniform1f(solid.u("eve"), eve); gl.bindTexture(gl.TEXTURE_2D, stex); all(solid);
+  const vp = vpNow = mul(lens(view.fov, asp), lookAt(view.eye, view.to)); gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.u("vp"), false, vp); gl.uniformMatrix4fv(solid.u("lvp"), false, LVP); gl.uniform3fv(solid.u("cam"), view.eye); gl.uniform3fv(solid.u("sun"), SUN); gl.uniform3fv(solid.u("sunC"), c("sun")); gl.uniform3fv(solid.u("skyC"), c("sky")); gl.uniform3fv(solid.u("gndC"), c("gnd")); gl.uniform1f(solid.u("eve"), eve); gl.uniform1f(solid.u("time"), calm ? 0 : time); gl.bindTexture(gl.TEXTURE_2D, stex); all(solid);
   const pts = []; for (const [p, f] of bulbs) { const b = (0.2 + eve * 0.5) * (calm ? 1 : 0.8 + 0.2 * Math.sin(time * 2 + f)); pts.push(...p, b, b * 0.7, b * 0.32, 0, 0.17 + eve * 0.09); } // colours are premultiplied, alpha 0 adds light
   const b = mix(1, 0.55, eve); for (const [x, y, z, s, f] of flakes) { const q = calm ? y : ((y - time * (0.28 + s * 5)) % 3.6 + 3.6) % 3.6, a = Math.min(1, q * 4, (3.6 - q) * 3) * 0.9; pts.push(clamp(x + Math.sin(time * 0.7 + f) * 0.12, -BX, BX), q, clamp(z + Math.cos(time * 0.6 + f) * 0.12, -BZ, BZ), b * a, b * a, b * a, a, s * (selfie ? 0.7 : 1)); }
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(flake.p); gl.uniformMatrix4fv(flake.u("vp"), false, vp); gl.uniform1f(flake.u("px"), h / Math.tan(view.fov / 2) / 2); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, pts.length / 8); gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(flake.p); gl.uniformMatrix4fv(flake.u("vp"), false, vp); gl.uniform1f(flake.u("px"), h / Math.tan(view.fov / 2) / 2); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, pts.length / 8); gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h);
 }
 function update(dt) { time += dt; for (const s of SANTAS) s.hop += dt; if (turning && !selfie && !fingers.size) orbit.yaw += dt * 0.16; }
 
