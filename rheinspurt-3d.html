@@ -70,13 +70,14 @@ const sfx = {
   end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
 };
 
-/* ---------- music: Beethoven's "Ode to Joy", scheduled a moment ahead, step by step ---------- */
-const CHORDS = { D: [38, 57, 62, 66], F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
-const OPEN = [["D", 66, 2, 66, 2, 67, 2, 69, 2], ["A", 69, 2, 67, 2, 66, 2, 64, 2], ["D", 62, 2, 62, 2, 64, 2, 66, 2]]; // one bar each: chord, then note and length in eighths
-const ASK = [...OPEN, ["A", 66, 3, 64, 1, 64, 4]], REPLY = [...OPEN, ["D", 64, 3, 62, 1, 62, 4]];
-const BRIDGE = [["A", 64, 2, 64, 2, 66, 2, 62, 2], ["A", 64, 2, 66, 1, 67, 1, 66, 2, 62, 2], ["A", 64, 2, 66, 1, 67, 1, 66, 2, 64, 2], ["A", 62, 2, 64, 2, 57, 4]];
-const SONG = [[ASK, 0], [REPLY, 0], [BRIDGE, 0], [REPLY, 1], [BRIDGE, 0], [REPLY, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
-const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+/* ---------- music: Beethoven's "Für Elise", simplified, scheduled a moment ahead, step by step ---------- */
+const CHORDS = { E: [40, 56, 59, 64], G: [43, 55, 59, 62], D: [38, 57, 62, 66], F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
+const TURN = [null, 76, 1, 75, 1, 76, 1, 71, 1, 74, 1, 72, 1], FALL = ["Am", 69, 2, 0, 1, 60, 1, 64, 1, 69, 1]; // one bar of 3/8 each: chord, then note (0 is a rest) and length in sixteenths
+const THEME = [TURN, FALL, ["E", 71, 2, 0, 1, 64, 1, 68, 1, 71, 1], ["Am", 72, 2, 0, 1, 64, 1, 76, 1, 75, 1], TURN, FALL, ["E", 71, 2, 0, 1, 64, 1, 72, 1, 71, 1]];
+const AGAIN = [...THEME, ["Am", 69, 4, 76, 1, 75, 1]], ONWARD = [...THEME, ["Am", 69, 2, 0, 1, 71, 1, 72, 1, 74, 1]];
+const MIDDLE = [["C", 76, 3, 67, 1, 77, 1, 76, 1], ["G", 74, 3, 65, 1, 76, 1, 74, 1], ["Am", 72, 3, 64, 1, 74, 1, 72, 1], ["E", 71, 3, 64, 1, 76, 1, 75, 1]];
+const SONG = [[AGAIN, 0], [ONWARD, 0], [MIDDLE, 1], [ONWARD, 0], [MIDDLE, 1], [AGAIN, 0]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
+const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 6 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) if (n[k]) b[t].note = [n[k], n[k + 1]]; return b; });
 let bus = null, beat = 0, nextBeat = 0, musicOn = true; // N turns the music off and on
 function note(m, t, dur, type, vol, cents = 0) {
   const o = ac.createOscillator(), a = ac.createGain();
@@ -110,13 +111,13 @@ function playMusic() {
   if (!on) return;
   nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
   while (nextBeat < ac.currentTime + 0.2) {
-    const last = state === "race" && sleds.some(s => s.human && s.lap === LAPS - 1), len = 30 / (last ? 172 : 144), b = BEATS[beat % BEATS.length];
+    const last = state === "race" && sleds.some(s => s.human && s.lap === LAPS - 1), len = 15 / (last ? 128 : 104), b = BEATS[beat % BEATS.length];
     if (b.note) {
       const dur = b.note[1] * len * 0.9; for (const d of [-7, 7]) note(b.note[0], nextBeat, dur, "sawtooth", 0.028, d); // two reeds, like an accordion
       if (b.crew) for (const d of [-12, 12]) note(b.note[0] + d, nextBeat, dur, "triangle", 0.03, d); // the choir joins in
     }
-    if (b.i % 4 === 0) { note(b.ch[0] + (b.i ? 7 : 0), nextBeat, len * 3, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.12); } // bass and a soft drum
-    else if (b.i % 4 === 2) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.028);
+    if (b.ch && b.i === 0) { note(b.ch[0], nextBeat, len * 2, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.1); } // bass and a soft drum
+    else if (b.ch && b.i % 2 === 0) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.026);
     beat++; nextBeat += len;
   }
 }
@@ -426,16 +427,14 @@ function letters(m, word, x, y, z, px, col, dir) { // dot letters on a wall acro
   const w = word.length * 6 - 1;
   [...word].forEach((ch, n) => GLYPHS[ch].forEach((row, r) => { for (const run of row.matchAll(/#+/g)) m.box(x, y + (6 - r) * px, z + dir * (n * 6 + run.index + run[0].length / 2 - w / 2) * px, 1.2, px, run[0].length * px, col, 1); }));
 }
-function flag3(m, x, z, out) { // Germany's flag in the north, Europe's in the south
+function flag3(m, x, z, out) { // the European flag
   m.tube(x, 0, z, 1.2, 0.8, 66, 6, "#eef2fb"); m.ball(x, 67, z, 1.8, "#ffd166", 0.6); const c = z + out * 14;
-  if (z < 400) ["#f5c21b", "#d2232a", "#1a1a22"].forEach((k, i) => m.box(x, 45 + i * 6, c, 1, 6, 27, k, 0.35));
-  else { m.box(x, 45, c, 1, 18, 27, "#1f3fa8", 0.35); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; m.box(x, 53.3 + Math.cos(a) * 6, c + Math.sin(a) * 6, 2, 1.5, 1.5, "#ffd84a", 0.8); } }
+  m.box(x, 45, c, 1, 18, 27, "#1f3fa8", 0.35); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; m.box(x, 53.3 + Math.cos(a) * 6, c + Math.sin(a) * 6, 2, 1.5, 1.5, "#ffd84a", 0.8); }
 }
 function bundeshaus3(m) { // the white parliament on the Rhine with its glass chamber and a landing stage
   const x = 916, w = "#eef1f8", mid = -45; m.box(x, 0, mid - 8, 22, 34, 112, w, 0, SNOW); for (let r = 0; r < 4; r++) for (const s of [-1, 1]) { for (let i = 0; i < 14; i++) { const on = (r * 5 + i * 3) % 7 > 1; m.box(x + s * 11, 4 + r * 7.6, mid - 58 + i * 7.6, 1.4, 4.6, 5.8, on ? WARM : "#7f93b8", on ? 0.9 : 0); } }
   m.box(x, 0, -112, 26, 48, 16, w, 0, SNOW); m.box(x, 0, 24, 30, 27, 32, "#8dbbe4", 0.35, SNOW); m.box(x, 27, 24, 35, 3, 37, w, 0, SNOW);
   for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) { m.box(x + s * 15, 0, 10 + i * 5.6, 1.4, 27, 0.8, w); m.box(x - 14 + i * 5.6, 0, 24 + s * 16, 0.8, 27, 1.4, w); } m.box(x + s * 15, 3, 24, 1, 9, 26, WARM, 0.8); }
-  m.tube(x, 30, 24, 0.9, 0.7, 34, 6, "#eef2fb"); ["#f5c21b", "#d2232a", "#1a1a22"].forEach((k, i) => m.box(x, 47 + i * 5, 34, 1, 5, 19, k, 0.35));
   m.box(876, -18, mid, 16, 5, 120, "#6a7596", 0, SNOW); for (let i = 0; i < 4; i++) { m.beam([905, 1, -95 + i * 34], [880, -12, -95 + i * 34], 4, "#8b94b3"); bulb(876, -8, -100 + i * 36, "#ffd98a", 14); }
 }
 function viaduct3(m) { // tram line 66 runs on stilts from the Bundeshaus out to the east
@@ -640,7 +639,7 @@ const city = make(m => {
     q.ball(0, 70, 0, 5.6, br); for (let i = 0; i < 9; i++) { const a = Math.PI + i / 8 * Math.PI; q.ball(Math.cos(a) * 5.4, 72 + i % 2 * 2.4, Math.sin(a) * 4 + 0.5, 3.1, dk); } q.ball(0, 76, 0.6, 4, dk); q.ball(3.4, 75.6, 2, 2.4, dk); q.ball(-3.4, 75.6, 2, 2.4, dk); }, 1.2); for (const s of [-1, 1]) bulb(1230 + s * 13, 8, 494, "#ffe9a8", 26);
   for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && !nearOffice(x, z) && !inHill(x, z) && [[...ARENA, 95], [1325, 702, 72], [1230, 480, 60], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
   office3(m, ...OFFICE); bundeshaus3(m); viaduct3(m); altstadt3(m); hills3(m);
-  for (const x of [RIVER[0] - 8, RIVER[1] + 8]) for (const z of [130, 670]) for (const s of [-1, 1]) flag3(m, x, z + s * 56, s);
+  for (const x of [RIVER[0] - 8, RIVER[1] + 8]) for (const s of [-1, 1]) flag3(m, x, 670 + s * 56, s);
   for (let k = 0; k < 24; k++) { const p = t => [LAKE[0] + Math.cos(t / 24 * TAU) * 62, 0.6, LAKE[1] + Math.sin(t / 24 * TAU) * 30]; m.tri([LAKE[0], 0.6, LAKE[1]], p(k), p(k + 1), "#7fb4ea", 0.35); } m.tube(FOUNTAIN[0], 0.6, FOUNTAIN[1], 5, 4, 2.5, 10, "#8b94b3");
   // Beyond the map: woods and a lit skyline
   for (let i = 0; i < 230; i++) { const a = seeded(0, TAU), r = seeded(1, 1.7), x = 600 + Math.cos(a) * 720 * r, z = 370 + Math.sin(a) * 520 * r; if (x > RIVER[0] - 40 && x < RIVER[1] + 40 || !clearOf(x, z, 100) || nearOffice(x, z) || inHill(x, z)) continue; pine3(m, x, z, seeded(0.9, 1.9)); }
