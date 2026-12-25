@@ -92,9 +92,11 @@ function startAmbience(from) {
   hiss = ac.createBiquadFilter(); hiss.type = "bandpass"; hiss.Q.value = 0.8; glide = ac.createGain(); glide.gain.value = 0;
   src.connect(hiss).connect(glide).connect(ac.destination); glide.connect(echo); src.start();
 }
+let nextCry = 0;
 function ambience() {
   const hum = state === "race" && count <= 0.6 && !muted ? sleds.filter(s => s.human && !s.done) : [], t = ac.currentTime;
   const v = Math.max(0, ...hum.map(s => Math.hypot(s.vx, s.vy))) / 300, deep = hum.some(s => Math.abs(s.off) > ROAD + 2);
+  if (hum.some(s => s.x > RIVER[0] - 120 && s.x < RIVER[1] + 120) && time > nextCry) { nextCry = time + rand(2.5, 6); const f = rand(1250, 1600); for (let i = 0; i < 3; i++) tone(f, f * 0.62, 0.22, "triangle", 0.03, i * 0.26); }
   glide.gain.setTargetAtTime(Math.min(1.3, v) * (deep ? 0.075 : 0.035), t, 0.06); hiss.frequency.setTargetAtTime(deep ? 420 : 700 + v * 1100, t, 0.08);
   echo.gain.setTargetAtTime(hum.some(inHall) ? 0.55 : 0, t, 0.08);
 }
@@ -304,10 +306,12 @@ const clearOf = (x, y, d) => track.every(p => Math.hypot(p.x - x, p.y - y) > d);
 const KNEIPEN = [ // invented houses, base centre of each building
   { x: 682, y: 372, c: "#a8513f", name: "Zum Anker" }, { x: 430, y: 655, c: "#c98f3f", name: "Klönstuuv" }, { x: 947, y: 436, c: "#6f8f6a", name: "Zur Möwe" }
 ];
+const ARENA = [1370, 262], OFFICE = [1636, 165], U3 = { z: 28, from: 948, to: 1880, y: 27 };
+const nearOffice = (x, z) => Math.hypot(x - OFFICE[0], z - OFFICE[1]) < 100 || (x > 885 && z > -135 && z < 82) || (x < 40 && z > 360 && z < 560); // keep pines off the office, the U3, the piers and the Reeperbahn
 const pines = [];
 for (let i = 0; i < 900 && pines.length < 60; i++) {
   const x = seeded(15, W - 15), y = seeded(40, MH - 12), taken = [...KNEIPEN.map(b => [b.x, b.y - 25, 62]), [510, 130, 98], [580, 130, 98], [650, 130, 98], [385, 350, 95], [660, 470, 85], [210, 500, 78], [60, 150, 48], [60, 225, 60], [60, 310, 48], [675, 600, 62], [985, 285, 85], [955, 555, 65]];
-  if ((x < RIVER[0] - 30 || x > RIVER[1] + 30) && clearOf(x, y - 8, 66) && taken.every(t => Math.hypot(t[0] - x, t[1] - y) > t[2]) && pines.every(p => Math.hypot(p.x - x, p.y - y) > 26)) pines.push({ x, y, s: seeded(0.7, 1.2) });
+  if ((x < RIVER[0] - 30 || x > RIVER[1] + 30) && clearOf(x, y - 8, 66) && !nearOffice(x, y) && taken.every(t => Math.hypot(t[0] - x, t[1] - y) > t[2]) && pines.every(p => Math.hypot(p.x - x, p.y - y) > 26)) pines.push({ x, y, s: seeded(0.7, 1.2) });
 }
 pines.sort((a, b) => a.y - b.y);
 const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
@@ -383,11 +387,51 @@ const WARM = "#ffd98a", SNOW = "#e8effc", bulbs = [], steam = [];
 const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
 const bankY = off => { const o = Math.abs(off); return o < 35 ? 0.4 : o < 48 ? 0.4 + (o - 35) * 0.12 : o < 58 ? 2 + (o - 48) * 0.65 : 8.5; };
 
-const ARENA = [1370, 262], OFFICE = [1636, 165], nearOffice = (x, z) => Math.hypot(x - OFFICE[0], z - OFFICE[1]) < 100;
 const GLYPHS = { // 5 x 7 dot letters for the billboard
-  t: [".#...", ".#...", "####.", ".#...", ".#...", ".#..#", "..##."], e: [".....", ".....", ".###.", "#...#", "#####", "#....", ".###."], c: [".....", ".....", ".###.", "#....", "#....", "#...#", ".###."],
+  t: [".#...", ".#...", "####.", ".#...", ".#...", ".#..#", "..##."], e: [".....", ".....", ".###.", "#...#", "#####", "#....", ".###."],
+  A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"], B: ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."], C: [".####", "#....", "#....", "#....", "#....", "#....", ".####"], E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+  H: ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"], I: [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."], K: ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"], L: ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+  N: ["#...#", "##..#", "#.#.#", "#.#.#", "#..##", "#...#", "#...#"], O: [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."], P: ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."], R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+  T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."], U: ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."], Z: ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"], c: [".....", ".....", ".###.", "#....", "#....", "#...#", ".###."],
   h: ["#....", "#....", "#.##.", "##..#", "#...#", "#...#", "#...#"], 2: [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"], g: [".....", ".####", "#...#", "#...#", ".####", "....#", ".###."], o: [".....", ".....", ".###.", "#...#", "#...#", "#...#", ".###."]
 };
+function letters(m, word, x, y, z, px, col, dir) { // dot letters on a wall across x, centred on z, reading along dir
+  const w = word.length * 6 - 1;
+  [...word].forEach((ch, n) => GLYPHS[ch].forEach((row, r) => { for (const run of row.matchAll(/#+/g)) m.box(x, y + (6 - r) * px, z + dir * (n * 6 + run.index + run[0].length / 2 - w / 2) * px, 1.2, px, run[0].length * px, col, 1); }));
+}
+function flag3(m, x, z, out) { // Hamburg flag: a white castle on red
+  m.tube(x, 0, z, 1.2, 0.8, 66, 6, "#eef2fb"); m.ball(x, 67, z, 1.8, "#ffd166", 0.6); const c = z + out * 14; m.box(x, 45, c, 1, 18, 27, "#d2232a", 0.35);
+  for (const s of [-1, 1]) { const f = x + s * 0.8; m.box(f, 48, c, 0.6, 5, 14, "#fff", 0.5); m.box(f, 48, c, 1, 3, 3, "#d2232a", 0.35); m.box(f, 53, c, 0.6, 5, 3, "#fff", 0.5); m.box(f, 58, c, 0.6, 2.4, 1, "#fff", 0.5); for (const q of [-5.6, 5.6]) { m.box(f, 53, c + q, 0.6, 3.6, 2.8, "#fff", 0.5); m.box(f, 57.4, c + q, 0.6, 1.4, 1.4, "#fff", 0.5); } }
+}
+function piers3(m) { // Landungsbrücken: a long sandstone hall with copper domes, a clock tower and a pontoon
+  const x = 916, stone = "#cbb48c", copper = "#5fa593", mid = -45;
+  m.box(x, 0, mid, 22, 24, 130, stone); m.roof(x, 24, mid, 24, 13, 131, copper, stone);
+  for (let i = 0; i < 12; i++) for (const s of [-1, 1]) { m.box(x + s * 11, 4, mid - 55 + i * 10, 1.6, 13, 5.5, WARM, 0.9); m.box(x + s * 11, 18, mid - 55 + i * 10, 2, 1.6, 7, "#efe3c8"); }
+  for (const z of [-108, -45]) { m.tube(x, 0, z, 14, 14, 34, 12, stone); m.tube(x, 34, z, 15, 15, 2, 12, "#efe3c8"); m.tube(x, 36, z, 13, 10, 7, 12, copper); m.tube(x, 43, z, 10, 3, 6, 12, copper); m.tube(x, 49, z, 2, 0, 12, 6, copper); }
+  m.box(x, 0, 26, 19, 74, 19, stone); for (const y of [30, 72]) m.box(x, y, 26, 21, 2.5, 21, "#efe3c8"); m.tube(x, 74, 26, 10, 8, 6, 12, copper); m.tube(x, 80, 26, 8, 2, 7, 12, copper); m.tube(x, 87, 26, 1.6, 0, 16, 6, copper);
+  for (let k = 0; k < 4; k++) m.at(x, 0, 26, k * Math.PI / 2, q => { q.box(0, 53, 9.6, 14, 14, 0.8, "#24304f"); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 59.4 + Math.sin(a) * 5.4, 10.2, 1.3, 1.3, 0.8, "#fff", 0.9); } q.box(0, 60, 10.3, 1, 4.6, 0.8, "#fff", 0.9); q.box(1.6, 59.6, 10.3, 3.6, 1, 0.8, "#fff", 0.9); });
+  m.box(876, -18, mid, 16, 5, 120, "#6a7596", 0, SNOW); for (let i = 0; i < 4; i++) { m.beam([905, 1, -95 + i * 34], [880, -12, -95 + i * 34], 4, "#8b94b3"); bulb(876, -8, -100 + i * 36, "#ffd98a", 14); }
+}
+function viaduct3(m) { // the U3 runs on stilts from the piers out to the east
+  const steel = "#5b7f77", len = U3.to - U3.from, c = (U3.to + U3.from) / 2; m.box(c, U3.y - 4, U3.z, len, 4, 15, steel, 0, "#cfd9ee"); for (const s of [-7, 7]) m.box(c, U3.y, U3.z + s, len, 2.4, 0.8, steel);
+  for (let x = U3.from + 6; x < U3.to; x += 42) for (const s of [-1, 1]) { m.beam([x, 0, U3.z + s * 6], [x, U3.y - 4, U3.z + s * 6], 2.4, steel); m.beam([x, 14, U3.z + s * 6], [x + 11, U3.y - 4, U3.z + s * 6], 1.6, steel); m.beam([x, 14, U3.z + s * 6], [x - 11, U3.y - 4, U3.z + s * 6], 1.6, steel); }
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) m.beam([966 + i * 22, U3.y, U3.z + s * 9], [966 + i * 22, U3.y + 19, U3.z + s * 9], 1.4, "#c42f3a"); m.box(1021, U3.y + 19, U3.z, 122, 2, 24, "#c42f3a", 0, SNOW); // station roof
+}
+function reeperbahn3(m) { // neon gate over the road and a row of clubs
+  const i = track.reduce((b, p, j) => Math.hypot(p.x - 98, p.y - 485) < Math.hypot(track[b].x - 98, track[b].y - 485) ? j : b, 0), p = track[i];
+  m.at(p.x, 0, p.y, p.a, q => {
+    for (const s of [-1, 1]) { q.box(0, 0, s * 53, 5, 76, 5, "#2a2347"); for (const e of [-3, 3]) q.box(e, 6, s * 53, 0.8, 66, 1.6, s > 0 ? "#38e8ff" : "#ff4fa8", 1); }
+    q.box(0, 53, 0, 4, 21, 106, "#1b1638"); for (const y of [53.6, 72.4]) for (const e of [-2.4, 2.4]) q.box(e, y, 0, 0.8, 1.2, 104, "#ffd84a", 1);
+    letters(q, "REEPERBAHN", -2.6, 58, 0, 1.6, "#ff5fb0", 1); letters(q, "REEPERBAHN", 2.6, 58, 0, 1.6, "#ff5fb0", -1);
+  });
+  [["CLUB", "#ff4fa8", "#38e8ff", 58], ["BAR", "#ffd84a", "#ff4fa8", 46], ["TANZ", "#38e8ff", "#b98cff", 62], ["KINO", "#ff6b4a", "#ffd84a", 50]].forEach(([word, a, b, h], k) => {
+    const x = -26, z = 535 - k * 42, f = x + 18; m.box(x, 0, z, 36, h, 38, ["#4a3a6b", "#5b3350", "#34406e", "#573a3a"][k], 0, SNOW);
+    for (const s of [-1, 1]) { m.box(f + 0.6, 3, z + s * 18, 1, h - 5, 1.2, a, 1); m.box(f + 0.6, h - 19, z + s * 9, 1, 0.9, 17, b, 1); } m.box(f + 0.6, h - 3, z, 1, 1.2, 37, a, 1);
+    letters(m, word, f + 0.8, h - 15.5, z, 1.35, b, -1); m.box(f, 0, z, 2, 14, 9, "#1b1638"); m.box(f + 1, 14, z, 5, 1.6, 15, a, 1);
+    for (const s of [-1, 1]) for (let y = 19; y < h - 26; y += 11) m.box(f, y, z + s * 9, 1.8, 7, 6, (y + k) % 2 ? "#ff9ccf" : WARM, 0.9); bulb(f + 6, 16, z, a, 22);
+  });
+}
+const ALSTER = [1325, 702], FOUNTAIN = [1362, 702];
 function office3(m, x, z) { // glass office block, its billboard faces west towards the oncoming sleds
   const w = 44, h = 78, d = 112, f = x - w / 2; m.box(x, 0, z, w, h, d, "#56719f", 0, SNOW); m.box(x, h, z, w + 2, 3, d + 2, "#dfe6f5", 0, SNOW);
   for (let r = 0; r < 6; r++) {
@@ -558,8 +602,10 @@ const city = make(m => {
     for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, p = (r, y) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; m.beam(p(56, 30), p(66, 76), 2.6, "#eef2fb"); m.beam(p(66, 76), p(20, 46), 0.9, "#eef2fb"); m.beam(p(66, 76), p(62, 0), 0.9, "#eef2fb"); const q = p(66, 78); bulb(...q, LIGHTS[i % 4], 14); } }
   pine3(m, 1290, 700, 2.4); bulb(1290, 109, 700, "#ffd166", 50); for (let i = 0; i < 46; i++) { const q = i / 46, a = i * 2.4, r = (1 - q) * 33 + 2; bulb(1290 + Math.cos(a) * r, 18 + q * 82, 700 + Math.sin(a) * r, LIGHTS[i % 4], 10); }
   for (let i = 0; i < 6; i++) m.tube(1230, i * 15, 480, 15 - i * 1.1, 13.9 - i * 1.1, 15, 12, i % 2 ? "#fff" : "#d2353f"); m.tube(1230, 90, 480, 12, 12, 2.5, 12, "#33324a"); m.tube(1230, 92, 480, 6.5, 6.5, 11, 10, WARM, 1); m.tube(1230, 103, 480, 9, 0, 10, 10, "#d2353f"); bulb(1230, 98, 480, "#ffe9a8", 90); // lighthouse
-  for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && !nearOffice(x, z) && [[...ARENA, 95], [1290, 700, 55], [1230, 480, 60], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
-  office3(m, ...OFFICE);
+  for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && !nearOffice(x, z) && [[...ARENA, 95], [1325, 702, 72], [1230, 480, 60], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
+  office3(m, ...OFFICE); piers3(m); viaduct3(m); reeperbahn3(m);
+  for (const x of [RIVER[0] - 8, RIVER[1] + 8]) for (const z of [130, 670]) for (const s of [-1, 1]) flag3(m, x, z + s * 56, s);
+  for (let k = 0; k < 24; k++) { const p = t => [ALSTER[0] + Math.cos(t / 24 * TAU) * 62, 0.6, ALSTER[1] + Math.sin(t / 24 * TAU) * 30]; m.tri([ALSTER[0], 0.6, ALSTER[1]], p(k), p(k + 1), "#7fb4ea", 0.35); } m.tube(FOUNTAIN[0], 0.6, FOUNTAIN[1], 5, 4, 2.5, 10, "#8b94b3");
   // Beyond the map: woods and a lit skyline
   for (let i = 0; i < 230; i++) { const a = seeded(0, TAU), r = seeded(1, 1.7), x = 600 + Math.cos(a) * 720 * r, z = 370 + Math.sin(a) * 520 * r; if (x > RIVER[0] - 40 && x < RIVER[1] + 40 || !clearOf(x, z, 100) || nearOffice(x, z)) continue; pine3(m, x, z, seeded(0.9, 1.9)); }
   for (let i = 0; i < 70; i++) {
@@ -568,7 +614,7 @@ const city = make(m => {
     for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); }
   }
   // Snowmen in captain's hats cheering from the banks
-  for (let i = 0; i < 26; i++) { const p = lane(i * N / 26 + 9, (i % 2 ? 1 : -1) * 78); if (!clearOf(p.x, p.y, 72) || inHall(p) || (p.x > RIVER[0] - 20 && p.x < RIVER[1] + 20)) continue; m.at(p.x, 0, p.y, p.a + (i % 2 ? Math.PI : 0), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.tube(0, 30, 0, 4.4, 4.4, 2, 9, "#24304f"); q.tube(0, 32, 0, 4.4, 5.8, 2.6, 9, "#f4f7ff"); q.box(0, 30, 4.4, 6, 1, 3.4, "#1d2340"); q.box(0, 32, 4.9, 1.6, 1.8, 1, "#ffd166", 0.5); q.beam([0, 27, 3], [0, 26.5, 10], 1.4, "#f08a3c"); for (const s of [-1, 1]) { q.box(s * 1.6, 28, 3.6, 1, 1.2, 1, "#1d2340"); q.beam([s * 5, 19, 0], [s * 14, 26, 1], 1, "#5c4033"); } }); }
+  for (let i = 0; i < 26; i++) { const p = lane(i * N / 26 + 9, (i % 2 ? 1 : -1) * 78); if (!clearOf(p.x, p.y, 72) || nearOffice(p.x, p.y) || inHall(p) || (p.x > RIVER[0] - 20 && p.x < RIVER[1] + 20)) continue; m.at(p.x, 0, p.y, p.a + (i % 2 ? Math.PI : 0), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.tube(0, 30, 0, 4.4, 4.4, 2, 9, "#24304f"); q.tube(0, 32, 0, 4.4, 5.8, 2.6, 9, "#f4f7ff"); q.box(0, 30, 4.4, 6, 1, 3.4, "#1d2340"); q.box(0, 32, 4.9, 1.6, 1.8, 1, "#ffd166", 0.5); q.beam([0, 27, 3], [0, 26.5, 10], 1.4, "#f08a3c"); for (const s of [-1, 1]) { q.box(s * 1.6, 28, 3.6, 1, 1.2, 1, "#1d2340"); q.beam([s * 5, 19, 0], [s * 14, 26, 1], 1, "#5c4033"); } }); }
 });
 const sledMesh = TEAMS.map(t => make(m => {
   for (const s of [-8, 8]) { m.beam([-16, 1.2, s], [13, 1.2, s], 1.6, "#6b4227"); m.beam([13, 1.2, s], [19, 6, s * 0.8], 1.6, "#6b4227"); for (const x of [-9, 7]) m.beam([x, 1.2, s], [x, 5, s * 0.8], 1.4, "#6b4227"); }
@@ -595,6 +641,12 @@ const boatMesh = [make(m => { // harbour ferry and a small container ship
   boatHull(m, "#26406e", "#8b94b3"); m.box(-28, 7, 0, 11, 20, 18, "#f4f7ff"); m.box(-27, 21, 0, 11, 3, 19, WARM, 1); m.box(-32, 27, 0, 4, 6, 5, "#d9434a");
   for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) for (let h = 0; h < 2 + (i + k) % 2; h++) m.box(-15 + i * 11.5, 7 + h * 5.4, -7.4 + k * 7.4, 10.8, 5.2, 7, ["#d9434a", "#2f8f5b", "#f0b429", "#3f7fc8", "#e07b39"][(i * 2 + k + h * 3) % 5]);
 })];
+const trainMesh = make(m => { // one U3 car
+  m.box(0, 1, 0, 33, 12, 9.5, "#d7dce8", 0, "#aeb7cc"); m.box(0, 1.2, 0, 33.3, 2.4, 9.9, "#d2232a"); m.box(0, 6, 0, 31, 4.6, 9.9, WARM, 0.95); for (const x of [-10, 0, 10]) m.box(x, 1.4, 0, 4.4, 9.6, 10.1, "#d2232a"); for (const x of [-10, 0, 10]) m.box(x, 6.4, 0, 3, 3.6, 10.4, WARM, 0.95); for (const s of [-1, 1]) for (const z of [-3, 3]) m.box(s * 16.7, 3, z, 0.6, 1.4, 1.6, "#fff3b8", 1); });
+const gullMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
+  m.ball(0, 0, 0, 1.5, "#fff"); m.ball(1.8, 0.5, 0, 1.1, "#fff"); m.beam([2.6, 0.4, 0], [4.4, 0.1, 0], 0.7, "#f0b429"); m.beam([-1, 0, 0], [-4.2, 0.2, 0], 1.6, "#fff");
+  for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#dfe5f0"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
+const GULLS = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
 const shadowMesh = make(m => { for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, b = (i + 1) / 16 * TAU; m.tri([0, 0, 0], [Math.cos(a), 0, Math.sin(a)], [Math.cos(b), 0, Math.sin(b)], "#101a3c", 1); } });
 const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
   for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
@@ -653,6 +705,8 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   put(wheelMesh, model(985, WHEEL.y, 280, WHEEL.a, time * 0.2));
   for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10, q = Math.cos(a) * WHEEL.r; put(cabins[i % 4], model(985 + q * Math.cos(WHEEL.a), WHEEL.y + Math.sin(a) * WHEEL.r, 280 + q * Math.sin(WHEEL.a), WHEEL.a)); }
   boatMesh.forEach((m, i) => put(m, boatAt(time * 8 + i * BOAT_LOOP / 2)));
+  { const x = 1415 - 385 * Math.cos(time * 0.12); for (let i = 0; i < 4; i++) put(trainMesh, model(x - 51 + i * 34, U3.y, U3.z)); }
+  for (const b of GULLS) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gullMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
   const live = state !== "title";
   if (live) {
     hearts.forEach((h, i) => { if (h.t <= 0) put(heartMesh, model(h.x, 13 + Math.sin(time * 3 + i) * 2, h.y, time * 2 + i)); });
@@ -663,6 +717,7 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
   const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
   for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
+  for (let k = 0; k < 70; k++) { const t = (time * 0.42 + k / 70) % 1, a = k * 2.4, h = 96 * 4 * t * (1 - t), w = t * (3 + k % 7) * 1.5; add(FOUNTAIN[0] + Math.cos(a) * w, 3 + h, FOUNTAIN[1] + Math.sin(a) * w, [0.7, 0.88, 1], 0.4, 9 + t * 7); } // Alster fountain
   steam.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
   if (live) { for (const b of bits) add(b.x, 4 + (0.5 - b.t) * 16, b.y, rgb(b.color), b.t * (b.color === "#fff" ? 1.2 : 0.7), b.color === "#fff" ? 6 : 8); for (const c of sleds) for (const s of [-4, 4]) add(c.x + Math.cos(c.a) * 18 - Math.sin(c.a) * s, 9 + bankY(c.off), c.y + Math.sin(c.a) * 18 + Math.cos(c.a) * s, [1, 0.85, 0.5], 0.7, 11); }
   const wrap = (q, o, l) => o - l / 2 + (((q - o) % l) + l) % l;
@@ -676,7 +731,7 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   gl.disable(gl.BLEND); gl.depthMask(true);
   return vp;
 }
-const SIGNS = [["Speicherstadt", HALL.x, 150, HALL.z], ["Weihnachtsmarkt", 385, 52, 335], ["Michel", 672, 215, 492], ["Deichstraße", 670, 92, 556], ["Fischauktionshalle", 210, 86, 505], ["Elbphilharmonie", 957, 160, 545], ["Heinrich-Hertz-Turm", 60, 120, 225], ["Elbbrücke", 815, 66, 130], ["Köhlbrandbrücke", 815, 128, 670], ["Hamburger Dom", 985, 162, 280], ["Rickmer Rickmers", 753, 92, 400], ["Volksparkstadion", 1370, 92, 262], ["Leuchtturm", 1230, 128, 480], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
+const SIGNS = [["Speicherstadt", HALL.x, 150, HALL.z], ["Weihnachtsmarkt", 385, 52, 335], ["Michel", 672, 215, 492], ["Deichstraße", 670, 92, 556], ["Fischauktionshalle", 210, 86, 505], ["Elbphilharmonie", 957, 160, 545], ["Heinrich-Hertz-Turm", 60, 120, 225], ["Elbbrücke", 815, 66, 130], ["Köhlbrandbrücke", 815, 128, 670], ["Hamburger Dom", 985, 162, 280], ["Rickmer Rickmers", 753, 92, 400], ["Volksparkstadion", 1370, 92, 262], ["Leuchtturm", 1230, 128, 480], ["Landungsbrücken", 916, 118, 26], ["Alstertanne", 1290, 126, 700], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
 function signs(v, vp, eye) {
   g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip(); g.lineJoin = "round";
   for (const [s, x, y, z] of SIGNS) {
@@ -732,7 +787,7 @@ const big = (s, y, size) => outlined(s, W / 2, y, size);
 function ui() {
   if (state === "title") {
     box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 530, 16, "#fffaf0");
-    text("Hafenspurt 3D", W / 2, 208, 64, "#b3202e"); text("A Christmas sled race through Hamburg", W / 2, 242, 19, "#24304f", "center", "italic");
+    text("Hafenspurt 3D", W / 2, 208, 64, "#b3202e"); text("Moin! A Christmas sled race through Hamburg", W / 2, 242, 19, "#24304f", "center", "italic");
     [`Race ${LAPS} laps through the Speicherstadt, over the Elbe and back.`, "Grab Franzbrötchen, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
     text("1 player: WASD or arrow keys, Space to boost", W / 2, 385, 16); text("2 players, Red: WASD and Space", W / 2, 413, 16, TEAMS[0].dark); text("2 players, Green: arrow keys and Enter", W / 2, 438, 16, TEAMS[1].dark);
     button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b");
