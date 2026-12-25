@@ -96,11 +96,12 @@ function startAmbience(from) {
   hiss = ac.createBiquadFilter(); hiss.type = "bandpass"; hiss.Q.value = 0.8; glide = ac.createGain(); glide.gain.value = 0;
   src.connect(hiss).connect(glide).connect(ac.destination); glide.connect(echo); src.start();
 }
-let nextCry = 0;
+let nextCry = 0, nextRush = 0;
 function ambience() {
   const hum = state === "race" && count <= 0.6 && !muted ? sleds.filter(s => s.human && !s.done) : [], t = ac.currentTime;
   const v = Math.max(0, ...hum.map(s => Math.hypot(s.vx, s.vy))) / 300, deep = hum.some(s => Math.abs(s.off) > ROAD + 2);
   if (hum.some(s => s.x > RIVER[0] - 120 && s.x < RIVER[1] + 120) && time > nextCry) { nextCry = time + rand(2.5, 6); for (let i = 0; i < 3; i++) { const f = rand(430, 560); tone(f * 0.8, f, 0.09, "sawtooth", 0.012, i * 0.3); tone(f, f * 0.7, 0.16, "sawtooth", 0.014, i * 0.3 + 0.08); } if (Math.random() < 0.6) { const f = rand(1250, 1600); for (let i = 0; i < 3; i++) tone(f, f * 0.62, 0.22, "triangle", 0.028, 1.1 + i * 0.26); } } // wild geese, then a seagull
+  const [td, tv] = trainAt(time); if (Math.abs(tv) > 120 && time > nextRush && hum.some(s => s.y < 330 && s.x > TRAIN.stop + td - 180 && s.x < TRAIN.stop + td + TRAIN.cars * 34 + 180)) { nextRush = time + 0.9; tone(120, 70, 1.1, "sawtooth", 0.02); tone(310, 190, 0.9, "triangle", 0.025); } // the express rushes past
   glide.gain.setTargetAtTime(Math.min(1.3, v) * (deep ? 0.075 : 0.035), t, 0.06); hiss.frequency.setTargetAtTime(deep ? 420 : 700 + v * 1100, t, 0.08);
   echo.gain.setTargetAtTime(hum.some(inHall) ? 0.55 : 0, t, 0.08);
 }
@@ -313,7 +314,7 @@ const clearOf = (x, y, d) => track.every(p => Math.hypot(p.x - x, p.y - y) > d);
 const KNEIPEN = [ // invented houses, base centre of each building
   { x: 682, y: 372, c: "#a8513f", name: "Zum Roland" }, { x: 430, y: 655, c: "#c98f3f", name: "Altmarkstübchen" }, { x: 947, y: 436, c: "#6f8f6a", name: "Zur Wildgans" }
 ];
-const ARENA = [1370, 262], OFFICE = [1636, 165], ROLAND = [604, 505], HORSE = [210, 505], ZOO = [490, 760], RAIL = { z: 28, from: 948, to: 1880, y: 27 };
+const ARENA = [1370, 262], OFFICE = [1636, 165], ROLAND = [604, 505], HORSE = [210, 505], ZOO = [490, 760], RAIL = { z: 28, from: 948, to: 3700, y: 27 };
 const nearOffice = (x, z) => (x > ZOO[0] - 92 && x < ZOO[0] + 145 && z > ZOO[1] - 72 && z < ZOO[1] + 58) || Math.hypot(x - OFFICE[0], z - OFFICE[1]) < 100 || (x > 885 && z > -135 && z < 82) || (x < 40 && z > 360 && z < 560); // keep pines off the animal park, the office, the railway, the station and Breite Strasse
 const pines = [];
 for (let i = 0; i < 900 && pines.length < 60; i++) {
@@ -570,7 +571,7 @@ function house3(m, x, z, w, h, d, c) {
   for (const f of [-1, 1]) for (let r = 0; r < 4; r++) for (const q of [-0.24, 0.24]) m.box(x + q * w, 6 + r * 13, z + f * d / 2, 5, 8, 1.6, (r * 3 + x + q * 9 | 0) % 4 ? WARM : "#46507a", (r * 3 + x + q * 9 | 0) % 4 ? 0.95 : 0);
 }
 const city = make(m => {
-  const far = 2600;
+  const far = 4000;
   m.quad([-far, 0, -far], [RIVER[0], 0, -far], [RIVER[0], 0, far], [-far, 0, far], "#a9bbe0"); m.quad([RIVER[1], 0, -far], [far, 0, -far], [far, 0, far], [RIVER[1], 0, far], "#a9bbe0");
   m.quad([RIVER[0], -18, -far], [RIVER[1], -18, -far], [RIVER[1], -18, far], [RIVER[0], -18, far], "#2f519c");
   for (const x of RIVER) { m.quad([x, -18, -far], [x, 0, -far], [x, 0, far], [x, -18, far], "#7f89a8"); for (const [a, b] of [[-900, 86], [174, 626], [714, 1700]]) m.box(x, 0, (a + b) / 2, 4, 5, b - a, "#8b94b3", 0, "#fff"); }
@@ -644,7 +645,7 @@ const city = make(m => {
   // Beyond the map: woods and a lit skyline
   for (let i = 0; i < 230; i++) { const a = seeded(0, TAU), r = seeded(1, 1.7), x = 600 + Math.cos(a) * 720 * r, z = 370 + Math.sin(a) * 520 * r; if (x > RIVER[0] - 40 && x < RIVER[1] + 40 || !clearOf(x, z, 100) || nearOffice(x, z)) continue; pine3(m, x, z, seeded(0.9, 1.9)); }
   for (let i = 0; i < 70; i++) {
-    const a = i / 70 * TAU, r = seeded(1, 1.25), x = 600 + Math.cos(a) * 1330 * r, z = 370 + Math.sin(a) * 1080 * r, w = seeded(50, 95), h = seeded(50, 170); if (x > RIVER[0] - 70 && x < RIVER[1] + 70) continue;
+    const a = i / 70 * TAU, r = seeded(1, 1.25), x = 600 + Math.cos(a) * 1330 * r, z = 370 + Math.sin(a) * 1080 * r, w = seeded(50, 95), h = seeded(50, 170); if (x > RIVER[0] - 70 && x < RIVER[1] + 70 || x > 900 && Math.abs(z - RAIL.z) < w / 2 + 25) continue; // leaves room for the railway
     m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW);
     for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); }
   }
@@ -674,6 +675,15 @@ const boatMesh = [make(m => { // harbour ferry and a small container ship
 })];
 const trainMesh = make(m => { // one car of the express train to Berlin
   m.box(0, 1, 0, 33.6, 12, 9.5, "#f4f7ff", 0, "#dfe6f5"); m.box(0, 3.4, 0, 33.8, 1.3, 9.9, "#d2232a"); m.box(0, 7, 0, 33.7, 3.8, 9.8, "#24304f"); for (let i = 0; i < 6; i++) m.box(-13.5 + i * 5.4, 7.4, 0, 4, 3, 10.1, WARM, 0.95); for (const s of [-1, 1]) for (const z of [-3, 3]) m.box(s * 16.7, 3, z, 0.6, 1.4, 1.6, "#fff3b8", 1); });
+const noseMesh = make(m => { // the streamlined end of the train, pointing along x
+  const w = 4.75, P = [[-17, 13, w], [-3, 13, w], [7, 9.6, w * 0.92], [14, 5.4, w * 0.72], [17, 2.6, w * 0.5]]; for (let i = 0; i < 4; i++) { const [a, h, u] = P[i], [b, k, v] = P[i + 1], c = i === 1 ? "#24304f" : "#f4f7ff"; m.quad([a, h, -u], [a, h, u], [b, k, v], [b, k, -v], c); for (const s of [-1, 1]) { m.quad([a, 1, s * u], [b, 1, s * v], [b, k, s * v], [a, h, s * u], "#f4f7ff"); m.quad([a, 2.4, s * (u + 0.15)], [b, 2.4, s * (v + 0.15)], [b, 3.6, s * (v + 0.15)], [a, 3.6, s * (u + 0.15)], "#d2232a"); } }
+  m.quad([17, 1, -2.4], [17, 1, 2.4], [17, 2.6, 2.4], [17, 2.6, -2.4], "#f4f7ff"); for (const s of [-1, 1]) { m.box(15.6, 3.2, s * 2.4, 1.6, 1.2, 1.6, "#fff3b8", 1); m.box(-10, 7.4, s * 4.8, 10, 3, 0.5, WARM, 0.95); }
+});
+const TRAIN = { cars: 8, stop: 975, way: 2400, run: 7, away: 0.6, wait: 2.5 }; // it waits in the station, races off to the east and comes back
+function trainAt(t) { // distance from the station and speed, positive to the east
+  const { way, run, away, wait } = TRAIN, q = t % (wait + 2 * run + away), a = q - wait, b = q - wait - run - away; if (a < 0) return [0, 0]; if (a < run) return [way * (a / run) ** 2, 2 * way * a / run ** 2];
+  return b < 0 ? [way, 0] : [way * (1 - b / run) ** 2, -2 * way * (1 - b / run) / run];
+}
 const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
   m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, "#f08a3c"); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, "#fff"); // wild goose
   for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
@@ -771,7 +781,7 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   put(wheelMesh, model(985, WHEEL.y, 280, WHEEL.a, time * 0.2));
   for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10, q = Math.cos(a) * WHEEL.r; put(cabins[i % 4], model(985 + q * Math.cos(WHEEL.a), WHEEL.y + Math.sin(a) * WHEEL.r, 280 + q * Math.sin(WHEEL.a), WHEEL.a)); }
   boatMesh.forEach((m, i) => put(m, boatAt(time * 8 + i * BOAT_LOOP / 2)));
-  { const x = 1415 - 385 * Math.cos(time * 0.12); for (let i = 0; i < 4; i++) put(trainMesh, model(x - 51 + i * 34, RAIL.y, RAIL.z)); }
+  const [trainD, trainV] = trainAt(time), trainX = TRAIN.stop + trainD, trainEnd = trainX + (TRAIN.cars - 1) * 34; for (let i = 0; i < TRAIN.cars; i++) { const x = trainX + i * 34; if (i === 0 || i === TRAIN.cars - 1) put(noseMesh, model(x, RAIL.y, RAIL.z, i ? 0 : Math.PI)); else put(trainMesh, model(x, RAIL.y, RAIL.z)); }
   for (const b of GEESE) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gooseMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
   for (const b of GULLS) { const a = b.p + time * b.v, flap = Math.sin(time * 0.9 + b.p) > -0.2 ? [0, 1, 2, 1][Math.floor(time * 10 + b.p * 3) % 4] : 1; put(gullMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 1.1 + b.p) * 7, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time * 1.3 + b.p) * 0.2, 1.3)); }
   const hop = RABBITS.filter(r => Math.hypot(r.a.x - ex, r.a.y - ez) < 650).map(r => [r, rabbitAt(r)]); for (const [r, q] of hop) put(rabbitMesh[r.c][q.jump], model(q.x, q.y + q.up, q.z, q.a, 0, r.s));
@@ -785,6 +795,8 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   }
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
   const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
+  for (const s of [-1, 1]) { add(trainEnd + 17, RAIL.y + 4, RAIL.z + s * 2.4, [1, 0.95, 0.75], 0.9, 24); add(trainX - 17, RAIL.y + 4, RAIL.z + s * 2.4, [1, 0.95, 0.75], 0.9, 24); }
+  { const k = Math.min(1, Math.abs(trainV) / 350), tail = trainV > 0 ? trainX - 17 : trainEnd + 17, d = -Math.sign(trainV); if (k > 0.1) for (let i = 0; i < 60; i++) { const t = (time * 1.6 + i * 0.618) % 1; add(tail + d * t * 170 * k, RAIL.y + 1 + (i * 7 % 13) * (0.3 + t), RAIL.z + ((i * 37) % 26 - 13) * (0.4 + t * 1.3), [0.85, 0.92, 1], 0.42 * k * (1 - t), 7 + t * 12); } } // whirled up snow
   for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
   for (let k = 0; k < 70; k++) { const t = (time * 0.42 + k / 70) % 1, a = k * 2.4, h = 96 * 4 * t * (1 - t), w = t * (3 + k % 7) * 1.5; add(FOUNTAIN[0] + Math.cos(a) * w, 3 + h, FOUNTAIN[1] + Math.sin(a) * w, [0.7, 0.88, 1], 0.4, 9 + t * 7); } // lake fountain
   steam.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
