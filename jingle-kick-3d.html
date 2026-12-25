@@ -529,6 +529,18 @@ function text(s, x, y, size, c = INK, al = "center", wt = "bold") { g.font = `${
 function outlined(s, x, y, size, c = "#fff") { g.font = `bold ${size}px ${FONT}`; g.textAlign = "center"; g.lineWidth = Math.max(5, size / 9); g.lineJoin = "round"; g.strokeStyle = INK; g.strokeText(s, x, y); text(s, x, y, size, c); }
 function button(b, s, c, size = 19) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + size * 0.36, size, "#fff"); }
 function belt(x, y, w, c, dark) { rr(x, y, w, 12, 4, dark ? "#9fb0d6" : INK); rr(x + 1.5, y + 1.5, w - 3, 9, 3, c); }
+const CAPS = [ // keys, short name and use for two players, long ones for one
+  ["left right", "Move", "twice: dash", "Move", "Tap twice to dash"], ["guard", "Guard", "stops low", "Guard", "Stops low attacks"], ["duck", "Duck", "dodges high", "Duck", "Dodges high kicks"], ["punch", "Punch", "1, fast", "Punch", "1 point, very fast"],
+  ["body", "Body", "2 points", "Body kick", "2 points, long reach"], ["head", "Head", "3, no guard", "Head kick", "3 points, beats guard"], ["spin", "Spin", "5, slow", "Spinning kick", "5 points, but slow"], ["star", "Jingle", "6, gold bar", "Jingle Kick", "6 points, full gold bar"]
+];
+const USE = {}; for (const [ks, , s] of CAPS) for (const k of ks.split(" ")) USE[k] = s;
+const keyName = c => ({ ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" })[c] || c.slice(3);
+function keyCaps(i, x, w, c) { // big keys with what they do. A key lights up while it is held
+  rr(x, H - 108, w, 102, 12, c); const u = w / (CAPS.length + 0.75), wide = players === 1;
+  CAPS.forEach(([ks, short, use, long, does], n) => { const list = ks.split(" "), mid = x + u * (n ? n + 1.1 : 0.8); list.forEach((k, j) => {
+    const on = keys[SETS[i][k]] || (wide && keys[SETS[1][k]]), ready = k === "star" && fighters[i].star >= 100, cx = mid + (j - (list.length - 1) / 2) * 46; rr(cx - 20, H - 101, 40, 42, 8, "#8d99ba"); rr(cx - 20, H - (on ? 99 : 102), 40, 38, 8, on || ready ? "#ffd166" : "#fff"); text(keyName(SETS[i][k]), cx, H - (on ? 71 : 74), 25, INK); });
+    text(wide ? long : short, mid, H - 38, 16, "#fff"); text(wide ? does : use, mid, H - 19, wide ? 13 : 12, "#ffe3a0", "center", "normal"); });
+}
 function hud() {
   fighters.forEach((f, i) => {
     const s = i ? -1 : 1, x = i ? W - 24 : 24, al = i ? "right" : "left", bx = i ? W - 474 : 24;
@@ -540,12 +552,10 @@ function hud() {
   });
   rr(W / 2 - 62, 12, 124, 74, 12, INK); text(golden ? "GOLD" : String(Math.ceil(clock)), W / 2, 58, golden ? 34 : 44, clock < 10 || golden ? "#ffd166" : "#fff"); text(`Round ${round}`, W / 2, 78, 14, "#9fb0d6");
   rr(W / 2 - 122, 90, 244, 22, 8, "rgba(36,48,79,.8)"); text(`Pause: P   ${muted ? "Sound on" : "Mute"}: M   Music ${musicOn ? "off" : "on"}: N`, W / 2, 105, 13, "#dfe7fa", "center", "normal");
-  if (touchMode && players === 1) { g.globalAlpha = 0.62; for (const k in PAD) if (k !== "star" || fighters[0].star >= 100) button(PAD[k], PAD[k].s, k === "star" ? "#b8860b" : MOVES[k] ? "#c42f3a" : INK, 20); g.globalAlpha = 1; }
+  if (touchMode && players === 1) { g.globalAlpha = 0.62; for (const k in PAD) if (k !== "star" || fighters[0].star >= 100) { button(PAD[k], PAD[k].s, k === "star" ? "#b8860b" : MOVES[k] ? "#c42f3a" : INK, 20); text(keyName(SETS[0][k]), PAD[k].x + 48, PAD[k].y + 88, 18, "#ffe9a8"); text(USE[k], PAD[k].x + 48, PAD[k].y + 71, 13, "#fff", "center", "normal"); } g.globalAlpha = 1; }
   else { // the keys stay in view for the whole match
-    const bar = (s, x, y, w, c, size) => { rr(x - w / 2, y, w, 28, 8, c); text(s, x, y + 19, size, "#fff"); }, dark = "rgba(36,48,79,.86)";
-    if (players === 2) { bar("A D move   W guard   S duck   R punch   F body   T head   G spin   Q Jingle", 303, H - 38, 582, "rgba(38,84,160,.88)", 14); bar("← → move   ↑ guard   ↓ duck   I punch   K body   O head   L spin   U Jingle", W - 303, H - 38, 582, "rgba(168,36,48,.88)", 14); }
-    else bar("A D move (twice: dash)    W guard    S duck    R punch 1    F body kick 2    T head kick 3    G spinning kick 5    Q Jingle Kick 6", W / 2, H - 38, 1080, dark, 15);
-    if (padMode) bar("Gamepad:   LB guard    Down duck    X punch    A body kick    B head kick    Y spinning kick    RB Jingle Kick", W / 2, H - 72, 900, dark, 14);
+    if (players === 2) { keyCaps(0, 10, 584, "rgba(38,84,160,.92)"); keyCaps(1, W - 594, 584, "rgba(168,36,48,.92)"); } else keyCaps(0, 30, W - 60, "rgba(36,48,79,.92)");
+    if (padMode) { rr(W / 2 - 450, H - 142, 900, 28, 8, "rgba(36,48,79,.86)"); text("Gamepad:   LB guard    Down duck    X punch    A body kick    B head kick    Y spinning kick    RB Jingle Kick", W / 2, H - 123, 14, "#fff"); }
   }
 }
 function ui(vp) {
@@ -560,9 +570,9 @@ function ui(vp) {
   }
   for (const p of pops) { const v = [p.x, p.y, 0, 1], q = [0, 1, 3].map(r => v.reduce((s, c, k) => s + vp[k * 4 + r] * c, 0)); g.globalAlpha = clamp(p.t * 3, 0, 1); outlined(p.s, (q[0] / q[2] * 0.5 + 0.5) * W, Math.max(150, (0.5 - q[1] / q[2] * 0.5) * H), p.z, p.c === CORNER[0] ? "#8ec0ff" : p.c === CORNER[1] ? "#ff9a9a" : p.c); } g.globalAlpha = 1;
   hud();
-  if (replaying()) { rr(W / 2 - 80, 150, 160, 44, 10, "#b3202e"); text("REPLAY", W / 2, 181, 26, "#fff"); outlined(touchMode ? "Tap to skip" : "Space to skip", W / 2, H - 84, 18, "#dfe7fa"); }
+  if (replaying()) { rr(W / 2 - 80, 150, 160, 44, 10, "#b3202e"); text("REPLAY", W / 2, 181, 26, "#fff"); outlined(touchMode ? "Tap to skip" : "Space to skip", W / 2, H - 156, 18, "#dfe7fa"); }
   else if (banner && state === "fight") { g.globalAlpha = clamp(banner.t * 5, 0, 1); outlined(banner.s, W / 2, 205, 66); if (banner.sub) outlined(banner.sub, W / 2, 245, 24); g.globalAlpha = 1; }
-  if (state === "fight" && players === 1 && phase === "intro" && round === 1 && phaseT < 1.9) outlined(`${RIVALS[stage].name}: "${RIVALS[stage].say}"`, W / 2, H - 88, 24, "#ffe9a8");
+  if (state === "fight" && players === 1 && phase === "intro" && round === 1 && phaseT < 1.9) outlined(`${RIVALS[stage].name}: "${RIVALS[stage].say}"`, W / 2, H - 156, 24, "#ffe9a8");
   if (state === "pause") { g.fillStyle = "rgba(24,34,70,.5)"; g.fillRect(0, 0, W, H); rr(380, 250, 440, 380, 16, "#fffaf0"); text("Paused", W / 2, 340, 44, "#b3202e"); text(padMode ? "A to continue, B for the menu" : "Space or tap to continue", W / 2, 395, 18, "#5a678c", "center", "normal"); }
   if (state === "over" && overT > 0.8) {
     const { w, belt: b } = result; rr(340, 376, 520, 260, 16, "rgba(255,250,240,.96)"); const tally = f => `${f.stats.hits} hits, ${f.stats.blocks} blocks, ${f.stats.counters} counters, best combo ${f.stats.combo}`;
