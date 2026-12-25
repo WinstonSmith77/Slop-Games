@@ -44,3 +44,4 @@ There is no test suite. Check changes in headless Chrome:
 ## Git
 
 - Commit only when asked, and push every commit straight away.
+- `santa-diorama.html` shows its version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:santa-diorama.html` to see which number is live.

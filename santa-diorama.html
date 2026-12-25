@@ -13,13 +13,15 @@
   button[aria-pressed=true]{background:#ffd98a;color:#4a1016}
   button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   p{position:absolute;top:14px;left:0;right:0;margin:0;padding:0 16px;text-align:center;color:#24304f;font-size:15px;pointer-events:none}
-  body.eve p{color:#dfe7fa}
+  small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#24304f;font-size:12px;line-height:14px;pointer-events:none}
+  body.eve p,body.eve small{color:#dfe7fa}
 </style>
 </head>
 <body>
 <canvas id="v" aria-label="A 3D snow globe with five friends in Santa suits taking a selfie in the snow"></canvas>
 <p>Drag to turn, scroll or pinch to zoom, tap a Santa to make him hop</p>
 <nav><button id="shake">Shake</button><button id="photo" aria-pressed="false">Selfie view</button><button id="eve" aria-pressed="false">Evening</button><button id="spin" aria-pressed="false">Turntable</button></nav>
+<small>v1.1</small>
 <script>
 "use strict";
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -129,11 +131,11 @@ const ring = (y, rx, rz, n = 32, f = () => 0) => Array.from({ length: n }, (_, i
 /* ---------- the five Santas, as cartoon figures ---------- */
 const C = { red: hex("#c2121f"), fur: hex("#fbf8f2"), black: hex("#17171c"), gold: hex("#d9a93a"), white: hex("#ffffff"), mouth: hex("#5a1420"), lip: hex("#b5615a"), snow: hex("#eef4ff") };
 const SANTAS = [ // left to right in the picture, the last one takes it. hat: side the tip falls to
-  { x: -0.86, z: -0.24, turn: 0.18, size: 1.09, wide: 1, hat: -1, skin: "#ecb79a", hair: "#a9825a", eye: "#6d8296", brow: "#a07a52", smile: "soft", long: true, tilt: 0.03, arms: { 1: ["peace", [-0.4, 1.7, 0.36]] } },
+  { x: -0.8, z: -0.3, turn: 0.18, size: 1.09, wide: 1, hat: -1, skin: "#ecb79a", hair: "#a9825a", eye: "#6d8296", brow: "#a07a52", smile: "soft", long: true, tilt: 0.03, arms: { 1: ["peace", [-0.4, 1.7, 0.36]] } },
   { x: -0.3, z: -0.85, turn: 0.05, size: 1.09, wide: 0.92, hat: -1, skin: "#dca27e", hair: "#33231b", eye: "#4a3022", brow: "#33231b", smile: "open", lift: 0.012, tilt: 0.05, arms: { 1: ["fist", [0.1, 2.5, -0.72]] } },
   { x: 0.38, z: -0.3, turn: -0.08, size: 1.1, wide: 1.12, hat: 1, skin: "#e9b196", hair: "#5a4333", eye: "#5f7486", brow: "#6b503c", smile: "open", tilt: -0.04, arms: {} },
   { x: 1.2, z: 0.02, turn: -0.42, size: 1.12, wide: 1.06, hat: -1, skin: "#ecb99e", hair: "#8d8780", eye: "#5a5148", brow: "#8a7a68", smile: "laugh", glasses: true, beard: true, tilt: 0.1, arms: {} },
-  { x: -0.46, z: 0.72, turn: 0.12, size: 1.0, wide: 1.05, hat: -1, skin: "#e2a588", hair: "#2a201c", eye: "#4a2c1c", brow: "#2f221c", smile: "smirk", lift: 0.022, stubble: true, crouch: 0.4, tilt: 0.06, arms: { 1: ["phone", [-0.02, 1.3, 1.36]] } }
+  { x: -0.7, z: 0.7, turn: 0.12, size: 1.1, wide: 1.05, hat: -1, skin: "#e2a588", hair: "#2a201c", eye: "#4a2c1c", brow: "#2f221c", smile: "smirk", lift: 0.022, stubble: true, crouch: 0.42, tilt: 0.06, arms: { 1: ["phone", [-0.02, 1.3, 1.36]] } }
 ];
 const HR = [0.215, 0.262, 0.225];
 const onFace = (x, y, up = 0) => [x, y, HR[2] * Math.sqrt(Math.max(0.02, 1 - (x / HR[0]) ** 2 - (y / HR[1]) ** 2)) + up];
@@ -169,8 +171,12 @@ const bodyMesh = s => make(b => { let m = b;
   for (let i = 0; i < 3; i++) m.tube(ring(0.955 + i * 0.02 + dy, at(0.97) + 0.012, at(0.97) * sz + 0.016, 40), 0.018, C.black, M.gloss, 8, true); // belt and buckle
   const bz = at(0.97) * sz + 0.062; m.box(0, 0.94 + dy, bz - 0.02, 0.12, 0.07, 0.03, C.black, M.gloss); m.tube([[-0.07, 0.925], [0.07, 0.925], [0.07, 1.025], [-0.07, 1.025]].flatMap(([x, y], i, l) => { const [a, b] = l[(i + 1) % 4]; return [0, 0.33, 0.66].map(t => [mix(x, a, t), mix(y, b, t) + dy, bz]); }), 0.013, C.gold, M.gloss, 8, true); m.tube([[0, 0.975 + dy, bz + 0.008], [0.06, 0.975 + dy, bz + 0.008]], 0.008, C.gold, M.gloss, 8);
   for (const q of [-1, 1]) { // legs and boots
-    const hip = [q * 0.15, 0.64 + dy, 0], foot = [q * 0.17, 0.12, s.crouch ? -0.02 : 0], knee = [q * (s.crouch ? 0.22 : 0.165), 0.38 + dy * 0.45, s.crouch ? 0.2 : 0.02]; smooth(m, [[...hip, 0.15], [...knee, 0.125], [...add(foot, [0, 0.1, 0]), 0.105]], C.red, M.velvet, 16);
-    m.tube([[foot[0], 0.04, foot[2]], [foot[0], 0.24, foot[2]]], [0.088, 0.1], C.black, M.gloss, 14); m.ball([foot[0] + q * 0.012, 0.055, foot[2] + 0.09], [0.09, 0.065, 0.16], C.black, M.gloss); m.tube(ring(0, 0.1, 0.1, 18).map(p => [p[0] + foot[0], 0.26, p[2] + foot[2]]), 0.036, C.fur, M.fur, 10, true);
+    const hip = [q * 0.15, 0.64 + dy, 0], up = s.crouch && q < 0, foot = [q * (up ? 0.21 : 0.17), 0.12, up ? 0.4 : 0], knee = up ? [q * 0.21, 0.43, 0.4] : [q * 0.165, 0.38, 0.02]; // up: the leg he props himself on, its boot flat on the ground
+    if (s.crouch && !up) { // the knee he kneels on: thigh down to the snow, shin and boot flat behind him
+      const x = q * 0.175; smooth(m, [[...hip, 0.15], [x, 0.22, 0.09, 0.132], [x, 0.125, 0.1, 0.122], [x, 0.115, -0.04, 0.112], [x, 0.11, -0.2, 0.105]], C.red, M.velvet, 16);
+      m.tube([[x, 0.105, -0.2], [x, 0.095, -0.38]], [0.1, 0.088], C.black, M.gloss, 14); m.ball([x + q * 0.012, 0.07, -0.46], [0.09, 0.068, 0.16], C.black, M.gloss); m.tube(ring(0, 0.1, 0.1, 18).map(p => [x + p[0], 0.11 + p[2], -0.22]), 0.036, C.fur, M.fur, 10, true);
+    } else { smooth(m, [[...hip, 0.15], [...knee, 0.125], [...add(foot, [0, 0.1, 0]), 0.105]], C.red, M.velvet, 16);
+    m.tube([[foot[0], 0.04, foot[2]], [foot[0], 0.24, foot[2]]], [0.088, 0.1], C.black, M.gloss, 14); m.ball([foot[0] + q * 0.012, 0.055, foot[2] + 0.09], [0.09, 0.065, 0.16], C.black, M.gloss); m.tube(ring(0, 0.1, 0.1, 18).map(p => [p[0] + foot[0], 0.26, p[2] + foot[2]]), 0.036, C.fur, M.fur, 10, true); }
     const sh = [q * 0.255, 1.325 + dy, 0], [kind, goal] = s.arms[q] || ["down"], hand = goal ? local(goal) : [q * 0.46 * w, 0.8 + dy, 0.12]; // arms
     const d = sub(hand, sh), l = Math.hypot(...d), a = Math.max(0.34, l * 0.51), u = unit(d), pole = unit(kind === "down" ? [q, 0, -0.8] : [q * 1, -0.8, -0.1]), side = unit(add(pole, u, -dot(pole, u))), el = add(add(sh, u, l / 2), side, Math.sqrt(Math.max(0, a * a - l * l / 4)));
     const fw = unit(sub(hand, el)), cuff = add(hand, fw, -0.085); smooth(m, [[...sh, 0.125], [...tint(sh, el, 0.5), 0.112], [...el, 0.102]], C.red, M.velvet, 16);
