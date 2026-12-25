@@ -100,7 +100,7 @@ let nextCry = 0;
 function ambience() {
   const hum = state === "race" && count <= 0.6 && !muted ? sleds.filter(s => s.human && !s.done) : [], t = ac.currentTime;
   const v = Math.max(0, ...hum.map(s => Math.hypot(s.vx, s.vy))) / 300, deep = hum.some(s => Math.abs(s.off) > ROAD + 2);
-  if (hum.some(s => s.x > RIVER[0] - 120 && s.x < RIVER[1] + 120) && time > nextCry) { nextCry = time + rand(2.5, 6); for (let i = 0; i < 3; i++) { const f = rand(430, 560); tone(f * 0.8, f, 0.09, "sawtooth", 0.012, i * 0.3); tone(f, f * 0.7, 0.16, "sawtooth", 0.014, i * 0.3 + 0.08); } } // wild geese
+  if (hum.some(s => s.x > RIVER[0] - 120 && s.x < RIVER[1] + 120) && time > nextCry) { nextCry = time + rand(2.5, 6); for (let i = 0; i < 3; i++) { const f = rand(430, 560); tone(f * 0.8, f, 0.09, "sawtooth", 0.012, i * 0.3); tone(f, f * 0.7, 0.16, "sawtooth", 0.014, i * 0.3 + 0.08); } if (Math.random() < 0.6) { const f = rand(1250, 1600); for (let i = 0; i < 3; i++) tone(f, f * 0.62, 0.22, "triangle", 0.028, 1.1 + i * 0.26); } } // wild geese, then a seagull
   glide.gain.setTargetAtTime(Math.min(1.3, v) * (deep ? 0.075 : 0.035), t, 0.06); hiss.frequency.setTargetAtTime(deep ? 420 : 700 + v * 1100, t, 0.08);
   echo.gain.setTargetAtTime(hum.some(inHall) ? 0.55 : 0, t, 0.08);
 }
@@ -313,8 +313,8 @@ const clearOf = (x, y, d) => track.every(p => Math.hypot(p.x - x, p.y - y) > d);
 const KNEIPEN = [ // invented houses, base centre of each building
   { x: 682, y: 372, c: "#a8513f", name: "Zum Roland" }, { x: 430, y: 655, c: "#c98f3f", name: "Altmarkstübchen" }, { x: 947, y: 436, c: "#6f8f6a", name: "Zur Wildgans" }
 ];
-const ARENA = [1370, 262], OFFICE = [1636, 165], ROLAND = [604, 505], HORSE = [210, 505], RAIL = { z: 28, from: 948, to: 1880, y: 27 };
-const nearOffice = (x, z) => Math.hypot(x - OFFICE[0], z - OFFICE[1]) < 100 || (x > 885 && z > -135 && z < 82) || (x < 40 && z > 360 && z < 560); // keep pines off the office, the railway, the station and Breite Strasse
+const ARENA = [1370, 262], OFFICE = [1636, 165], ROLAND = [604, 505], HORSE = [210, 505], ZOO = [490, 760], RAIL = { z: 28, from: 948, to: 1880, y: 27 };
+const nearOffice = (x, z) => (x > ZOO[0] - 92 && x < ZOO[0] + 145 && z > ZOO[1] - 72 && z < ZOO[1] + 58) || Math.hypot(x - OFFICE[0], z - OFFICE[1]) < 100 || (x > 885 && z > -135 && z < 82) || (x < 40 && z > 360 && z < 560); // keep pines off the animal park, the office, the railway, the station and Breite Strasse
 const pines = [];
 for (let i = 0; i < 900 && pines.length < 60; i++) {
   const x = seeded(15, W - 15), y = seeded(40, MH - 12), taken = [...KNEIPEN.map(b => [b.x, b.y - 25, 62]), [510, 130, 98], [580, 130, 98], [650, 130, 98], [385, 350, 95], [660, 470, 85], [210, 500, 78], [60, 150, 48], [60, 225, 60], [60, 310, 48], [570, 28, 40], [570, 232, 45], [604, 505, 45], [914, 330, 60], [675, 600, 62], [985, 285, 85], [955, 555, 65]];
@@ -469,6 +469,20 @@ function tmtor3(m) { // Tangermünder Tor over the road: fieldstone below, two d
   m.quad([-54, 115, -D + 5], [-54, 115, D - 5], [0, 152, D - 5], [0, 152, -D + 5], SNOW); m.quad([54, 115, -D + 5], [54, 115, D - 5], [0, 152, D - 5], [0, 152, -D + 5], SNOW);
   for (const a of [-1, 1]) for (const b of [-1, 1]) { m.tube(a * 67, 98, b * (D - 5), 5, 7.6, 7, 10, dark); m.tube(a * 67, 105, b * (D - 5), 7.6, 7.6, 24, 10, brick); m.tube(a * 67, 127, b * (D - 5), 8.4, 8.4, 2, 10, white); m.tube(a * 67, 129, b * (D - 5), 9, 0, 24, 10, "#5fa593"); m.ball(a * 67, 153, b * (D - 5), 1.6, "#ffd166", 0.8); }
 }
+function tierpark3(m, x, z) { // animal park: three pens behind a wooden fence, the entrance faces north to the road
+  const wood = "#7a5236", dark = "#5a3826", rail = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(l / 9); for (let i = 0; i <= n; i++) { const t = i / n; m.box(x + a[0] + (b[0] - a[0]) * t, 0, z + a[1] + (b[1] - a[1]) * t, 1.6, 10, 1.6, dark, 0, SNOW); } for (const y of [3.6, 7.6]) m.beam([x + a[0], y, z + a[1]], [x + b[0], y, z + b[1]], 1.1, wood); };
+  rail([-74, -40], [74, -40]); rail([74, -40], [74, 40]); rail([74, 40], [-74, 40]); rail([-74, 40], [-74, -40]); rail([-24, -40], [-24, 40]); rail([26, -40], [26, 40]);
+  { const X = x + 98, Z = z + 8, a = Math.atan2(-0.6, 0.8), on = (u, y, v) => [X + u * 0.8 + v * 0.6, y, Z - u * 0.6 + v * 0.8]; // the sign, turned towards the sleds that come back from the Elbe
+    m.at(X, 0, Z, a, q => { for (const s of [-1, 1]) { q.box(0, 0, s * 35, 6, 44, 6, dark); q.box(0, 44, s * 35, 8, 2, 8, wood, 0, SNOW); q.ball(0, 50, s * 35, 4, "#ffd166", 0.9); } q.box(0, 25, 0, 3, 17, 66, "#1f5a41"); for (const y of [24, 42]) q.box(0, y, 0, 4, 1.6, 68, wood, 0, SNOW); letters(q, "TIERPARK", 1.8, 28.6, 0, 1.3, "#fff3c8", -1); letters(q, "TIERPARK", -1.8, 28.6, 0, 1.3, "#fff3c8", 1); });
+    for (let i = 0; i < 9; i++) bulb(...on(2, 45, -30 + i * 7.5), LIGHTS[i % 4], 11); for (const s of [-1, 1]) bulb(...on(0, 50, s * 35), "#ffd166", 30); }
+  // west: stable and hay rack for deer and llamas
+  m.box(x - 56, 0, z + 28, 30, 17, 18, wood); m.at(x - 56, 0, z + 28, Math.PI / 2, q => q.roof(0, 17, 0, 23, 11, 34, SNOW, wood)); m.box(x - 56, 0, z + 18.6, 11, 12, 1, WARM, 0.8); m.box(x - 34, 0, z + 14, 11, 3, 6, dark); m.ball(x - 34, 5, z + 14, 4, "#d9b45a"); m.ball(x - 30, 4, z + 14, 3, "#cfa84c");
+  // middle: rocks and a cave for the lion
+  for (const [a, b, r, h] of [[-12, 28, 13, 15], [6, 30, 15, 22], [18, 26, 9, 12]]) { m.tube(x + a, 0, z + b, r, r * 0.6, h, 7, "#8d92a6"); m.tube(x + a, h, z + b, r * 0.62, r * 0.2, 2.4, 7, SNOW); } m.tube(x - 4, 0, z + 6, 15, 12, 6, 8, "#9aa0b4"); m.box(x + 5, 0, z + 17.6, 10, 11, 3, "#2a2347");
+  // east: pool and ice floe for the penguins
+  for (let k = 0; k < 20; k++) { const p = (t, r) => [x + 51 + Math.cos(t / 20 * TAU) * r, 0.7, z + 14 + Math.sin(t / 20 * TAU) * r * 0.85]; m.tri([x + 51, 0.7, z + 14], p(k, 19), p(k + 1, 19), "#4f9be0", 0.4); m.quad(p(k, 19), p(k + 1, 19), p(k + 1, 21.5), p(k, 21.5), "#fff", 0.2); } for (const [a, b, r, h] of [[40, 32, 8, 9], [54, 33, 10, 15], [66, 30, 7, 8]]) { m.tube(x + a, 0, z + b, r, r * 0.55, h, 6, "#dfeaff"); } m.tube(x + 51, 0.7, z + 14, 6, 5, 1.6, 7, "#fff");
+  for (const [a, b] of [[-70, -36], [-24, -36], [26, -36], [70, -36]]) { m.tube(x + a, 0, z + b, 0.9, 0.7, 24, 6, "#33324a"); m.ball(x + a, 25, z + b, 2.4, WARM, 1); bulb(x + a, 25, z + b, "#ffd98a", 34); }
+}
 const LAKE = [1325, 702], FOUNTAIN = [1362, 702];
 function office3(m, x, z) { // glass office block, its billboard faces west towards the oncoming sleds
   const w = 44, h = 78, d = 112, f = x - w / 2; m.box(x, 0, z, w, h, d, "#56719f", 0, SNOW); m.box(x, h, z, w + 2, 3, d + 2, "#dfe6f5", 0, SNOW);
@@ -622,7 +636,7 @@ const city = make(m => {
   { const [x, z] = ARENA; m.tube(x, 0, z, 58, 58, 12, 24, "#8fa0c8"); m.tube(x, 12, z, 58.5, 58.5, 12, 24, WARM, 0.85); m.tube(x, 24, z, 60, 60, 8, 24, "#c3cde6"); m.tube(x, 32, z, 58, 14, 16, 24, SNOW);
     for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, p = (r, y) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; m.beam(p(56, 30), p(66, 76), 2.6, "#eef2fb"); m.beam(p(66, 76), p(20, 46), 0.9, "#eef2fb"); m.beam(p(66, 76), p(62, 0), 0.9, "#eef2fb"); const q = p(66, 78); bulb(...q, LIGHTS[i % 4], 14); } }
   pine3(m, 1290, 700, 2.4); bulb(1290, 109, 700, "#ffd166", 50); for (let i = 0; i < 46; i++) { const q = i / 46, a = i * 2.4, r = (1 - q) * 33 + 2; bulb(1290 + Math.cos(a) * r, 18 + q * 82, 700 + Math.sin(a) * r, LIGHTS[i % 4], 10); }
-  m.at(TOR.x, 0, TOR.y, TOR.a + Math.PI / 2, tmtor3, 1.2); for (const k of [-3, 0, 3]) { const p = lane(track.indexOf(TOR) + k, 0); bulb(p.x, 70, p.y, LIGHTS[(k + 3) / 3], 26); for (const s of [-1, 1]) { const q = lane(track.indexOf(TOR) + k, s * 37); bulb(q.x, 27, q.y, "#ffb347", 15); } }
+  tierpark3(m, ...ZOO); m.at(TOR.x, 0, TOR.y, TOR.a + Math.PI / 2, tmtor3, 1.2); for (const k of [-3, 0, 3]) { const p = lane(track.indexOf(TOR) + k, 0); bulb(p.x, 70, p.y, LIGHTS[(k + 3) / 3], 26); for (const s of [-1, 1]) { const q = lane(track.indexOf(TOR) + k, s * 37); bulb(q.x, 27, q.y, "#ffb347", 15); } }
   for (let i = 0; i < 130; i++) { const x = seeded(1000, 1680), z = seeded(10, 930); if (clearOf(x, z, 84) && !nearOffice(x, z) && [[...ARENA, 95], [1325, 702, 72], [TOR.x, TOR.y, 95], [985, 280, 95]].every(t => Math.hypot(t[0] - x, t[1] - z) > t[2])) pine3(m, x, z, seeded(0.8, 1.5)); }
   office3(m, ...OFFICE); station3(m); railway3(m); street3(m);
   for (const x of [RIVER[0] - 8, RIVER[1] + 8]) for (const z of [130, 670]) for (const s of [-1, 1]) banner3(m, x, z + s * 56, s);
@@ -664,6 +678,41 @@ const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
   m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, "#f08a3c"); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, "#fff"); // wild goose
   for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
 const GEESE = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
+const gullMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // seagull, three wing positions
+  m.ball(0, 0, 0, 1.6, "#fff", 0.2); m.ball(1.9, 0.6, 0, 1.1, "#fff", 0.2); m.beam([2.7, 0.5, 0], [4.4, 0.1, 0], 0.7, "#f0b429", 0.3); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.6, "#fff", 0.2);
+  for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.8, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 10.4]; m.quad([1.3, 0.4, 0], [-1.7, 0.4, 0], [e[0] - 1.7, e[1], e[2]], [e[0] + 1.3, e[1], e[2]], "#eef3ff", 0.25); m.tri([e[0] + 1.3, e[1], e[2]], [e[0] - 1.7, e[1], e[2]], t, "#4b5470"); } }));
+const GULLS = Array.from({ length: 22 }, (_, i) => { const [x, z] = [[815, 130], [815, 400], [LAKE[0], LAKE[1]], [815, 640], [790, 270]][i % 5]; return { x: x + seeded(-35, 35), z: z + seeded(-35, 35), y: seeded(34, 82), r: seeded(24, 70), v: seeded(0.35, 0.7) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }; });
+const rabbitMesh = ["#8a6a4c", "#a39a94", "#6b5140"].map(c => [0, 1].map(jump => make(m => { // sitting and in mid-leap, looking along x
+  const x = jump ? 1.6 : 0, y = jump ? 0.6 : 0; m.ball(-2.4 - x, 3.6 + y, 0, 3.6, c); m.ball(1 + x * 0.3, 3.7 + y, 0, 3, c); m.ball(4 + x, 6.4 + y, 0, 2.3, c); m.ball(6 + x, 5.9 + y, 0, 1.1, "#e8d9c8"); m.ball(-6 - x, 4.4 + y, 0, 1.6, "#fff", 0.25); m.box(7 + x, 5.9 + y, 0, 0.6, 0.6, 0.8, "#d9737a");
+  for (const s of [-1, 1]) { const tip = jump ? [0.6, 11, s * 1.9] : [3, 13.4, s * 1.9]; m.beam([3.6 + x, 8 + y, s * 1], [tip[0] + x, tip[1] + y, tip[2]], 1.5, c); m.beam([3.9 + x, 8.6 + y, s * 1.1], [tip[0] + 0.5 + x, tip[1] - 0.5 + y, tip[2]], 0.8, "#e3a7a4"); m.box(5.2 + x, 6.9 + y, s * 1.8, 0.9, 0.9, 0.7, "#1d2340"); m.beam([-3 - x, 1.8 + y, s * 2.6], jump ? [-8, 0.4, s * 2.6] : [1, 0.7, s * 2.6], 1.7, c); m.beam([2 + x, 2.6 + y, s * 1.5], jump ? [7, 1.4, s * 1.5] : [3.4, 0.5, s * 1.5], 1.3, c); }
+})));
+const RABBITS = []; // each one hops from a to b, sits for a moment, turns round and hops back. off is the place across the road, for the height of the snow banks
+for (let i = 0, k = 0; i < 400 && RABBITS.length < 30; i++) {
+  const at0 = Math.floor(seeded(0, N)), cross = k % 5 === 0, s = i % 2 ? 1 : -1, o1 = cross ? -s * 82 : s * seeded(76, 96), o2 = cross ? s * 82 : s * seeded(76, 96), a = lane(at0, o1), b = lane(at0 + (cross ? 0 : Math.round(seeded(6, 12))), o2);
+  if ([a, b].some(p => !clearOf(p.x, p.y, 71) || nearTor(p, 115) || nearOffice(p.x, p.y) || (p.x > RIVER[0] - 25 && p.x < RIVER[1] + 25) || (p.x > HALL.x - 40 && p.x < HALL.x + HALL.len + 40 && p.y < 270) || KNEIPEN.some(q => Math.hypot(q.x - p.x, q.y - 20 - p.y) < 50) || [[...ROLAND, 34], [...HORSE, 52], [672, 480, 60], [957, 510, 65], [985, 280, 50], [914, 330, 36], [385, 335, 92], [670, 556, 72], [60, 225, 32], [...ARENA, 80], [1290, 700, 42], [...LAKE, 70]].some(q => Math.hypot(q[0] - p.x, q[1] - p.y) < q[2]))) continue;
+  k++; const hops = Math.max(3, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 13)); RABBITS.push({ a, b, o1, o2, hops, c: k % 3, face: Math.atan2(b.y - a.y, b.x - a.x), v: seeded(1.7, 2.3), p: seeded(0, 40), s: seeded(1, 1.35) });
+}
+function rabbitAt(r) { // where a rabbit is now
+  const REST = 4, t = (time * r.v + r.p) % (2 * (r.hops + REST)), back = t >= r.hops + REST, q = back ? t - r.hops - REST : t, run = q < r.hops, n = Math.floor(q), f = q - n, h = run ? Math.min(1, f / 0.7) : 0, d = run ? (n + ease3(h)) / r.hops : 1, u = back ? 1 - d : d, off = r.o1 + (r.o2 - r.o1) * u;
+  return { x: r.a.x + (r.b.x - r.a.x) * u, z: r.a.y + (r.b.y - r.a.y) * u, y: Math.abs(off) >= 70 ? 0 : bankY(off), up: run ? Math.sin(h * Math.PI) * 7 : 0, a: r.face + (back ? Math.PI : 0) + (run ? 0 : clamp((q - r.hops - 1) / 2, 0, 1) * Math.PI), jump: run && h > 0.08 && h < 0.92 ? 1 : 0 };
+}
+const ease3 = t => t * t * (3 - 2 * t);
+const beast = (c, legC, len, h, r, more) => make(m => { // four legs and a round body, looking along x
+  for (const s of [-1, 1]) for (const e of [-1, 1]) m.beam([e * len * 0.36, h, s * r * 0.5], [e * len * 0.38, 0, s * r * 0.55], r * 0.42, legC); for (let i = 0; i < 4; i++) m.ball((i / 3 - 0.5) * len * 0.72, h + r * 0.35, 0, r * (i === 1 || i === 2 ? 0.96 : 1.04), c); more(m, len * 0.5, h + r * 0.35, r); });
+const face3 = (m, x, y, w) => { for (const s of [-1, 1]) m.box(x, y, s * w, 1, 1.2, 0.9, "#1d2340"); };
+const ZOO_MESH = {
+  stag: beast("#8a5a34", "#6b4327", 22, 11, 5, (m, x, y) => { m.beam([x - 3, y + 1, 0], [x + 4, y + 10, 0], 4.6, "#8a5a34"); m.ball(x + 5, y + 11.5, 0, 3.2, "#8a5a34"); m.beam([x + 6, y + 11, 0], [x + 11, y + 9.6, 0], 3, "#a87448"); m.ball(x + 11.6, y + 9.7, 0, 1.2, "#1d2340"); face3(m, x + 7, y + 12.6, 2.4); m.ball(-x - 1, y + 2, 0, 1.8, "#f4f1ea"); for (const s of [-1, 1]) { m.beam([x + 4, y + 14, s], [x + 1.5, y + 22, s * 6], 1.1, "#d8b98c"); m.beam([x + 1.5, y + 22, s * 6], [x + 4, y + 28, s * 5], 1, "#d8b98c"); m.beam([x + 2.6, y + 19, s * 4], [x + 8, y + 23, s * 5.6], 0.9, "#d8b98c"); m.beam([x + 4, y + 13, s * 2], [x + 2, y + 14.6, s * 5.6], 1.4, "#a87448"); } }),
+  doe: beast("#a06a3e", "#7a4d2c", 18, 9.5, 4.2, (m, x, y) => { m.beam([x - 3, y + 1, 0], [x + 3, y + 8, 0], 3.8, "#a06a3e"); m.ball(x + 4, y + 9.4, 0, 2.8, "#a06a3e"); m.beam([x + 5, y + 9, 0], [x + 9, y + 7.8, 0], 2.5, "#b98455"); m.ball(x + 9.4, y + 7.9, 0, 1, "#1d2340"); face3(m, x + 5.8, y + 10.4, 2.1); m.ball(-x - 0.6, y + 1.6, 0, 1.7, "#f4f1ea"); for (const s of [-1, 1]) m.beam([x + 3.4, y + 11, s * 1.6], [x + 1.6, y + 14, s * 4.4], 1.4, "#b98455"); }),
+  llama: beast("#f1e7d4", "#d8c8ab", 18, 11, 5.4, (m, x, y) => { m.beam([x - 3, y, 0], [x + 1, y + 17, 0], 5, "#f1e7d4"); m.ball(x + 1.6, y + 18, 0, 3.3, "#f7efe0"); m.beam([x + 3, y + 17.6, 0], [x + 7, y + 17, 0], 2.8, "#d8c8ab"); m.ball(x + 7.4, y + 17.4, 0, 0.9, "#1d2340"); face3(m, x + 4, y + 19.2, 2.3); for (const s of [-1, 1]) m.beam([x + 0.6, y + 20.4, s * 1.5], [x + 1.4, y + 25, s * 1.8], 1.3, "#d8c8ab"); m.tube(x + 0.4, y + 9, 0, 3.7, 3.7, 3, 8, "#c42f3a"); m.box(x + 2, y + 2, 3, 2, 8, 1.4, "#c42f3a"); m.ball(-x - 1, y + 3, 0, 2, "#f7efe0"); }),
+  lion: beast("#d9a04c", "#c98f3f", 24, 9, 5.6, (m, x, y) => { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.ball(x + 1, y + 5.4 + Math.cos(a) * 5.2, Math.sin(a) * 5.2, 3.2, i % 2 ? "#8a4a1f" : "#a05a28"); } m.ball(x + 4, y + 5.4, 0, 4.7, "#e3ae5c"); m.ball(x + 8, y + 3.8, 0, 2.3, "#f4dcb0"); m.ball(x + 9.9, y + 4.8, 0, 1, "#5a2c26"); face3(m, x + 7.8, y + 7.2, 2); m.tube(x + 1, y + 11, 0, 4.4, 4.4, 1.8, 9, "#fff"); m.tube(x + 1, y + 12.6, 0, 4, 0, 7.4, 9, "#c42f3a"); m.ball(x + 1, y + 20.4, 0, 1.5, "#fff"); m.beam([-x, y + 2, 0], [-x - 8, y + 7, 0], 1.3, "#d9a04c"); m.ball(-x - 8.6, y + 7.6, 0, 1.9, "#8a4a1f"); }),
+  penguin: make(m => { m.tube(0, 0.8, 0, 3.4, 3.9, 5, 9, "#24304f"); m.tube(0, 5.8, 0, 3.9, 2.4, 4.4, 9, "#24304f"); m.ball(1.2, 5, 0, 3.4, "#fff", 0.15); m.ball(0.2, 11.6, 0, 2.7, "#24304f"); m.beam([2.4, 11.4, 0], [5, 10.9, 0], 1.1, "#f08a3c", 0.3); for (const s of [-1, 1]) { m.ball(1.8, 12.2, s * 1.4, 0.75, "#fff", 0.4); m.box(2.4, 12, s * 1.4, 0.5, 0.6, 0.5, "#1d2340"); m.beam([0, 8.4, s * 3.2], [-0.8, 3.4, s * 5.4], 1.3, "#1d2742"); m.box(1.4, 0, s * 1.6, 4, 1, 2.2, "#f08a3c"); } m.box(0.3, 8.9, 0, 5.6, 1.3, 5.6, "#d9434a", 0.2); })
+};
+// who lives where: kind, middle of the walk, its two radii, speed, start, size
+const ANIMALS = [["stag", -48, -14, 13, 11, 0.24, 0, 1], ["doe", -48, -14, 13, 11, 0.24, 2.2, 1], ["doe", -48, -14, 9, 7, -0.3, 4, 0.75], ["llama", -61, 9, 0, 0, 0, -0.9, 1], ["lion", -4, 6, 0, 0, 0, -1.9, 1.1], ["lion", 1, -20, 13, 9, 0.28, 1, 0.8], ...Array.from({ length: 7 }, (_, i) => ["penguin", 50, -14, 14 - i % 3 * 4, 11 - i % 3 * 3, 0.32 - i % 2 * 0.1, i * 0.9, 0.95 + i % 3 * 0.12]), ["penguin", 51, 14, 0, 0, 0, -1.4, 1.1]];
+function animalAt([kind, x, z, rx, rz, v, p, s]) {
+  if (!v) return model(ZOO[0] + x, kind === "lion" ? 6 : kind === "penguin" ? 2.3 : 0, ZOO[1] + z, p + Math.sin(time * 0.6 + x) * 0.45, kind === "penguin" ? Math.sin(time * 5) * 0.08 : 0, s);
+  const a = p + time * v, k = Math.sign(v), gait = time * (kind === "penguin" ? 9 : 6) + p * 5; return model(ZOO[0] + x + Math.cos(a) * rx, Math.abs(Math.sin(gait)) * (kind === "penguin" ? 0.7 : 0.9), ZOO[1] + z + Math.sin(a) * rz, Math.atan2(Math.cos(a) * rz * k, -Math.sin(a) * rx * k), kind === "penguin" ? Math.sin(gait) * 0.12 : Math.sin(gait) * 0.03, s);
+}
 const shadowMesh = make(m => { for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, b = (i + 1) / 16 * TAU; m.tri([0, 0, 0], [Math.cos(a), 0, Math.sin(a)], [Math.cos(b), 0, Math.sin(b)], "#101a3c", 1); } });
 const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
   for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
@@ -724,12 +773,15 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   boatMesh.forEach((m, i) => put(m, boatAt(time * 8 + i * BOAT_LOOP / 2)));
   { const x = 1415 - 385 * Math.cos(time * 0.12); for (let i = 0; i < 4; i++) put(trainMesh, model(x - 51 + i * 34, RAIL.y, RAIL.z)); }
   for (const b of GEESE) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gooseMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
+  for (const b of GULLS) { const a = b.p + time * b.v, flap = Math.sin(time * 0.9 + b.p) > -0.2 ? [0, 1, 2, 1][Math.floor(time * 10 + b.p * 3) % 4] : 1; put(gullMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 1.1 + b.p) * 7, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time * 1.3 + b.p) * 0.2, 1.3)); }
+  const hop = RABBITS.filter(r => Math.hypot(r.a.x - ex, r.a.y - ez) < 650).map(r => [r, rabbitAt(r)]); for (const [r, q] of hop) put(rabbitMesh[r.c][q.jump], model(q.x, q.y + q.up, q.z, q.a, 0, r.s));
+  if (Math.hypot(ZOO[0] - ex, ZOO[1] - ez) < 800) for (const q of ANIMALS) put(ZOO_MESH[q[0]], animalAt(q));
   const live = state !== "title";
   if (live) {
     hearts.forEach((h, i) => { if (h.t <= 0) put(heartMesh, model(h.x, 13 + Math.sin(time * 3 + i) * 2, h.y, time * 2 + i)); });
     sleds.forEach((c, i) => put(sledMesh[i], model(c.x, bankY(c.off), c.y, c.a, Math.sin(time * 17 + i) * 0.012 * Math.min(1, Math.hypot(c.vx, c.vy) / 90))));
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(solid.alpha, 0.32); put({ vao: tvao, n: trailN }, ID);
-    sleds.forEach(c => put(shadowMesh, model(c.x, bankY(c.off) + 0.9, c.y, c.a, 0, 17))); hearts.forEach(h => { if (h.t <= 0) put(shadowMesh, model(h.x, 1.2, h.y, 0, 0, 7)); });
+    sleds.forEach(c => put(shadowMesh, model(c.x, bankY(c.off) + 0.9, c.y, c.a, 0, 17))); hearts.forEach(h => { if (h.t <= 0) put(shadowMesh, model(h.x, 1.2, h.y, 0, 0, 7)); }); for (const [, q] of hop) put(shadowMesh, model(q.x, q.y + 0.9, q.z, 0, 0, 6.5 - q.up * 0.3));
   }
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
   const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
@@ -748,7 +800,7 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   gl.disable(gl.BLEND); gl.depthMask(true);
   return vp;
 }
-const SIGNS = [["Uenglinger Tor", HALL.x + 50, 150, HALL.z + 40], ["Weihnachtsmarkt", 385, 52, 335], ["Marienkirche", 672, 182, 492], ["Marktplatz", 670, 92, 556], ["Roland", ...[ROLAND[0], 106, ROLAND[1]]], ["Trojanisches Pferd", HORSE[0], 108, HORSE[1]], ["Dom St. Nikolaus", 957, 140, 545], ["Pulverturm", 60, 126, 225], ["Elbbrücke Tangermünde", 815, 66, 130], ["Elbbrücke Hämerten", 815, 84, 670], ["Riesenrad", 985, 162, 280], ["Elbkahn", 753, 72, 400], ["Bockwindmühle", 914, 112, 330], ["Stadion am Hölzchen", 1370, 92, 262], ["Tangermünder Tor", TOR.x, 150, TOR.y], ["Hauptbahnhof", 916, 82, -30], ["Stadtsee", 1325, 100, 702], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
+const SIGNS = [["Uenglinger Tor", HALL.x + 50, 150, HALL.z + 40], ["Weihnachtsmarkt", 385, 52, 335], ["Marienkirche", 672, 182, 492], ["Marktplatz", 670, 92, 556], ["Roland", ...[ROLAND[0], 106, ROLAND[1]]], ["Trojanisches Pferd", HORSE[0], 108, HORSE[1]], ["Dom St. Nikolaus", 957, 140, 545], ["Pulverturm", 60, 126, 225], ["Elbbrücke Tangermünde", 815, 66, 130], ["Elbbrücke Hämerten", 815, 84, 670], ["Riesenrad", 985, 162, 280], ["Elbkahn", 753, 72, 400], ["Bockwindmühle", 914, 112, 330], ["Stadion am Hölzchen", 1370, 92, 262], ["Tangermünder Tor", TOR.x, 150, TOR.y], ["Hauptbahnhof", 916, 82, -30], ["Stadtsee", 1325, 100, 702], ["Tierpark Stendal", ZOO[0], 44, ZOO[1]], ...KNEIPEN.map(b => [b.name, b.x, 98, b.y - 20])];
 function signs(v, vp, eye) {
   g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip(); g.lineJoin = "round";
   for (const [s, x, y, z] of SIGNS) {
