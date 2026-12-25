@@ -2,37 +2,53 @@
 # name_.html is the readable source, name.html is the minified page that visitors get.
 # Before each commit: a page without a source is renamed to name_.html, then name.html is built from it.
 # Switch it on once per clone: git config core.hooksPath .githooks
-set -eu
+set -euf
 cd "$(git rev-parse --show-toplevel)"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+IFS='
+'
 staged() { ! git diff --cached --quiet -- "$1"; }
+pages() { git -c core.quotePath=false ls-files '*.html'; }
+all=; if staged .githooks/pre-commit; then all=1; fi # the hook changed: build every page again
 
-for page in $(git ls-files '*.html'); do
+for page in $(pages); do
   case $page in *_.html) continue ;; esac
   src=${page%.html}_.html
   if [ ! -e "$src" ]; then git mv "$page" "$src"; echo "renamed $page to $src"
-  elif staged "$page" && ! staged "$src" && ! staged .githooks/pre-commit; then echo "pre-commit: $page is built from $src. Edit $src instead." >&2; exit 1; fi
+  elif [ -z "$all" ] && staged "$page" && ! staged "$src"; then echo "pre-commit: $page is built from $src. Edit $src instead." >&2; exit 1; fi
 done
 
 todo=
-for src in $(git ls-files '*_.html'); do
-  page=${src%_.html}.html
-  if staged "$src" || staged .githooks/pre-commit || [ ! -e "$page" ]; then todo="$todo $src"; fi
+for src in $(pages); do
+  case $src in *_.html) ;; *) continue ;; esac
+  git cat-file -e ":$src" 2>/dev/null || continue
+  if [ -n "$all" ] || staged "$src" || [ ! -e "${src%_.html}.html" ]; then todo="$todo$src$IFS"; fi
 done
 [ -n "$todo" ] || exit 0
 command -v npx >/dev/null || { echo "pre-commit: Node.js (npx) is needed to minify the pages." >&2; exit 1; }
 
-# also shortens top-level names, so only the source can be scripted from outside
-js='{"toplevel":true,"compress":{"passes":3,"ecma":2020},"format":{"ecma":2020}}'
-pids=
-for src in $todo; do ( # built from what is staged, not from unstaged edits
-  name=$(basename "$src"); git show ":$src" > "$tmp/$name"
-  npx --yes --prefer-offline html-minifier-terser@7.2.0 --collapse-whitespace --conservative-collapse --remove-comments --remove-attribute-quotes --collapse-boolean-attributes --minify-css true --minify-js "$js" -o "$tmp/$name.min" "$tmp/$name"
-  [ "$(wc -c < "$tmp/$name.min")" -lt "$(wc -c < "$tmp/$name")" ]
-) & pids="$pids $!"; done
-for p in $pids; do wait "$p" || { echo "pre-commit: minifying failed, nothing was committed." >&2; exit 1; }; done
+# the minifier silently keeps scripts it cannot read, so broken ones are caught here (modules are skipped)
+check='const [, file, name] = process.argv, html = require("fs").readFileSync(file, "utf8").replace(/<!--[^]*?-->/g, "");
+for (const [, attr, code] of html.matchAll(/<script([^>]*)>([^]*?)<\/script>/gi)) {
+  if (/\ssrc\s*=/i.test(attr) || /\stype\s*=/i.test(attr) && !/javascript/i.test(attr)) continue;
+  try { new (require("vm").Script)(code); } catch (e) { console.error("pre-commit: " + name + ": " + e.message); process.exit(1); }
+}'
 
+build() { # $1 source, $2 number; built from what is staged, not from unstaged edits
+  git show ":$1" > "$tmp/$2.html"
+  node -e "$check" "$tmp/$2.html" "$1" || return 1
+  top=false # top-level names may only be shortened if nothing else on the page can use them
+  if [ "$(grep -oi '<script' "$tmp/$2.html" | wc -l)" -eq 1 ] && ! grep -qiE '<[a-z][^>]*[[:space:]]on[a-z]+[[:space:]]*=|<script[^>]*[[:space:]]src' "$tmp/$2.html"; then top=true; fi
+  npx --yes --prefer-offline html-minifier-terser@7.2.0 --collapse-whitespace --conservative-collapse --remove-comments --remove-attribute-quotes --collapse-boolean-attributes --minify-css true \
+    --minify-js "{\"toplevel\":$top,\"compress\":{\"passes\":3,\"ecma\":2020},\"format\":{\"ecma\":2020}}" -o "$tmp/$2.min" "$tmp/$2.html" && [ -s "$tmp/$2.min" ]
+}
+finish() { for p in $pids; do wait "$p" || { echo "pre-commit: minifying failed, nothing was committed." >&2; exit 1; }; done; pids=; }
+pids=; n=0
+for src in $todo; do n=$((n + 1)); build "$src" $n & pids="$pids$!$IFS"; if [ $((n % 6)) -eq 0 ]; then finish; fi; done
+finish
+
+n=0
 for src in $todo; do
-  page=${src%_.html}.html; cat "$tmp/$(basename "$src").min" > "$page"; git add "$page"
-  echo "minified $page: $(($(wc -c < "$src") / 1024)) KB -> $(($(wc -c < "$page") / 1024)) KB"
+  n=$((n + 1)); page=${src%_.html}.html; cat "$tmp/$n.min" > "$page"; git add -- "$page"
+  echo "minified $page: $(($(wc -c < "$tmp/$n.html"))) -> $(($(wc -c < "$page"))) bytes"
 done
