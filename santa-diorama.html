@@ -21,6 +21,7 @@
   @media (prefers-reduced-motion:reduce){#arrow{animation:none}}
   #cry{position:absolute;inset:0;overflow:hidden;pointer-events:none}
   #cry span{display:block;margin:max(58px,8vh) 12px 0;text-align:center;font-weight:900;font-size:clamp(34px,min(7vw,13vh),92px);line-height:1;color:#e3192b;-webkit-text-stroke:.16em #fff;paint-order:stroke fill;transform:rotate(-3deg);animation:slam .35s cubic-bezier(.2,1.6,.4,1)}
+  #cry.solo span{font-size:clamp(26px,min(5vw,11vh),64px);animation:none}
   #cry[hidden]{display:none}
   @keyframes slam{from{transform:rotate(-14deg) scale(2.6);opacity:0}}
   @media (prefers-reduced-motion:reduce){#cry span{animation:none}}
@@ -34,7 +35,7 @@
 <button id="arrow" aria-label="Press the bobber" hidden><svg viewBox="0 0 92 92" aria-hidden="true"><path d="M89 89V41L73 57 21 5 5 21 57 73 41 89Z" fill="#ffd23c" stroke="#8c1c28" stroke-width="4" stroke-linejoin="round"/></svg></button>
 <div id="cry" role="alert" hidden><span>Revenge motherfuckers</span></div>
 <nav><button id="shake">Shake</button><button id="photo" aria-pressed="false">Selfie view</button><button id="eve" aria-pressed="false">Evening</button><button id="spin" aria-pressed="false">Turntable</button></nav>
-<small>v1.5</small>
+<small>v1.6</small>
 <script>
 "use strict";
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -281,7 +282,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let time = 0, eve = 0, wantEve = 0, selfie = false, turning = !calm, orbit = { yaw: 0.14, tip: 0.15, dist: 16 }, view = { eye: [4, 5, 15], to: [0, 0.8, 0], fov: 0.62 }, vpNow = null;
 const DAY = { sun: [1.5, 1.42, 1.3], sky: [0.62, 0.68, 0.78], gnd: [0.36, 0.35, 0.37], a: [0.86, 0.9, 0.95], b: [0.55, 0.62, 0.72] }, EVE = { sun: [0.16, 0.22, 0.42], sky: [0.1, 0.14, 0.28], gnd: [0.06, 0.06, 0.1], a: [0.16, 0.2, 0.36], b: [0.03, 0.04, 0.1] };
 function wish(asp) { // where the camera wants to be
-  if (rage !== null && !calm && raging() < END) { const d = 8.2 * Math.max(1, 1.15 / asp); return { eye: [0.12 * d, 1.5 + 0.32 * d, 0.94 * d], to: [0, 1.35, 0.3], fov: 0.62 }; } // a good seat for the revenge
+  if (rage !== null && !calm && seat && (raging() < END || solo !== null && singing() < SOLO + 0.6)) { const d = 8.2 * Math.max(1, 1.15 / asp); return { eye: [0.12 * d, 1.5 + 0.32 * d, 0.94 * d], to: [0, 1.35, 0.3], fov: 0.62 }; } // a good seat for the revenge
   if (selfie) return { eye: [0.12, 1.62, 2.02], to: [0.14, 1.47, -0.3], fov: asp > 1.15 ? 1.12 : 2 * Math.atan(Math.tan(0.56) * 1.15 / asp) };
   const d = orbit.dist * Math.max(1, 1.3 / asp), c = Math.cos(orbit.tip), y = mix(1.15, 1.2, clamp((orbit.dist - 5) / 8, 0, 1)); return { eye: [Math.sin(orbit.yaw) * c * d, y + Math.sin(orbit.tip) * d, Math.cos(orbit.yaw) * c * d], to: [0, y, 0], fov: 0.62 };
 }
@@ -344,7 +345,7 @@ function perform(notes, length, wait, bells) { // the bass voice sings the notes
   const form = [[5, 1.5], [9, 0.8], [10, 0.35]].map(([q, g]) => { const f = ac.createBiquadFilter(), k = ac.createGain(); f.type = "bandpass"; f.Q.value = q; k.gain.value = g; saw.connect(f); f.connect(k); k.connect(env); return f; });
   for (const { t, l, n, w } of notes) { const s = t0 + t; for (const o of [saw, sub1]) o.frequency.setTargetAtTime(hz(n), s - 0.01, 0.014); form.forEach((f, i) => f.frequency.setTargetAtTime(VOWEL[w][i], s, 0.02)); env.gain.setTargetAtTime(0.5, s, 0.018); env.gain.setTargetAtTime(0, s + l * 0.78, 0.028); }
   for (const o of [saw, sub1, wob]) { o.start(); o.stop(t0 + length + 0.3); osc.push(o); }
-  if (!bells) slaps(t0, out, osc); else for (let i = 0; i < length / BEAT; i++) for (const [f, g] of [[3150, 0.035], [4480, 0.025], [5930, 0.02]]) { const o = ac.createOscillator(), k = ac.createGain(), s = t0 + i * BEAT; o.frequency.value = f; k.gain.setValueAtTime(0, s); k.gain.linearRampToValueAtTime(i % 2 ? g * 0.5 : g, s + 0.003); k.gain.exponentialRampToValueAtTime(0.0001, s + 0.16); o.connect(k); k.connect(out); o.start(s); o.stop(s + 0.18); osc.push(o); } // sleigh bells
+  if (bells === false) slaps(t0, out, osc); if (bells === null) keys(t0, out, osc); if (bells) for (let i = 0; i < length / BEAT; i++) for (const [f, g] of [[3150, 0.035], [4480, 0.025], [5930, 0.02]]) { const o = ac.createOscillator(), k = ac.createGain(), s = t0 + i * BEAT; o.frequency.value = f; k.gain.setValueAtTime(0, s); k.gain.linearRampToValueAtTime(i % 2 ? g * 0.5 : g, s + 0.003); k.gain.exponentialRampToValueAtTime(0.0001, s + 0.16); o.connect(k); k.connect(out); o.start(s); o.stop(s + 0.18); osc.push(o); } // sleigh bells
   song = { t0, out, osc, notes, length };
 }
 const bass = { head: 0, tail: 0, jaw: 0 };
@@ -353,10 +354,10 @@ const VICTIMS = [3, 2, 1, 0, 4], HIT = 1.2, GAP = 0.5, DONE = HIT + GAP * 4, CRY
 const FALL = [-0.75, -0.14, -0.14, -0.16, -0.75], CURSE = [[0, 0.24, 3, "i"], [0.26, 0.42, 0, "e"], [0.8, 0.2, 5, "a"], [1.0, 0.18, 3, "e"], [1.2, 0.2, 0, "a"], [1.42, 0.7, -5, "e"]].map(([t, l, n, w]) => ({ t: CRY + t, l, n, w })); // direction each one falls in; Re-venge mo-ther-fuck-ers
 let rage = null, touches = 0; // rage: the moment it began
 const raging = () => (performance.now() - rage) / 1000;
-function touchBobber() { // first touch: song, second: revenge, third: everybody gets up and the song starts again
-  press = 0; if (rage !== null) { if (raging() < END) return; rage = null; touches = 0; hush(); SANTAS.forEach((s, i) => { s.hop = -0.08 * i; }); }
+function touchBobber() { // first touch: song, second: revenge, third: the ballad, fourth: everybody gets up and the song starts again
+  press = 0; if (rage !== null) { if (raging() < END) return; if (solo === null) { hush(); solo = performance.now(); cheered = seat = true; perform(BALLAD, SOLO, RISE, null); return; } rage = solo = null; touches = 0; hush(); SANTAS.forEach((s, i) => { s.hop = -0.08 * i; }); }
   touches++; if (touches === 1) { sing(); return; }
-  hush(); rage = performance.now() - (calm ? CRY * 1000 : 0); selfie = false; labels(); perform(CURSE, END, 0.02 - (calm ? CRY : 0), false);
+  hush(); avenged = seat = true; rage = performance.now() - (calm ? CRY * 1000 : 0); selfie = false; labels(); perform(CURSE, END, 0.02 - (calm ? CRY : 0), false);
 }
 function slaps(t0, out, osc) { // a wet smack and a thump for every Santa
   const n = ac.sampleRate * 0.12 | 0, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
@@ -369,6 +370,7 @@ function hunter() { // place of the bass on its way from one Santa to the next
   if (t < T[0]) return model(home[0] + Math.sin(t * 60) * 0.015, home[1] + Math.sin(t * 47) * 0.02, home[2] + 0.02 + t * 0.1, -0.22, 1.15, Math.sin(t * 40) * 0.08);
   const face = Math.atan2(view.eye[0], view.eye[2]), yaw = i => i > 5 ? face : Math.atan2(P[i][2] - P[i - 1][2], -(P[i][0] - P[i - 1][0])); let i = 1; while (i < 6 && t > T[i]) i++;
   const u = clamp((t - T[i - 1]) / (T[i] - T[i - 1]), 0, 1), p = tint(P[i - 1], P[i], i > 5 ? ease(u) : u); p[1] += Math.sin(u * Math.PI) * (i > 5 ? 0.2 : 0.4) + (i > 5 && !calm ? Math.sin((t - CRY) * 2.4) * 0.05 * ease(t - CRY) : 0);
+  if (solo !== null) { const k = calm ? 1 : ease((singing() + RISE) / RISE); p[0] += 1.45 * k; p[1] += 0.3 * k; } // makes room for the singer
   return model(...p, near(i > 1 ? yaw(i - 1) : -0.22, yaw(i), ease(u * 2.5)), mix(1.15, i > 5 ? mix(1.8, 2.7, ease(u)) : 1.8, i > 1 ? 1 : ease(u)), i > 5 ? 0 : Math.cos(u * Math.PI) * -0.5);
 }
 function topple(s, way, a) { // tips everything around the feet of s over towards way
@@ -377,6 +379,7 @@ function topple(s, way, a) { // tips everything around the feet of s over toward
 }
 function knocked(s, i, y, top) { // a Santa after his slap: he spins round and drops on his back
   const t = raging() - HIT - VICTIMS.indexOf(i) * GAP, u = t / 0.62, a = u < 1 ? 1.5 * u * u : 1.5 - Math.abs(Math.sin((u - 1) * 5)) * 0.16 * Math.exp(-(u - 1) * 3.5), way = FALL[i], yaw = mix(s.turn, way + Math.PI + TAU, ease(u)), M = topple(s, way, a); y = Math.sin(clamp(u, 0, 1) * Math.PI) * 0.3;
+  if (i === TROPHY && solo !== null) return { body: risen(s), head: lostHead(s, top), out: true };
   return { body: mul(M, model(s.x, y, s.z, yaw, s.size)), head: i === TROPHY ? lostHead(s, top) : mul(M, model(s.x, y + top, s.z, yaw, s.size, s.tilt + 0.16 * ease(u))), out: true };
 }
 const crosses = make(m => { for (const q of [-1, 1]) { const o = [q * 0.082, 0.025]; m.ball(onFace(...o, 0.004), [0.05, 0.042, 0.02], C.white, M.gloss, 18, 12); for (const k of [-1, 1]) m.tube([-1, -0.5, 0, 0.5, 1].map(t => { const p = onFace(o[0] + t * 0.034, o[1] + t * k * 0.032, 0); return [p[0], p[1], p[2] + 0.034 - t * t * 0.008]; }), 0.0095, C.black, 0, 8); } });
@@ -392,7 +395,7 @@ const wounds = make(m => { for (const [x, y, l, r] of [[0.02, -0.075, 0.075, 0.0
 const stump = make(m => { m.ball([0, 1.5, 0], [0.125, 0.045, 0.12], BLOOD, M.gloss, 20, 10); m.tube([[0, 1.5, -0.01], [0, 1.585, -0.01]], 0.032, hex("#efe6d2"), M.gloss, 12); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.tube([[Math.cos(a) * 0.1, 1.5, Math.sin(a) * 0.1], [Math.cos(a) * 0.17, 1.46, Math.sin(a) * 0.165], [Math.cos(a) * 0.2, 1.36 - (i % 3) * 0.05, Math.sin(a) * 0.19]], 0.018, BLOOD, M.gloss, 8); } });
 const smear = make(m => { for (const [x, y, z, r] of [[-0.24, 0.012, 0.045, 0.03], [-0.19, 0.0, 0.06, 0.034], [-0.11, 0.05, 0.072, 0.03], [-0.05, -0.05, 0.068, 0.036], [-0.27, 0.04, 0.034, 0.02]]) { m.ball([x, y, z], [r * 1.3, r * 0.8, 0.012], BLOOD, M.gloss, 14, 8); m.tube([[x, y, z + 0.004], [x, y - r * 2.2, z * 0.85 + 0.006]], [r * 0.3, r * 0.18], BLOOD, M.gloss, 8); } }); // on the head of the bass
 function lostHead(s, y) { // flies in a high arc from the neck to the board, where the bass used to hang
-  const u = clamp(since(TROPHY) / LAND, 0, 1), p = tint([s.x, y, s.z], [2.42 - 0.047, 0.74, 1.5 + 0.21], u); p[1] += Math.sin(u * Math.PI) * 1.5; return model(...p, mix(s.turn, -0.22, u), s.size, mix(s.tilt, 0.1, u), (1 - ease(u)) * -TAU * 2);
+  const u = clamp(since(TROPHY) / LAND, 0, 1), p = tint([s.x, y, s.z], [2.42 - 0.047, 0.74, 1.5 + 0.21], u); p[1] += Math.sin(u * Math.PI) * 1.5; return model(...p, mix(s.turn, -0.22, u), s.size, mix(s.tilt, 0.1, u) + (solo !== null && !calm && singing() > 0 && singing() < SOLO ? Math.sin(singing() / TAKT * Math.PI / 2) * 0.12 : 0), (1 - ease(u)) * -TAU * 2);
 }
 function gore(P) { // puddles, stump and smears, for drawing
   if (rage === null) return []; const L = []; SANTAS.forEach((s, i) => {
@@ -403,10 +406,29 @@ function gore(P) { // puddles, stump and smears, for drawing
 function spray(pts, P) { // drops from each slap, and a fountain from the neck
   if (rage === null || calm) return; const put = (p, s) => { if (p[1] > 0.03) pts.push(...p, 0.42, 0.012, 0.025, 0.95, s); };
   SANTAS.forEach((s, i) => { const t = since(i); if (t < 0) return; const y = (1.6 - (s.crouch || 0)) * s.size; if (t < 1.8) for (const [a, b, c, r] of drops) put([s.x + a * t, y + b * t - 4.6 * t * t, s.z + c * t], r);
-    if (i === TROPHY) { const m = P[i].body, o = [0, 1, 2].map(k => m[4 + k] * 1.55 + m[12 + k]), up = unit([m[4], m[5], m[6]]), f = Math.exp(-t * 0.28); if (f > 0.12) for (const [a, b, c, r, h] of drops) { const q = (t * 1.6 + h) % 1 * 0.8, v = (1.6 + b * 0.35) * f * (0.75 + 0.25 * Math.sin(t * 9)); put([o[0] + (up[0] * v + a * 0.14) * q, o[1] + (up[1] * v + 1.5 * f) * q - 4.6 * q * q, o[2] + (up[2] * v + c * 0.14) * q], r * 0.85); } } });
+    if (i === TROPHY) { const m = P[i].body, o = [0, 1, 2].map(k => m[4 + k] * 1.55 + m[12 + k]), up = unit([m[4], m[5], m[6]]), sung = solo === null ? -1 : singing(), f = solo === null ? Math.exp(-t * 0.28) : BALLAD.some(q => sung >= q.t && sung < q.t + q.l * 0.75) ? 0.75 : 0.35 * (sung < SOLO); if (f > 0.12) for (const [a, b, c, r, h] of drops) { const q = (t * 1.6 + h) % 1 * 0.8, v = (1.6 + b * 0.35) * f * (0.75 + 0.25 * Math.sin(t * 9)); put([o[0] + (up[0] * v + a * 0.14) * q, o[1] + (up[1] * v + 1.5 * f) * q - 4.6 * q * q, o[2] + (up[2] * v + c * 0.14) * q], r * 0.85); } } });
+}
+/* ---------- the third touch: the headless body says sorry to the bass, in a ballad of our own ---------- */
+const TAKT = 0.5, BALLAD = (() => { let t = 0; return [ // eight beats a line
+  [[12, 17, 16, 12, 9, 10, 7], [0.5, 1.5, 0.5, 1.5, 0.5, 1.5, 2], "iaueaoi"], [[7, 9, 10, 14, 12, 10, 9], [0.5, 0.5, 1.5, 0.5, 1, 1, 3], "iaeaooo"],
+  [[9, 14, 12, 14, 16, 17, 14, 12], [0.5, 1, 0.5, 1.5, 0.5, 1.5, 0.5, 2], "auaouaai"], [[10, 9, 14, 7, 10, 5], [0.5, 1.5, 1.5, 0.5, 1, 3], "aouuao"]
+].flatMap(([n, l, w]) => n.map((q, i) => { const o = { t: t * TAKT, l: l[i] * TAKT, n: q, w: w[i] }; t += l[i]; return o; })); })();
+const CHORDS = [[5, 9, 12], [7, 10, 14], [10, 14, 17], [5, 9, 12], [2, 5, 9], [0, 4, 7], [10, 14, 17], [5, 9, 12]]; // four beats each
+const VERSE = ["It's hard to say I'm sorry", "with my head up on your wall.", "I should have thrown you back, my fish,", "and not hooked you at all!"], SOLO = 32 * TAKT, RISE = 1.3; // he stands up first, then he sings
+let solo = null, avenged = false, cheered = false, seat = true; // solo: the moment it began; seat: the camera keeps its good seat until somebody turns the globe
+const singing = () => (performance.now() - solo) / 1000 - RISE;
+function keys(t0, out, osc) { // a soft electric piano under the ballad
+  for (let i = 0; i < 64; i++) { const c = CHORDS[i >> 3], n = [c[0] - 12, c[0], c[1], c[2], c[1] + 12, c[2], c[1], c[0]][i & 7], s = t0 + i * TAKT / 2; for (const [m, g] of [[2, 0.11], [4, 0.03]]) { const o = ac.createOscillator(), k = ac.createGain(); o.frequency.value = 110 * m * 2 ** (n / 12); k.gain.setValueAtTime(0, s); k.gain.linearRampToValueAtTime(g, s + 0.008); k.gain.exponentialRampToValueAtTime(0.0005, s + 0.9); o.connect(k); k.connect(out); o.start(s); o.stop(s + 0.95); osc.push(o); } }
+}
+function caption() { // the words on the screen
+  const e = document.getElementById("cry"), t = solo === null ? 0 : singing(), text = rage === null ? "" : solo === null ? raging() < CRY ? "" : "Revenge motherfuckers" : t < 0 || t > SOLO + 0.6 ? "" : VERSE[Math.min(3, t / (8 * TAKT) | 0)];
+  if (text && e.firstChild.textContent !== text) e.firstChild.textContent = text; e.className = solo === null ? "" : "solo"; e.hidden = !text;
+}
+function risen(s) { // the body gets up and sways to its own song
+  const t = singing(), k = calm ? 1 : ease((t + RISE) / RISE), on = !calm && t > 0 && t < SOLO, b = t / TAKT; return mul(topple(s, FALL[TROPHY], 1.5 * (1 - k)), model(s.x, on ? Math.abs(Math.sin(b * Math.PI / 2)) * 0.07 : 0, s.z, near(FALL[TROPHY] + Math.PI, s.turn, k), s.size, on ? Math.sin(b * Math.PI / 2) * 0.09 : 0));
 }
 function flap(dt) { // moves the fish with the song
-  press += dt; let head = 0, tail = 0, jaw = 0; if (song) { const t = ac.currentTime - song.t0, b = t / BEAT; if (t > song.length + 0.4) song = null; else if (t >= 0) { const n = song.notes.find(q => t >= q.t && t < q.t + q.l * 0.8); if (n) jaw = 0.5; if (!calm && rage === null) { head = b % 16 < 13 ? 0.72 : 0.1; tail = t < song.length && b % 2 < 0.9 ? 0.6 : 0; } } }
+  press += dt; let head = 0, tail = 0, jaw = 0; if (song) { const t = ac.currentTime - song.t0, b = t / BEAT; if (t > song.length + 0.4) song = null; else if (t >= 0) { const n = song.notes.find(q => t >= q.t && t < q.t + q.l * 0.8); if (n && solo === null) jaw = 0.5; if (!calm && rage === null) { head = b % 16 < 13 ? 0.72 : 0.1; tail = t < song.length && b % 2 < 0.9 ? 0.6 : 0; } } }
   if (rage !== null && !calm) { const t = raging(); tail = Math.sin(t * (t < CRY ? 26 : 5)) * (t < CRY ? 0.7 : 0.35); if (t < CRY) jaw = 0.3; }
   const k = 1 - Math.exp(-22 * dt), s = 1 - Math.exp(-9 * dt); bass.jaw = mix(bass.jaw, jaw, k); bass.tail = mix(bass.tail, tail, k); bass.head = mix(bass.head, head, s);
 }
@@ -416,7 +438,8 @@ function tackle() { // everything here with its place, for drawing
 }
 function point() { // the arrow comes from the top left and ends at the bobber, the same size on every screen, until the song has been found
   const q = [0, 1, 3].map(r => [...BOB, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)), gap = 0.065 * innerHeight / (2 * Math.tan(view.fov / 2) * q[2]) + 2, x = (q[0] / q[2] * 0.5 + 0.5) * innerWidth - gap, y = (0.5 - q[1] / q[2] * 0.5) * innerHeight - gap, a = document.getElementById("arrow");
-  a.hidden = found || selfie || q[2] < 0.1 || x < 0 || x > innerWidth || y < 0 || y > innerHeight; a.style.transform = `translate(${(x - 91).toFixed(1)}px,${(y - 91).toFixed(1)}px)`;
+  const wanted = !found || song && rage === null && !avenged || rage !== null && solo === null && !cheered && raging() > END; // also while the next surprise is waiting
+  a.hidden = !wanted || selfie || q[2] < 0.1 || x < 0 || x > innerWidth || y < 0 || y > innerHeight; a.style.transform = `translate(${(x - 91).toFixed(1)}px,${(y - 91).toFixed(1)}px)`;
 }
 function draw(dt) {
   const d = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } buffers(w, h);
@@ -430,7 +453,7 @@ function draw(dt) {
   const b = mix(1, 0.75, eve); for (const { x, y, z, s } of flakes) { const a = Math.min(1, y * 5) * 0.9; pts.push(x, y, z, b * a, b * a, b * a, a, s * (selfie ? 0.7 : 1.35)); }
   spray(pts, P);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(blob.p); gl.uniformMatrix4fv(blob.u("vp"), false, vp); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.useProgram(flake.p); gl.uniformMatrix4fv(flake.u("vp"), false, vp); gl.uniform1f(flake.u("px"), h / Math.tan(view.fov / 2) / 2); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, pts.length / 8);
-  gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h); point(); document.getElementById("cry").hidden = rage === null || raging() < CRY;
+  gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h); point(); caption();
 }
 function update(dt) { time += dt; flap(dt); for (const s of SANTAS) s.hop += dt; if (!calm || stir > 0.05) drift(dt); if (turning && !selfie && !fingers.size) orbit.yaw += dt * 0.16; }
 
@@ -440,7 +463,7 @@ function labels() { el("photo").setAttribute("aria-pressed", selfie); el("eve").
 el("photo").onclick = () => { selfie = !selfie; labels(); }; el("eve").onclick = () => { wantEve = 1 - wantEve; labels(); }; el("spin").onclick = () => { turning = !turning; if (turning) selfie = false; labels(); }; el("shake").onclick = shakeGlobe; el("arrow").onclick = touchBobber; labels();
 const slack = e => e.pointerType === "touch" ? 14 : 6; // a finger may wobble this much and still tap
 function tap(x, y, reach = 24) { // the nearest head or chest under the finger
-  const spot = p => { const q = [0, 1, 3].map(r => [...p, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); return [Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y), q[2]]; }, b = spot(BOB); if (b[1] > 0.1 && b[0] < reach && (rage !== null || !SANTAS.some(s => [1.7, 1.1].some(e => { const q = spot([s.x, (e - (s.crouch || 0)) * s.size, s.z]); return q[1] > 0.1 && (q[0] < b[0] || q[1] < b[1] && q[0] < 170 / q[1]); })))) { touchBobber(); return; } // unless a Santa is closer to the finger or stands in front of it
+  const spot = p => { const q = [0, 1, 3].map(r => [...p, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); return [Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y), q[2]]; }, b = spot(BOB), c = spot([2.42, 0.74, 1.55]); if (touches && c[1] > 0.1 && c[0] < b[0]) { b[0] = c[0]; b[1] = c[1]; reach = Math.max(reach, 0.5 * innerHeight / (2 * Math.tan(view.fov / 2) * c[1])); } if (b[1] > 0.1 && b[0] < reach && (rage !== null || !SANTAS.some(s => [1.7, 1.1].some(e => { const q = spot([s.x, (e - (s.crouch || 0)) * s.size, s.z]); return q[1] > 0.1 && (q[0] < b[0] || q[1] < b[1] && q[0] < 170 / q[1]); })))) { touchBobber(); return; } // unless a Santa is closer to the finger or stands in front of it
   if (rage !== null) return;
   let best = null, near = 90; for (const s of SANTAS) for (const e of [1.7, 1.1]) { const p = [s.x, (e - (s.crouch || 0)) * s.size, s.z, 1], q = [0, 1, 3].map(r => p.reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)); if (q[2] < 0.1) continue; const l = Math.hypot((q[0] / q[2] * 0.5 + 0.5) * innerWidth - x, (0.5 - q[1] / q[2] * 0.5) * innerHeight - y) * (1 + q[2] * 0.02); if (l < near) { near = l; best = s; } }
   if (best && best.hop > 0.7) best.hop = 0;
@@ -448,12 +471,12 @@ function tap(x, y, reach = 24) { // the nearest head or chest under the finger
 cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); if (!fingers.size) moved = 0; fingers.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
 cv.addEventListener("pointermove", e => {
   const p = fingers.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
-  if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) orbit.dist = clamp(orbit.dist * pinch / l, 3, 20); pinch = l; return; }
-  if (moved > slack(e)) { if (selfie) { selfie = false; orbit.yaw = 0; orbit.tip = 0.15; labels(); } orbit.yaw -= dx * 0.007; orbit.tip = clamp(orbit.tip + dy * 0.005, 0.02, 1.35); }
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]); seat = false; if (pinch) orbit.dist = clamp(orbit.dist * pinch / l, 3, 20); pinch = l; return; }
+  if (moved > slack(e)) { if (selfie) { selfie = false; orbit.yaw = 0; orbit.tip = 0.15; labels(); } seat = false; orbit.yaw -= dx * 0.007; orbit.tip = clamp(orbit.tip + dy * 0.005, 0.02, 1.35); }
 });
 cv.addEventListener("pointerup", e => { if (fingers.size === 1 && moved <= slack(e)) tap(e.clientX, e.clientY, e.pointerType === "touch" ? 40 : 24); });
 for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, e => { fingers.delete(e.pointerId); pinch = 0; });
-cv.addEventListener("wheel", e => { e.preventDefault(); if (selfie) { selfie = false; labels(); } orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * 0.001), 3, 20); }, { passive: false });
+cv.addEventListener("wheel", e => { e.preventDefault(); seat = false; if (selfie) { selfie = false; labels(); } orbit.dist = clamp(orbit.dist * Math.exp(e.deltaY * 0.001), 3, 20); }, { passive: false });
 addEventListener("keydown", e => { const k = e.key; if ((k === "b" || k === "B") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) touchBobber(); else if (k === "ArrowLeft") orbit.yaw -= 0.12; else if (k === "ArrowRight") orbit.yaw += 0.12; else if (k === "ArrowUp") orbit.tip = clamp(orbit.tip + 0.08, 0.02, 1.35); else if (k === "ArrowDown") orbit.tip = clamp(orbit.tip - 0.08, 0.02, 1.35); else return; e.preventDefault(); });
 let last = performance.now();
 function frame(now) { const dt = clamp((now - last) / 1000, 0, 0.05); last = now; update(dt); draw(dt); requestAnimationFrame(frame); }
