@@ -23,7 +23,7 @@ const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
 const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
 
 /* ---------- track: a closed spline, sampled at even spacing ---------- */
-const CTRL = [[450,125],[570,130],[700,130],[820,130],[950,130],[1070,185],[1110,310],[1040,420],[1095,540],[1040,645],[920,670],
+const CTRL = [[450,130],[570,130],[700,130],[820,130],[950,130],[1070,185],[1110,310],[1040,420],[1095,540],[1040,645],[920,670],
   [800,670],[680,670],[565,635],[525,535],[430,495],[335,555],[270,655],[155,650],[90,540],[115,410],[225,350],[265,245],[330,150]];
 const GAP = 6, ROAD = 35;
 const track = (() => {
@@ -45,8 +45,9 @@ const N = track.length, LEN = N * GAP;
 const at = i => track[((Math.round(i) % N) + N) % N];
 const lane = (i, off) => { const p = at(i); return { x: p.x - Math.sin(p.a) * off, y: p.y + Math.cos(p.a) * off, a: p.a }; };
 const RIVER = [742, 888], onBridge = p => p.x > RIVER[0] - 14 && p.x < RIVER[1] + 14;
-// How far from the centre a sled may go: narrows over the approach to a bridge, so nobody is pushed sideways at once
-track.forEach((p, i) => { p.lim = 54; for (let k = -20; k <= 20; k++) if (onBridge(at(i + k))) p.lim = Math.min(p.lim, 29 + Math.max(0, Math.abs(k) - 1) * 25 / 19); });
+const DOM = { x: 488, z: 130, len: 180 }, inDom = p => p.x > DOM.x - 4 && p.x < DOM.x + DOM.len + 4 && p.y < 220, narrow = p => onBridge(p) || inDom(p);
+// How far from the centre a sled may go: narrows over the approach to a bridge or the Dom, so nobody is pushed sideways at once
+track.forEach((p, i) => { p.lim = 54; for (let k = -20; k <= 20; k++) if (narrow(at(i + k))) p.lim = Math.min(p.lim, 29 + Math.max(0, Math.abs(k) - 1) * 25 / 19); });
 
 /* ---------- sound and storage ---------- */
 let ac = null, muted = false, best = 0;
@@ -242,7 +243,7 @@ const BRAUHAUS = [ // invented houses, base centre of each building
 ];
 const pines = [];
 for (let i = 0; i < 900 && pines.length < 60; i++) {
-  const x = seeded(15, W - 15), y = seeded(40, MH - 12), taken = [...BRAUHAUS.map(b => [b.x, b.y - 25, 62]), [545, 330, 125], [385, 350, 95], [650, 490, 85], [210, 500, 75], [60, 150, 48], [60, 225, 60], [60, 310, 48], [675, 600, 62], [985, 285, 85], [955, 555, 65]];
+  const x = seeded(15, W - 15), y = seeded(40, MH - 12), taken = [...BRAUHAUS.map(b => [b.x, b.y - 25, 62]), [510, 130, 98], [580, 130, 98], [650, 130, 98], [385, 350, 95], [650, 490, 85], [210, 500, 75], [60, 150, 48], [60, 225, 60], [60, 310, 48], [675, 600, 62], [985, 285, 85], [955, 555, 65]];
   if ((x < RIVER[0] - 30 || x > RIVER[1] + 30) && clearOf(x, y - 8, 66) && taken.every(t => Math.hypot(t[0] - x, t[1] - y) > t[2]) && pines.every(p => Math.hypot(p.x - x, p.y - y) > 26)) pines.push({ x, y, s: seeded(0.7, 1.2) });
 }
 pines.sort((a, b) => a.y - b.y);
@@ -323,27 +324,42 @@ function pine3(m, x, z, s) {
   m.tube(x, 0, z, 2.2 * s, 2 * s, 7 * s, 5, "#5c4033");
   for (let i = 0; i < 3; i++) { const r = (14 - i * 3.4) * s, y = (6 + i * 10) * s; m.tube(x, y, z, r, 0, 18 * s, 8, "#2a6b58"); m.tube(x, y + 9.2 * s, z, r * 0.53, 0, 9.5 * s, 8, SNOW); }
 }
-function dom3(m) { // front faces local +z
-  const wall = "#7d83aa", dk = "#5b6088", li = "#9aa0c6", deep = "#31365a";
+const VAULT = [[-42, 30], [-39, 42], [-30, 52], [-16, 59], [0, 63], [16, 59], [30, 52], [39, 42], [42, 30]]; // pointed arch, wide enough for the road
+function dom3(m) { // front faces local +z, the road runs through along z
+  const wall = "#7d83aa", dk = "#5b6088", li = "#9aa0c6", deep = "#31365a", end = -DOM.len, mid = (end - 34) / 2, long = -34 - end;
+  const arch = fn => { for (let i = 0; i < 8; i++) fn(VAULT[i], VAULT[i + 1]); };
+  const front = (z, top) => arch((a, b) => m.quad([a[0], a[1], z], [b[0], b[1], z], [b[0], top, z], [a[0], top, z], wall));
+  const rib = (z, k, w, c) => { arch((a, b) => m.beam([a[0] * k, a[1] * k, z], [b[0] * k, b[1] * k, z], w, c)); for (const s of [-1, 1]) m.box(s * 41, 0, z, 2.4, 30, 4, c); };
   for (const s of [-1, 1]) {
-    const x = s * 24; m.box(x, 0, -18, 34, 112, 34, wall);
+    const x = s * 59; m.box(x, 0, -18, 34, 112, 34, wall);
     for (const a of [-1, 1]) for (const b of [-1, 1]) { m.box(x + a * 16, 0, -18 + b * 16, 6, 112, 6, li); m.tube(x + a * 16, 112, -18 + b * 16, 4, 0, 20, 4, li); }
-    for (const y of [38, 76, 110]) m.box(x, y, -18, 39, 2.5, 39, SNOW);
+    for (const y of [38, 76, 110]) m.box(x + s * 1.5, y, -18, 36, 2.5, 39, SNOW);
     for (const y of [46, 83]) for (const q of [-6, 6]) { m.box(x + q, y, -0.6, 5, 24, 1.6, WARM, 0.9); m.box(x + q, y, -35.4, 5, 24, 1.6, WARM, 0.9); m.box(x + s * 17.2, y, -18 + q, 1.6, 24, 5, WARM, 0.9); }
     m.tube(x, 112, -18, 17, 0, 84, 8, wall); for (let i = 1; i < 6; i++) { const r = 17 * (1 - i / 6.6); m.tube(x, 112 + i * 12.6, -18, r + 1.4, r + 0.6, 1.8, 8, SNOW); }
     m.box(x, 194, -18, 1.6, 14, 1.6, WARM, 1); m.box(x, 201, -18, 1.6, 1.8, 8, WARM, 1);
     m.box(x, 0, 0.2, 15, 20, 2, deep); m.box(x, 0, 1, 9, 15, 2, "#9a5638", 0.3);
   }
-  m.box(0, 0, -12, 16, 82, 22, wall); m.roof(0, 82, -12, 18, 20, 22, li); m.box(0, 0, 0, 13, 27, 2, deep); m.box(0, 0, 1, 8, 20, 2, "#9a5638", 0.3);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; m.box(Math.cos(a) * 4.6, 50 + Math.sin(a) * 3.2, -0.4, 2.6, 1.8, 2, LIGHTS[i % 4], 1); } m.box(0, 49.5, -0.4, 3, 2.4, 2, WARM, 1);
-  m.box(0, 0, -92, 82, 30, 114, dk, 0, SNOW); m.box(0, 28, -92, 46, 36, 114, wall); m.roof(0, 64, -92, 50, 26, 116, SNOW, wall);
-  m.box(0, 0, -92, 100, 60, 34, wall); m.at(m.t[0] - Math.sin(Math.PI / 2) * -92, m.t[1], m.t[2], 0, q => { q.t[5] = 1.5; q.roof(0, 60, 0, 36, 24, 102, SNOW, wall); });
+  // West front with the great window, and the open east end
+  front(0, 84); front(-24, 84); m.roof(0, 84, -12, 86, 30, 24, SNOW, wall); rib(0.5, 1, 3.4, li);
+  for (let i = -3; i < 4; i++) m.box(i * 7, 67, 0, 4.6, 24 - Math.abs(i) * 3.5, 1.8, LIGHTS[(i + 4) % 4], 0.9);
+  front(end, 64); rib(end - 0.5, 1, 3.4, li);
+  // Nave: walls, vault, aisles and roof
+  arch((a, b) => m.quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], end], [a[0], a[1], end], "#8d86a0"));
+  m.roof(0, 64, mid + 5, 94, 32, long + 10, SNOW, wall);
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 6; i++) { const z = -44 - i * 19; m.box(s * 41, 0, z, 6, 38, 5, li); m.tube(s * 41, 38, z, 3.6, 0, 15, 4, li); m.beam([s * 41, 36, z], [s * 23, 56, z], 2.6, li); m.box(s * 23.2, 36, z + 9, 1.6, 20, 6, WARM, 0.85); m.box(s * 41.2, 8, z + 9, 1.6, 15, 7, WARM, 0.85); }
-    m.box(s * 50.2, 16, -92, 1.6, 34, 12, WARM, 0.85);
+    m.quad([s * 36, 0.2, 0], [s * 43, 0.2, 0], [s * 43, 0.2, end], [s * 36, 0.2, end], "#9c8976");
+    m.box(s * 44, 0, mid, 4, 64, long, wall); m.box(s * 52, 0, mid, 12, 30, long, dk, 0, SNOW);
+    m.box(s * 59, 0, -92, 26, 64, 34, wall); for (const q of [-8, 0, 8]) m.box(s * 72.2, 16, -92 + q, 1.6, 36, 5, WARM, 0.85);
+    for (let i = 0; i < 8; i++) {
+      const z = -44 - i * 18; for (const q of [-5, 0, 5]) m.box(s * 41.8, 9, z + q, 1, 19 + (q ? 0 : 5), 3.4, LIGHTS[(i + q + 5) % 4], 0.85);
+      m.box(s * 46.2, 36, z, 1.6, 22, 7, WARM, 0.85); m.box(s * 58.2, 7, z, 1.6, 17, 7, WARM, 0.85);
+      m.box(s * 60, 0, z - 9, 6, 42, 5, li); m.tube(s * 60, 42, z - 9, 3.6, 0, 15, 4, li); m.beam([s * 60, 40, z - 9], [s * 46, 60, z - 9], 2.6, li);
+    }
+    m.tube(s * 62, 0, -164, 16, 16, 30, 10, dk); m.tube(s * 62, 30, -164, 17.5, 0, 26, 10, SNOW);
   }
-  m.tube(0, 84, -92, 6, 5, 14, 8, li); m.tube(0, 98, -92, 7, 0, 34, 8, dk);
-  m.tube(0, 0, -149, 34, 34, 28, 10, dk); m.tube(0, 28, -149, 22, 22, 36, 10, wall); m.tube(0, 64, -149, 25, 0, 26, 10, SNOW);
+  for (let i = 0; i < 9; i++) rib(-35 - i * 18, 0.985, 2.2, "#c2bdd2");
+  m.at(m.t[0] + 92, m.t[1], m.t[2], 0, q => { q.t[5] = 1.5; q.roof(0, 64, 0, 36, 30, 148, SNOW, wall); });
+  m.tube(0, 90, -92, 6, 5, 14, 8, li); m.tube(0, 104, -92, 7, 0, 34, 8, dk);
 }
 function brauhaus3(m, b) {
   m.box(0, 0, 0, 58, 42, 40, b.c); m.roof(0, 42, 0, 60, 34, 38, SNOW, b.c);
@@ -374,10 +390,10 @@ const city = make(m => {
   for (let i = 0; i < 150; i++) { const x = seeded(RIVER[0] + 8, RIVER[1] - 30), z = seeded(-400, 1200); m.quad([x, -17.7, z], [x + 20, -17.7, z], [x + 17, -17.7, z + 2], [x + 3, -17.7, z + 2], i % 5 ? "#5b7fca" : SNOW); }
   // Road, deep snow and banks as one ribbon
   const cols = ["#dbe6fa", "#e4ecfb", "#cfdbf3", "#8e9fc6", "#8e9fc6", "#8e9fc6", "#8e9fc6", "#cfdbf3", "#e4ecfb", "#dbe6fa"], offs = [-70, -58, -48, -35, -17, 0, 17, 35, 48, 58, 70];
-  const ring = i => { const p = at(i), br = onBridge(p); return offs.map(o => { const q = lane(i, br ? clamp(o, -37, 37) : o); return [q.x, br ? 0.4 : Math.abs(o) === 70 ? 0 : bankY(o), q.y]; }); };
-  for (let i = 0; i < N; i++) { const a = ring(i), b = ring(i + 1); for (let k = 0; k < 10; k++) m.quad(a[k], a[k + 1], b[k + 1], b[k], k > 2 && k < 7 && i % 8 < 4 ? "#8899c1" : cols[k]); }
+  const ring = i => { const p = at(i), br = narrow(p); return offs.map(o => { const q = lane(i, br ? clamp(o, -37, 37) : o); return [q.x, br ? 0.4 : Math.abs(o) === 70 ? 0 : bankY(o), q.y]; }); };
+  for (let i = 0; i < N; i++) { const a = ring(i), b = ring(i + 1); for (let k = 0; k < 10; k++) m.quad(a[k], a[k + 1], b[k + 1], b[k], inDom(at(i)) ? (k === 4 || k === 5 ? "#a8323a" : (i >> 1) + k & 1 ? "#b9a58e" : "#9c8976") : k > 2 && k < 7 && i % 8 < 4 ? "#8899c1" : cols[k]); }
   const patch = (i, o, l, w, c, y, e = 0) => { const p = lane(i, o); m.at(p.x, y, p.y, p.a, q => q.quad([-l, 0, -w], [l, 0, -w], [l, 0, w], [-l, 0, w], c, e)); };
-  for (let i = 4; i < N - 3; i += 6) patch(i, 0, 8, 1, "#f7faff", 0.8);
+  for (let i = 4; i < N - 3; i += 6) if (!inDom(at(i))) patch(i, 0, 8, 1, "#f7faff", 0.8);
   for (let r = 0; r < 2; r++) for (let k = 0; k < 10; k++) { const p = at(0); m.at(p.x, 0.9, p.y, p.a, q => q.quad([r * 7 - 7, 0, k * 7 - 35], [r * 7, 0, k * 7 - 35], [r * 7, 0, k * 7 - 28], [r * 7 - 7, 0, k * 7 - 28], (r + k) % 2 ? "#fff" : "#24304f")); }
   for (const [i, o] of ICE) { const p = lane(i / 480 * N, o); m.at(p.x, 0, p.y, p.a, q => { for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, b = (k + 1) / 16 * TAU; q.tri([0, 1, 0], [Math.cos(a) * 25, 1, Math.sin(a) * 17], [Math.cos(b) * 25, 1, Math.sin(b) * 17], "#8fe6ff", 0.55); } q.quad([-10, 1.2, 2], [6, 1.2, -7], [8, 1.2, -6], [-8, 1.2, 3], "#fff", 0.7); }); }
   // Start gantry
@@ -398,7 +414,7 @@ const city = make(m => {
   // Light strings beside the road
   const POSTS = 50;
   for (const s of [-1, 1]) {
-    const ps = Array.from({ length: POSTS }, (_, i) => { const p = lane(i * N / POSTS, s * 61); return clearOf(p.x, p.y, 56) && (p.x < RIVER[0] - 6 || p.x > RIVER[1] + 6) ? p : null; });
+    const ps = Array.from({ length: POSTS }, (_, i) => { const p = lane(i * N / POSTS, s * 61); return clearOf(p.x, p.y, 56) && !inDom(p) && (p.x < RIVER[0] - 6 || p.x > RIVER[1] + 6) ? p : null; });
     ps.forEach((p, i) => {
       if (!p) return; m.tube(p.x, 0, p.y, 1.3, 1, 31, 5, "#6b4a36"); m.ball(p.x, 32, p.y, 2, "#fff");
       const q = ps[(i + 1) % POSTS]; if (!q || Math.hypot(q.x - p.x, q.y - p.y) > 110) return;
@@ -406,7 +422,8 @@ const city = make(m => {
       for (let k = 0; k < 5; k++) m.beam(pt(k / 5), pt((k + 1) / 5), 0.5, "#2b3557"); for (let k = 0; k < 5; k++) { const b = pt((k + 0.5) / 5); bulb(b[0], b[1] - 1, b[2], LIGHTS[(i + k) % 4]); }
     });
   }
-  m.at(488, 0, 315, Math.PI / 2, dom3, 1.5);
+  m.at(DOM.x, 0, DOM.z, Math.PI / 2, dom3, 1.5);
+  for (let i = 0; i < 9; i++) { const x = DOM.x + 35 + i * 18; bulb(x, 80, DOM.z, LIGHTS[i % 4], 26); for (const s of [-1, 1]) bulb(x, 34, DOM.z + s * 37, "#ffb347", 15); }
   // Christmas market
   pine3(m, 385, 330, 2.7); m.ball(385, 122, 330, 4, "#ffd166", 1); bulb(385, 122, 330, "#ffd166", 60);
   for (let i = 0; i < 60; i++) { const q = i / 60, a = i * 2.4, r = (1 - q) * 37 + 2; bulb(385 + Math.cos(a) * r, 20 + q * 92, 330 + Math.sin(a) * r, LIGHTS[i % 4], 10); }
@@ -436,7 +453,7 @@ const city = make(m => {
     for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); }
   }
   // Snowmen cheering from the banks
-  for (let i = 0; i < 16; i++) { const p = lane(i * N / 16 + 9, (i % 2 ? 1 : -1) * 78); if (!clearOf(p.x, p.y, 72) || (p.x > RIVER[0] - 20 && p.x < RIVER[1] + 20)) continue; m.at(p.x, 0, p.y, p.a + (i % 2 ? Math.PI : 0), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.tube(0, 30, 0, 5.5, 5.5, 1, 9, "#24304f"); q.tube(0, 31, 0, 3.4, 3.4, 6, 9, "#24304f"); q.beam([0, 27, 3], [0, 26.5, 10], 1.4, "#f08a3c"); for (const s of [-1, 1]) { q.box(s * 1.6, 28, 3.6, 1, 1.2, 1, "#1d2340"); q.beam([s * 5, 19, 0], [s * 14, 26, 1], 1, "#5c4033"); } }); }
+  for (let i = 0; i < 16; i++) { const p = lane(i * N / 16 + 9, (i % 2 ? 1 : -1) * 78); if (!clearOf(p.x, p.y, 72) || inDom(p) || (p.x > RIVER[0] - 20 && p.x < RIVER[1] + 20)) continue; m.at(p.x, 0, p.y, p.a + (i % 2 ? Math.PI : 0), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.tube(0, 30, 0, 5.5, 5.5, 1, 9, "#24304f"); q.tube(0, 31, 0, 3.4, 3.4, 6, 9, "#24304f"); q.beam([0, 27, 3], [0, 26.5, 10], 1.4, "#f08a3c"); for (const s of [-1, 1]) { q.box(s * 1.6, 28, 3.6, 1, 1.2, 1, "#1d2340"); q.beam([s * 5, 19, 0], [s * 14, 26, 1], 1, "#5c4033"); } }); }
 });
 const sledMesh = TEAMS.map(t => make(m => {
   for (const s of [-8, 8]) { m.beam([-16, 1.2, s], [13, 1.2, s], 1.6, "#6b4227"); m.beam([13, 1.2, s], [19, 6, s * 0.8], 1.6, "#6b4227"); for (const x of [-9, 7]) m.beam([x, 1.2, s], [x, 5, s * 0.8], 1.4, "#6b4227"); }
@@ -482,7 +499,9 @@ function follow(c, dt) {
   const k = c.cam, e = q => 1 - Math.exp(-q * dt);
   k.a += wrapA(c.a - k.a) * e(5.5); k.zoom += ((c.boost > 0 ? 1 : 0) - k.zoom) * e(4); k.y += (bankY(c.off) - k.y) * e(9);
   const d = 74 + k.zoom * 12, fx = Math.cos(k.a), fz = Math.sin(k.a);
-  return { eye: [c.x - fx * d, 40 + k.y * 0.5, c.y - fz * d], to: [c.x + fx * 48, 13, c.y + fz * 48], fov: (players === 2 ? 1.2 : 1.02) + k.zoom * 0.14 };
+  const ex = c.x - fx * d; let ez = c.y - fz * d; // keep the camera between the walls of the Dom
+  if (ez < 260) { const half = 32 + Math.max(0, DOM.x - ex, ex - DOM.x - DOM.len); ez = clamp(ez, DOM.z - half, DOM.z + half); }
+  return { eye: [ex, 40 + k.y * 0.5, ez], to: [c.x + fx * 48, 13, c.y + fz * 48], fov: (players === 2 ? 1.2 : 1.02) + k.zoom * 0.14 };
 }
 // Both boats follow one long loop between the bridges: down the west side, round, up the east side, round again
 const BOAT_LOOP = 640 + TAU * 30;
@@ -513,13 +532,17 @@ function scene(v, cam) { // v is a rectangle in 1200 x 786 layout units
   steam.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
   if (live) { for (const b of bits) add(b.x, 4 + (0.5 - b.t) * 16, b.y, rgb(b.color), b.t * (b.color === "#fff" ? 1.2 : 0.7), b.color === "#fff" ? 6 : 8); for (const c of sleds) for (const s of [-4, 4]) add(c.x + Math.cos(c.a) * 18 - Math.sin(c.a) * s, 9 + bankY(c.off), c.y + Math.sin(c.a) * 18 + Math.cos(c.a) * s, [1, 0.85, 0.5], 0.7, 11); }
   const wrap = (q, o, l) => o - l / 2 + (((q - o) % l) + l) % l;
-  for (const [x, y, z, s] of snow) add(wrap(x + Math.sin(time + y) * 6, ex, 400), wrap(y - time * (14 + s * 14), ey, 200), wrap(z, ez, 400), [1, 1, 1], 0.65, s);
+  for (const [x, y, z, s] of snow) {
+    const sx = wrap(x + Math.sin(time + y) * 6, ex, 400), sy = wrap(y - time * (14 + s * 14), ey, 200), sz = wrap(z, ez, 400);
+    if (sx > DOM.x && sx < DOM.x + DOM.len && Math.abs(sz - DOM.z) < 44 && sy < 96) continue; // dry inside the Dom
+    add(sx, sy, sz, [1, 1, 1], 0.65, s);
+  }
   gl.useProgram(spark.p); gl.uniformMatrix4fv(spark.vp, false, vp); gl.uniform1f(spark.px, px[3] / Math.tan(cam.fov / 2) / 2);
   gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, p.length / 7);
   gl.disable(gl.BLEND); gl.depthMask(true);
   return vp;
 }
-const SIGNS = [["Kölner Dom", 500, 120, 315], ["Weihnachtsmarkt", 385, 52, 335], ["Altstadt", 670, 92, 556], ["Hahnentor", 210, 90, 505], ["Deutz", 957, 166, 545], ["Colonius", 60, 120, 225], ["Hohenzollernbrücke", 815, 66, 130], ...BRAUHAUS.map(b => [b.name, b.x, 98, b.y - 20])];
+const SIGNS = [["Kölner Dom", DOM.x, 135, DOM.z], ["Weihnachtsmarkt", 385, 52, 335], ["Altstadt", 670, 92, 556], ["Hahnentor", 210, 90, 505], ["Deutz", 957, 166, 545], ["Colonius", 60, 120, 225], ["Hohenzollernbrücke", 815, 66, 130], ...BRAUHAUS.map(b => [b.name, b.x, 98, b.y - 20])];
 function signs(v, vp, eye) {
   g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip(); g.lineJoin = "round";
   for (const [s, x, y, z] of SIGNS) {
@@ -539,7 +562,7 @@ function draw() {
   const dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST);
   g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H);
-  if (state === "title") { const a = time * 0.07 + 2.6; scene({ x: 0, y: 0, w: W, h: H }, { eye: [540 + Math.cos(a) * 470, 210, 330 + Math.sin(a) * 400], to: [540, 95, 330], fov: 1.05 }); }
+  if (state === "title") { const a = time * 0.07 + 2.6; scene({ x: 0, y: 0, w: W, h: H }, { eye: [560 + Math.cos(a) * 470, 230, 210 + Math.sin(a) * 400], to: [560, 95, 210], fov: 1.05 }); }
   else {
     const vs = players === 1 ? [{ x: 0, y: BAR, w: W, h: MH }] : [0, 1].map(i => ({ x: i * W / 2, y: BAR, w: W / 2, h: MH }));
     vs.forEach((v, i) => {
@@ -572,7 +595,7 @@ function ui() {
   if (state === "title") {
     box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 500, 16, "#fffaf0");
     text("Domspurt 3D", W / 2, 208, 64, "#b3202e"); text("A Christmas sled race through Köln", W / 2, 242, 19, "#24304f", "center", "italic");
-    [`Race ${LAPS} laps past the Dom, over the Rhein and back.`, "Grab gingerbread hearts, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
+    [`Race ${LAPS} laps through the Dom, over the Rhein and back.`, "Grab gingerbread hearts, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
     text("1 player: WASD or arrow keys, Space to boost", W / 2, 385, 16); text("2 players, Red: WASD and Space", W / 2, 413, 16, TEAMS[0].dark); text("2 players, Green: arrow keys and Enter", W / 2, 438, 16, TEAMS[1].dark);
     button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b");
     if (needKeys) text("Two players need a keyboard. Press 2 to start.", W / 2, 556, 15, "#b3202e"); else text("Press 1 or 2, or tap a button", W / 2, 556, 15, "#5a678c", "center", "normal"); text("P: pause   M: mute   Touch works for 1 player", W / 2, 582, 15, "#5a678c", "center", "normal");
