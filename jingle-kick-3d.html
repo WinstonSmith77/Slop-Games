@@ -80,7 +80,7 @@ const RUN = [["D", [62, 1, 64, 1, 66, 1, 67, 1, 69, 1, 70, 1]], ["Gm", [74, 2, 7
 const bars = (n, over) => Array.from({ length: n }, (_, i) => ({ ch: ROOTS[i % 4], low: MOTIF, top: over ? OVER[i % 8] : null })), runs = RUN.map(([ch, low]) => ({ ch, low, top: null }));
 const SONG = [...bars(4), ...bars(8, true), ...runs, ...bars(4), ...bars(8, true), ...runs];
 const STEPS = SONG.flatMap(b => { const s = Array.from({ length: 6 }, (_, i) => ({ ch: CHORDS[b.ch], i })); for (const v of ["low", "top"]) if (b[v]) for (let k = 0, t = 0; k < b[v].length; t += b[v][k + 1], k += 2) s[t][v] = [b[v][k], b[v][k + 1]]; return s; });
-let bus = null, beat = 0, nextBeat = 0, musicOn = true;
+let bus = null, beat = 0, nextBeat = 0, musicOn = false;
 function note(m, t, dur, type, vol) {
   const o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12);
   a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + 0.012); a.gain.exponentialRampToValueAtTime(vol * 0.12, t + dur); a.gain.linearRampToValueAtTime(0, t + dur + 0.03); o.connect(a).connect(bus); o.start(t); o.stop(t + dur + 0.04);
