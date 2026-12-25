@@ -69,13 +69,15 @@ const sfx = {
   end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
 };
 
-/* ---------- music: an original shanty in three-time, scheduled a moment ahead, beat by beat ---------- */
+/* ---------- music: the traditional shanty "Drunken Sailor", scheduled a moment ahead, step by step ---------- */
 const CHORDS = { F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
-const SONG = [ // one bar each: chord, then note and length in beats
-  ["Dm", 74, 2, 77, 1], ["Dm", 81, 2, 77, 1], ["C", 79, 1, 76, 1, 72, 1], ["C", 76, 3], ["Dm", 74, 1, 76, 1, 77, 1], ["Bb", 74, 2, 70, 1], ["A", 73, 1, 74, 1, 76, 1], ["A", 69, 3],
-  ["F", 77, 2, 81, 1], ["C", 79, 2, 76, 1], ["Gm", 74, 1, 79, 1, 77, 1], ["Dm", 74, 3], ["Bb", 82, 1, 81, 1, 77, 1], ["C", 79, 1, 76, 1, 72, 1], ["A", 73, 2, 76, 1], ["Dm", 74, 3]
+const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenths
+  ["Dm", 69, 2, 69, 1, 69, 1, 69, 2, 69, 1, 69, 1], ["Dm", 69, 2, 62, 2, 65, 2, 69, 2], ["C", 67, 2, 67, 1, 67, 1, 67, 2, 67, 1, 67, 1], ["C", 67, 2, 60, 2, 64, 2, 67, 2],
+  ["Dm", 69, 2, 69, 1, 69, 1, 69, 2, 69, 1, 69, 1], ["Dm", 69, 2, 71, 2, 72, 2, 74, 2], ["C", 72, 2, 69, 2, 67, 2, 64, 2], ["Dm", 62, 4, 62, 4]
 ];
-const BEATS = SONG.flatMap(([ch, ...n]) => { const b = [0, 1, 2].map(i => ({ ch: CHORDS[ch], i })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+const CHORUS = VERSE.map((b, i) => i === 0 || i === 4 ? ["Dm", 69, 4, 69, 3, 69, 1] : i === 2 ? ["C", 67, 4, 67, 3, 67, 1] : b); // "Way hay and up she rises"
+const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
+const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
 let bus = null, beat = 0, nextBeat = 0, musicOn = false; // the music starts off, N turns it on
 function note(m, t, dur, type, vol, cents = 0) {
   const o = ac.createOscillator(), a = ac.createGain();
@@ -109,9 +111,13 @@ function playMusic() {
   if (!on) return;
   nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
   while (nextBeat < ac.currentTime + 0.2) {
-    const last = state === "race" && sleds.some(s => s.human && s.lap === LAPS - 1), len = 60 / (last ? 208 : 176), b = BEATS[beat % BEATS.length];
-    if (b.note) for (const d of [-7, 7]) note(b.note[0], nextBeat, b.note[1] * len * 0.95, "sawtooth", 0.026, d); // two reeds, like an accordion
-    if (b.i === 0) note(b.ch[0], nextBeat, len * 0.9, "triangle", 0.11); else for (const m of b.ch.slice(1)) note(m, nextBeat, len * 0.45, "triangle", 0.028);
+    const last = state === "race" && sleds.some(s => s.human && s.lap === LAPS - 1), len = 15 / (last ? 138 : 112), b = BEATS[beat % BEATS.length];
+    if (b.note) {
+      const dur = b.note[1] * len * 0.9; for (const d of [-7, 7]) note(b.note[0], nextBeat, dur, "sawtooth", 0.028, d); // two reeds, like an accordion
+      if (b.crew) for (const d of [-12, 12]) note(b.note[0] + d, nextBeat, dur, "triangle", 0.03, d); // the crew joins in for the chorus
+    }
+    if (b.i % 4 === 0) { note(b.ch[0] + (b.i ? 7 : 0), nextBeat, len * 3, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.12); } // bass and a stamping boot
+    else if (b.i % 4 === 2) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.028);
     beat++; nextBeat += len;
   }
 }
