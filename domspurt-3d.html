@@ -123,6 +123,11 @@ const HEARTS = [[45, -14], [95, 12], [135, -12], [190, 14], [250, -10], [305, 12
 const ICE = [[118, 4], [212, -8], [330, 8], [440, -4]];
 let state = "title", players = 1, sleds = [], hearts = [], bits = [], clock = 0, time = 0, count = 0, overT = 0, firstDone = 0, record = false;
 
+const LEVELS = [{ name: "Easy", pace: 0.88, boost: 0.2 }, { name: "Normal", pace: 1, boost: 0.5 }, { name: "Hard", pace: 1.09, boost: 1.2 }]; // how strong the computer racers are
+let level = 1;
+try { const l = localStorage.getItem("domspurt3d.level"); if (l !== null && LEVELS[l]) level = +l; } catch (e) {}
+function setLevel(l) { level = clamp(l, 0, 2); try { localStorage.setItem("domspurt3d.level", level); } catch (e) {} }
+
 function startRace(n) {
   players = n; clock = 0; count = 3.6; overT = 0; firstDone = 0; bits = []; record = false;
   const grid = n === 1 ? [3, 0, 1, 2] : [2, 3, 0, 1]; // humans start at the back
@@ -153,7 +158,7 @@ function drive(c, dt) { // computer racers steer at a point further down the roa
   c.think -= dt; if (c.think <= 0) { c.think = rand(1, 2.5); c.line = (c.id - 2) * 13 + rand(-7, 7); }
   const sp = Math.hypot(c.vx, c.vy), p = lane(c.idx + 6 + sp / 30, c.line);
   const err = wrapA(Math.atan2(p.y - c.y, p.x - c.x) - c.a), bend = Math.abs(wrapA(at(c.idx + 16).a - at(c.idx).a));
-  if (bend < 0.15 && c.hearts > 0 && Math.random() < dt * 0.5) useBoost(c);
+  if (bend < 0.15 && c.hearts > 0 && Math.random() < dt * LEVELS[level].boost) useBoost(c);
   return { turn: clamp(err * 4, -1, 1), gas: Math.abs(err) > 0.7 ? 0.35 : 1 };
 }
 const togglePause = () => { if (state === "race") state = "pause"; else if (state === "pause") state = "race"; };
@@ -163,7 +168,10 @@ addEventListener("keydown", e => {
   if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Enter") e.preventDefault();
   if (e.repeat) return;
   wakeAudio(); keys[e.code] = true; touchMode = false;
-  if (state === "title") { if (e.key === "1" || e.key === "2") startRace(+e.key); }
+  if (state === "title") {
+    if (e.key === "1" || e.key === "2") startRace(+e.key);
+    else if (e.code === "ArrowLeft" || e.code === "KeyA") setLevel(level - 1); else if (e.code === "ArrowRight" || e.code === "KeyD") setLevel(level + 1);
+  }
   else if (state === "race") {
     if (e.code === "Space") useBoost(sleds[0]);
     if (e.code === "Enter" || e.code === "NumpadEnter") useBoost(sleds[players - 1]);
@@ -179,12 +187,13 @@ const BTN = {
   one: { x: 385, y: 470, w: 205, h: 54 }, two: { x: 610, y: 470, w: 205, h: 54 }, menu: { x: 535, y: 560, w: 130, h: 42 },
   left: { x: 20, y: H - 130, w: 110, h: 110 }, right: { x: 145, y: H - 130, w: 110, h: 110 }, boost: { x: W - 130, y: H - 130, w: 110, h: 110 }
 };
+const LEVEL_BTN = LEVELS.map((l, i) => ({ x: 385 + i * 147, y: 536, w: 136, h: 34 }));
 const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 cv.addEventListener("pointerdown", e => {
   e.preventDefault(); wakeAudio();
   const r = cv.getBoundingClientRect(), p = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
   if (e.pointerType === "touch") touchMode = true;
-  if (state === "title") { if (inside(p, BTN.one)) startRace(1); else if (inside(p, BTN.two)) { if (e.pointerType === "touch") needKeys = true; else startRace(2); } return; }
+  if (state === "title") { LEVEL_BTN.forEach((b, i) => { if (inside(p, b)) setLevel(i); }); if (inside(p, BTN.one)) startRace(1); else if (inside(p, BTN.two)) { if (e.pointerType === "touch") needKeys = true; else startRace(2); } return; }
   if (state !== "race") { if (inside(p, BTN.menu)) state = "title"; else next(); return; }
   if (p.y < BAR && Math.abs(p.x - W / 2) < 90) { togglePause(); return; }
   if (!touchMode || players === 2) return;
@@ -205,7 +214,7 @@ function moveSled(c, dt) {
   let power = inp.gas > 0 ? 300 * inp.gas : fwd > 0 ? 260 * inp.gas : 110 * inp.gas;
   if (!c.human) {
     const lead = Math.max(...sleds.filter(s => s.human).map(s => s.total));
-    power *= c.skill * clamp(1 + (lead - c.total) / 9000, 0.94, 1.05); // stay in sight, gently
+    power *= c.skill * LEVELS[level].pace * clamp(1 + (lead - c.total) / 9000, 0.94, 1.05); // stay in sight, gently
   }
   if (c.boost > 0) power += 190;
   fwd += (power - fwd * (deep ? 2.9 : 1.25)) * dt;
@@ -659,13 +668,14 @@ function outlined(s, x, y, size) { g.font = `bold ${size}px ${FONT}`; g.textAlig
 const big = (s, y, size) => outlined(s, W / 2, y, size);
 function ui() {
   if (state === "title") {
-    box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 500, 16, "#fffaf0");
+    box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 530, 16, "#fffaf0");
     text("Domspurt 3D", W / 2, 208, 64, "#b3202e"); text("A Christmas sled race through Köln", W / 2, 242, 19, "#24304f", "center", "italic");
     [`Race ${LAPS} laps through the Dom, over the Rhein and back.`, "Grab gingerbread hearts, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
     text("1 player: WASD or arrow keys, Space to boost", W / 2, 385, 16); text("2 players, Red: WASD and Space", W / 2, 413, 16, TEAMS[0].dark); text("2 players, Green: arrow keys and Enter", W / 2, 438, 16, TEAMS[1].dark);
     button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b");
-    if (needKeys) text("Two players need a keyboard. Press 2 to start.", W / 2, 556, 15, "#b3202e"); else text("Press 1 or 2, or tap a button", W / 2, 556, 15, "#5a678c", "center", "normal"); text("P: pause   M: mute all   N: music on/off   Touch works for 1 player", W / 2, 582, 15, "#5a678c", "center", "normal");
-    if (best) text(`Best lap ${best.toFixed(2)} s`, W / 2, 610, 15, "#5a678c");
+    LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? "#24304f" : "#e6e2d8"); text(LEVELS[i].name, b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
+    if (needKeys) text("Two players need a keyboard. Press 2 to start.", W / 2, 596, 15, "#b3202e"); else text("Press 1 or 2 to start, left or right for the level, or tap", W / 2, 596, 15, "#5a678c", "center", "normal"); text("P: pause   M: mute all   N: music on/off   Touch works for 1 player", W / 2, 620, 15, "#5a678c", "center", "normal");
+    if (best) text(`Best lap ${best.toFixed(2)} s`, W / 2, 645, 15, "#5a678c");
     return;
   }
   hud();
