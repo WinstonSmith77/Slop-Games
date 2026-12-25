@@ -34,7 +34,7 @@
 <button id="arrow" aria-label="Press the bobber" hidden><svg viewBox="0 0 92 92" aria-hidden="true"><path d="M89 89V41L73 57 21 5 5 21 57 73 41 89Z" fill="#ffd23c" stroke="#8c1c28" stroke-width="4" stroke-linejoin="round"/></svg></button>
 <div id="cry" role="alert" hidden><span>Revenge motherfuckers</span></div>
 <nav><button id="shake">Shake</button><button id="photo" aria-pressed="false">Selfie view</button><button id="eve" aria-pressed="false">Evening</button><button id="spin" aria-pressed="false">Turntable</button></nav>
-<small>v1.4</small>
+<small>v1.5</small>
 <script>
 "use strict";
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -360,7 +360,7 @@ function touchBobber() { // first touch: song, second: revenge, third: everybody
 }
 function slaps(t0, out, osc) { // a wet smack and a thump for every Santa
   const n = ac.sampleRate * 0.12 | 0, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
-  for (let i = 0; i < 5; i++) { const s = t0 + HIT + i * GAP; if (s < ac.currentTime) continue; const a = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), k = ac.createGain(); a.buffer = buf; f.type = "bandpass"; f.frequency.value = 1500 + i * 120; f.Q.value = 0.7; g.gain.value = 1.1; a.connect(f); f.connect(g); g.connect(out); a.start(s);
+  for (let i = 0; i < 5; i++) { const s = t0 + HIT + i * GAP; if (s < ac.currentTime) continue; const a = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), k = ac.createGain(); a.buffer = buf; f.type = "bandpass"; f.frequency.value = 1500 + i * 120; f.Q.value = 0.7; g.gain.value = 1.1; a.connect(f); f.connect(g); g.connect(out); a.start(s); const w = ac.createBufferSource(), lp = ac.createBiquadFilter(); w.buffer = buf; w.playbackRate.value = 0.3; lp.type = "lowpass"; lp.frequency.value = 650; lp.Q.value = 6; w.connect(lp); lp.connect(g); w.start(s + 0.04); osc.push(w); /* the splat */
     o.frequency.setValueAtTime(190, s + 0.45); o.frequency.exponentialRampToValueAtTime(48, s + 0.62); k.gain.setValueAtTime(0, s + 0.45); k.gain.linearRampToValueAtTime(0.5, s + 0.46); k.gain.exponentialRampToValueAtTime(0.001, s + 0.7); o.connect(k); k.connect(out); o.start(s + 0.45); o.stop(s + 0.72); osc.push(a, o); }
 }
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, near = (a, b, t) => a + (((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI) * t;
@@ -377,9 +377,34 @@ function topple(s, way, a) { // tips everything around the feet of s over toward
 }
 function knocked(s, i, y, top) { // a Santa after his slap: he spins round and drops on his back
   const t = raging() - HIT - VICTIMS.indexOf(i) * GAP, u = t / 0.62, a = u < 1 ? 1.5 * u * u : 1.5 - Math.abs(Math.sin((u - 1) * 5)) * 0.16 * Math.exp(-(u - 1) * 3.5), way = FALL[i], yaw = mix(s.turn, way + Math.PI + TAU, ease(u)), M = topple(s, way, a); y = Math.sin(clamp(u, 0, 1) * Math.PI) * 0.3;
-  return { body: mul(M, model(s.x, y, s.z, yaw, s.size)), head: mul(M, model(s.x, y + top, s.z, yaw, s.size, s.tilt + 0.16 * ease(u))), out: true };
+  return { body: mul(M, model(s.x, y, s.z, yaw, s.size)), head: i === TROPHY ? lostHead(s, top) : mul(M, model(s.x, y + top, s.z, yaw, s.size, s.tilt + 0.16 * ease(u))), out: true };
 }
 const crosses = make(m => { for (const q of [-1, 1]) { const o = [q * 0.082, 0.025]; m.ball(onFace(...o, 0.004), [0.05, 0.042, 0.02], C.white, M.gloss, 18, 12); for (const k of [-1, 1]) m.tube([-1, -0.5, 0, 0.5, 1].map(t => { const p = onFace(o[0] + t * 0.034, o[1] + t * k * 0.032, 0); return [p[0], p[1], p[2] + 0.034 - t * t * 0.008]; }), 0.0095, C.black, 0, 8); } });
+/* ---------- cartoon gore ---------- */
+const BLOOD = hex("#a80d16"), TROPHY = 0, LAND = 1.15; // TROPHY loses his head, which lands on the empty board after LAND seconds
+const since = i => raging() - HIT - VICTIMS.indexOf(i) * GAP; // seconds since this Santa was slapped
+const pools = SANTAS.map(() => make(m => { // a puddle with a wobbly edge and splashes around it
+  const blot = (x, z, r, n) => { const k = rnd(0, TAU), e = i => { const a = i / n * TAU, q = r * (1 + 0.16 * Math.sin(a * 3 + k) + 0.1 * Math.sin(a * 5 + k * 2)); return [x + Math.cos(a) * q, 0, z + Math.sin(a) * q]; }; for (let i = 0; i < n; i++) for (const p of [[x, 0.012, z], e(i + 1), e(i)]) m.v(p, [0, 1, 0], BLOOD, M.gloss); };
+  blot(0, 0, 0.5, 40); for (let i = 0; i < 16; i++) { const a = rnd(0, TAU), d = rnd(0.62, 1.15); blot(Math.cos(a) * d, Math.sin(a) * d, rnd(0.02, 0.075), 12); }
+}));
+const drops = Array.from({ length: 110 }, () => { const a = rnd(0, TAU), v = rnd(0.4, 2.6); return [Math.cos(a) * v, rnd(0.6, 4.2), Math.sin(a) * v, rnd(0.04, 0.1), rnd()]; });
+const wounds = make(m => { for (const [x, y, l, r] of [[0.02, -0.075, 0.075, 0.009], [-0.05, -0.15, 0.07, 0.008], [0.12, 0.09, 0.14, 0.01], [-0.13, 0.1, 0.09, 0.008]]) { smooth(m, [0, 0.4, 0.8, 1].map(t => { const p = onFace(x + Math.sin(t * 5) * 0.004, Math.max(y - t * l, -0.225), y > -0.1 && y < 0 ? 0.03 * (1 - t) + 0.008 : 0.008); return [...p, r * (0.8 + t * 0.6)]; }), BLOOD, M.gloss, 8); } });
+const stump = make(m => { m.ball([0, 1.5, 0], [0.125, 0.045, 0.12], BLOOD, M.gloss, 20, 10); m.tube([[0, 1.5, -0.01], [0, 1.585, -0.01]], 0.032, hex("#efe6d2"), M.gloss, 12); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.tube([[Math.cos(a) * 0.1, 1.5, Math.sin(a) * 0.1], [Math.cos(a) * 0.17, 1.46, Math.sin(a) * 0.165], [Math.cos(a) * 0.2, 1.36 - (i % 3) * 0.05, Math.sin(a) * 0.19]], 0.018, BLOOD, M.gloss, 8); } });
+const smear = make(m => { for (const [x, y, z, r] of [[-0.24, 0.012, 0.045, 0.03], [-0.19, 0.0, 0.06, 0.034], [-0.11, 0.05, 0.072, 0.03], [-0.05, -0.05, 0.068, 0.036], [-0.27, 0.04, 0.034, 0.02]]) { m.ball([x, y, z], [r * 1.3, r * 0.8, 0.012], BLOOD, M.gloss, 14, 8); m.tube([[x, y, z + 0.004], [x, y - r * 2.2, z * 0.85 + 0.006]], [r * 0.3, r * 0.18], BLOOD, M.gloss, 8); } }); // on the head of the bass
+function lostHead(s, y) { // flies in a high arc from the neck to the board, where the bass used to hang
+  const u = clamp(since(TROPHY) / LAND, 0, 1), p = tint([s.x, y, s.z], [2.42 - 0.047, 0.74, 1.5 + 0.21], u); p[1] += Math.sin(u * Math.PI) * 1.5; return model(...p, mix(s.turn, -0.22, u), s.size, mix(s.tilt, 0.1, u), (1 - ease(u)) * -TAU * 2);
+}
+function gore(P) { // puddles, stump and smears, for drawing
+  if (rage === null) return []; const L = []; SANTAS.forEach((s, i) => {
+    const t = since(i); if (t < 0) return; if (i === TROPHY) L.push([stump, P[i].body]); L.push([wounds, P[i].head]);
+    if (t > 0.5) { const d = 1.38 * s.size - (s.crouch || 0); L.push([pools[i], model(s.x + Math.sin(FALL[i]) * d, 0.05 + i * 0.004, s.z + Math.cos(FALL[i]) * d, i * 1.3, mix(0.25, 1.05, 1 - Math.exp(-(t - 0.5) * 1.1)))]); }
+  }); return L;
+}
+function spray(pts, P) { // drops from each slap, and a fountain from the neck
+  if (rage === null || calm) return; const put = (p, s) => { if (p[1] > 0.03) pts.push(...p, 0.42, 0.012, 0.025, 0.95, s); };
+  SANTAS.forEach((s, i) => { const t = since(i); if (t < 0) return; const y = (1.6 - (s.crouch || 0)) * s.size; if (t < 1.8) for (const [a, b, c, r] of drops) put([s.x + a * t, y + b * t - 4.6 * t * t, s.z + c * t], r);
+    if (i === TROPHY) { const m = P[i].body, o = [0, 1, 2].map(k => m[4 + k] * 1.55 + m[12 + k]), up = unit([m[4], m[5], m[6]]), f = Math.exp(-t * 0.28); if (f > 0.12) for (const [a, b, c, r, h] of drops) { const q = (t * 1.6 + h) % 1 * 0.8, v = (1.6 + b * 0.35) * f * (0.75 + 0.25 * Math.sin(t * 9)); put([o[0] + (up[0] * v + a * 0.14) * q, o[1] + (up[1] * v + 1.5 * f) * q - 4.6 * q * q, o[2] + (up[2] * v + c * 0.14) * q], r * 0.85); } } });
+}
 function flap(dt) { // moves the fish with the song
   press += dt; let head = 0, tail = 0, jaw = 0; if (song) { const t = ac.currentTime - song.t0, b = t / BEAT; if (t > song.length + 0.4) song = null; else if (t >= 0) { const n = song.notes.find(q => t >= q.t && t < q.t + q.l * 0.8); if (n) jaw = 0.5; if (!calm && rage === null) { head = b % 16 < 13 ? 0.72 : 0.1; tail = t < song.length && b % 2 < 0.9 ? 0.6 : 0; } } }
   if (rage !== null && !calm) { const t = raging(); tail = Math.sin(t * (t < CRY ? 26 : 5)) * (t < CRY ? 0.7 : 0.35); if (t < CRY) jaw = 0.3; }
@@ -387,7 +412,7 @@ function flap(dt) { // moves the fish with the song
 }
 function tackle() { // everything here with its place, for drawing
   const p = model(2.42, 0.72, 1.5, -0.22, 1.15), f = rage === null ? p : hunter(), h = mul(f, model(-0.13, 0.01, 0.1, bass.head, 1)), dip = press < 0.3 ? Math.sin(press / 0.3 * Math.PI) * 0.03 : 0;
-  return [[gear, ID], [bobber, model(BOB[0], BOB[1] - dip, BOB[2], 0, 1)], [plaque, p], [bassBody, f], [bassTail, mul(f, model(0.16, 0.01, 0.1, -bass.tail, 1))], [bassHead, h], [bassJaw, mul(h, model(-0.09, -0.055, 0, 0, 1, bass.jaw))]];
+  return [[gear, ID], [bobber, model(BOB[0], BOB[1] - dip, BOB[2], 0, 1)], [plaque, p], [bassBody, f], [bassTail, mul(f, model(0.16, 0.01, 0.1, -bass.tail, 1))], [bassHead, h], [bassJaw, mul(h, model(-0.09, -0.055, 0, 0, 1, bass.jaw))], ...(rage !== null && raging() > HIT ? [[smear, h]] : [])];
 }
 function point() { // the arrow comes from the top left and ends at the bobber, the same size on every screen, until the song has been found
   const q = [0, 1, 3].map(r => [...BOB, 1].reduce((t, c, k) => t + vpNow[k * 4 + r] * c, 0)), gap = 0.065 * innerHeight / (2 * Math.tan(view.fov / 2) * q[2]) + 2, x = (q[0] / q[2] * 0.5 + 0.5) * innerWidth - gap, y = (0.5 - q[1] / q[2] * 0.5) * innerHeight - gap, a = document.getElementById("arrow");
@@ -396,13 +421,14 @@ function point() { // the arrow comes from the top left and ends at the bobber, 
 function draw(dt) {
   const d = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } buffers(w, h);
   const asp = w / h, to = wish(asp), k = 1 - Math.exp(-5 * dt); view.eye = tint(view.eye, to.eye, k); view.to = tint(view.to, to.to, k); view.fov = mix(view.fov, to.fov, k); eve = mix(eve, wantEve, 1 - Math.exp(-3 * dt));
-  const P = poses(), T = tackle(), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); for (const [m, q] of T) put(m, q); SANTAS.forEach((s, i) => { put(s.body, P[i].body); if (s.fore && !(selfie && Math.hypot(...sub(view.eye, to.eye)) < 1.2)) put(s.fore, P[i].body); put(s.head, P[i].head); if (P[i].out) put(crosses, P[i].head); }); };
+  const P = poses(), T = tackle(), G = gore(P), all = p => { const put = (m, q) => { gl.uniformMatrix4fv(p.u("model"), false, q); gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }; put(yard, ID); for (const [m, q] of T) put(m, q); for (const [m, q] of G) put(m, q); SANTAS.forEach((s, i) => { put(s.body, P[i].body); if (s.fore && !(selfie && Math.hypot(...sub(view.eye, to.eye)) < 1.2)) put(s.fore, P[i].body); put(s.head, P[i].head); if (P[i].out) put(crosses, P[i].head); }); };
   gl.enable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth.p); gl.uniformMatrix4fv(depth.u("vp"), false, LVP); all(depth);
   gl.bindFramebuffer(gl.FRAMEBUFFER, msaa.f); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const c = q => tint(DAY[q], EVE[q], eve);
   gl.disable(gl.DEPTH_TEST); gl.useProgram(back.p); gl.uniform3fv(back.u("a"), c("a")); gl.uniform3fv(back.u("b"), c("b")); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
   const jolt = calm || selfie ? [0, 0, 0] : [Math.sin(time * 38) * rattle * 0.28, Math.sin(time * 47) * rattle * 0.1, 0], vp = vpNow = mul(lens(view.fov, asp), lookAt(add(view.eye, jolt), add(view.to, jolt))); gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.u("vp"), false, vp); gl.uniformMatrix4fv(solid.u("lvp"), false, LVP); gl.uniform3fv(solid.u("cam"), view.eye); gl.uniform3fv(solid.u("sun"), SUN); gl.uniform3fv(solid.u("sunC"), c("sun")); gl.uniform3fv(solid.u("skyC"), c("sky")); gl.uniform3fv(solid.u("gndC"), c("gnd")); gl.uniform1f(solid.u("eve"), eve); gl.uniform1f(solid.u("time"), calm ? 0 : time); gl.bindTexture(gl.TEXTURE_2D, stex); all(solid);
   const pts = []; for (const [p, f] of bulbs) { const b = (0.2 + eve * 0.5) * (calm ? 1 : 0.8 + 0.2 * Math.sin(time * 2 + f)); pts.push(...p, b, b * 0.7, b * 0.32, 0, 0.17 + eve * 0.09); } // colours are premultiplied, alpha 0 adds light
   const b = mix(1, 0.75, eve); for (const { x, y, z, s } of flakes) { const a = Math.min(1, y * 5) * 0.9; pts.push(x, y, z, b * a, b * a, b * a, a, s * (selfie ? 0.7 : 1.35)); }
+  spray(pts, P);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(blob.p); gl.uniformMatrix4fv(blob.u("vp"), false, vp); gl.bindVertexArray(bare); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.useProgram(flake.p); gl.uniformMatrix4fv(flake.u("vp"), false, vp); gl.uniform1f(flake.u("px"), h / Math.tan(view.fov / 2) / 2); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, pts.length / 8);
   gl.useProgram(glass.p); gl.uniformMatrix4fv(glass.u("vp"), false, vp); gl.uniform3fv(glass.u("cam"), view.eye); gl.uniform3fv(glass.u("sun"), SUN); gl.uniform1f(glass.u("eve"), eve); gl.bindVertexArray(ball.vao); for (const q of [-1, 1]) { gl.uniform1f(glass.u("side"), q); gl.drawArrays(gl.TRIANGLES, 0, ball.n); } /* far side first */ gl.depthMask(true); gl.disable(gl.BLEND); glow(w, h); point(); document.getElementById("cry").hidden = rage === null || raging() < CRY;
 }
