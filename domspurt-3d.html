@@ -77,7 +77,7 @@ const SONG = [ // one bar each: chord, then note and length in beats
   ["Dm", 81, 1, 81, 1, 77, 1], ["Dm", 74, 3], ["A", 76, 1, 73, 1, 76, 1], ["A", 69, 3], ["Gm", 70, 1, 74, 1, 79, 1], ["Dm", 77, 2, 74, 1], ["C", 76, 1, 77, 1, 79, 1], ["C", 72, 3]
 ];
 const BEATS = SONG.flatMap(([ch, ...n]) => { const b = [0, 1, 2].map(i => ({ ch: CHORDS[ch], i })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
-let bus = null, beat = 0, nextBeat = 0, musicOn = true;
+let bus = null, beat = 0, nextBeat = 0, musicOn = false; // the music starts off, N turns it on
 function note(m, t, dur, type, vol, cents = 0) {
   const o = ac.createOscillator(), a = ac.createGain();
   o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
@@ -669,7 +669,7 @@ function hud() {
   side(sleds[0], 22, "left", 1);
   if (players === 2) side(sleds[1], W - 22, "right", -1);
   else text(best ? `Lap ${sleds[0].lapT.toFixed(1)}   Best ${best.toFixed(2)}` : `Lap ${sleds[0].lapT.toFixed(1)}`, W - 22, 30, 18, "#cdd8f2", "right");
-  text(`Pause: P   ${muted ? "Sound on" : "Mute"}: M   Music: N`, W / 2, 29, 14, "#9fb0d6", "center", "normal");
+  text(`Pause: P   ${muted ? "Sound on" : "Mute"}: M   Music ${musicOn ? "off" : "on"}: N`, W / 2, 29, 14, "#9fb0d6", "center", "normal");
 }
 function button(b, s, c) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + 7, 19, "#fff"); }
 function outlined(s, x, y, size) { g.font = `bold ${size}px ${FONT}`; g.textAlign = "center"; g.lineWidth = Math.max(5, size / 9); g.lineJoin = "round"; g.strokeStyle = "#24304f"; g.strokeText(s, x, y); text(s, x, y, size, "#fff"); }
