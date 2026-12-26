@@ -14,7 +14,7 @@
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Vier Gewinnt 3D auf dem Marktplatz von Stendal für eine oder zwei Personen. Zum Starten 1 oder 2 drücken."></canvas>
-<small>v1.0</small>
+<small>v1.1</small>
 <script>
 "use strict";
 const W = 1200, BAR = 46, MH = 740, H = BAR + MH, TAU = Math.PI * 2;
@@ -138,6 +138,25 @@ function think(dt) { // one column per frame, so the picture keeps moving
     const v = plan.slip ? Math.random() : filled < 2 && L.look > 4 ? -Math.abs(c - 3) : worth(c, turn, L.look, plan.best - 1, Infinity); if (v > plan.best || v === plan.best && L.look < 4 && Math.random() < 0.4) { plan.best = v; plan.c = c; }
   } else { pick = plan.c; if (plan.t > plan.wait && Math.abs(handX - colX(plan.c)) < 1) drop(plan.c); }
 }
+// H shows what each column is worth for the player whose turn it is. It looks further ahead step by step, one column per frame
+const DEPTHS = [2, 4, 6, 8]; let hintOn = false, hint = null;
+function analyse() {
+  if (!hintOn || !myTurn()) { hint = null; return; }
+  const key = turn + ":" + pieces.map(q => q.c).join(""); if (!hint || hint.key !== key) hint = { key, step: 0, c: 0, next: [], v: null, depth: 0 };
+  const h = hint; if (h.step >= DEPTHS.length) return;
+  do { h.next[h.c] = height[h.c] < ROWS ? worth(h.c, turn, DEPTHS[h.step], -Infinity, Infinity) : null; h.c++; } while (h.step < 2 && h.c < COLS); // the first steps are quick
+  if (h.c < COLS) return;
+  h.v = h.next; h.depth = DEPTHS[h.step++]; h.next = []; h.c = 0; const top = Math.max(...h.v.filter(x => x !== null)); h.best = h.v.flatMap((x, c) => x === top ? [c] : []); // all equally good columns
+}
+const verdict = (v, depth) => v > 9000 ? { win: Math.floor((10000 + depth - v) / 2) + 1 } : v < -9000 ? { loss: Math.floor((10000 + depth + v + 1) / 2) } : {}; // in how many moves of the winner
+const listed = a => a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a[a.length - 1] : String(a[0]);
+function advice() { // the best moves in words
+  const { v, best, depth } = hint, q = verdict(v[best[0]], depth), many = best.length > 1, n = (many ? "Spalten " : "Spalte ") + listed(best.map(c => c + 1)), open = v.flatMap((x, c) => x === null ? [] : [c]), wins = p => open.filter(c => { const w = put4(c, p); take4(c, p); return w; });
+  if (q.win) return `${n} ${many ? "gewinnen" : "gewinnt"} ${q.win === 1 ? "sofort!" : `sicher in ${q.win} Zügen.`}`;
+  if (q.loss) return best.length === open.length ? "Jeder Zug verliert, alle gleich schnell." : `Jeder Zug verliert. ${n} ${many ? "halten" : "hält"} am längsten durch.`;
+  if (wins(1 - turn).includes(best[0])) return `${n} verhindert vier in einer Reihe.`; // then every other column loses at once
+  const bad = open.filter(c => verdict(v[c], depth).loss).map(c => c + 1); return `${n} ${many ? "sind gleich gut" : "ist am besten"}.` + (bad.length ? ` Vorsicht bei ${listed(bad)}!` : "");
+}
 function settle() {
   const f = falling; falling = null;
   if (f.won) {
@@ -158,6 +177,7 @@ function update(dt) {
     const f = falling, to = rowY(f.r); f.vy -= 430 * dt; f.y += f.vy * dt;
     if (f.y <= to) { f.y = to; if (f.vy < -45) sfx.knock(Math.min(1, -f.vy / 260)); f.vy *= -0.27; if (f.vy < 16) settle(); }
   } else if (state === "play" && clearT <= 0 && !isHuman(turn)) think(dt);
+  analyse();
   if (state === "over") {
     overT += dt;
     if (result.p >= 0 && counted < 4 && overT > 0.25 + counted * 0.55) { // eins, zwei, drei, and the fourth one wins
@@ -181,23 +201,24 @@ addEventListener("keydown", e => {
   if (state === "title") { if (e.key === "1" || e.key === "2") startGame(+e.key); else if (left) setLevel(level - 1); else if (right) setLevel(level + 1); return; }
   const go = /^(Space|Enter|NumpadEnter)$/.test(e.code);
   if (state !== "play") { if (go) next(); return; }
-  if (go || e.code === "ArrowDown" || e.code === "KeyS") release(); else if (e.code === "KeyU") undo(); else if (/^[1-7]$/.test(e.key) && myTurn()) drop(+e.key - 1);
+  if (go || e.code === "ArrowDown" || e.code === "KeyS") release(); else if (e.code === "KeyU") undo(); else if (e.code === "KeyH") hintOn = !hintOn; else if (/^[1-7]$/.test(e.key) && myTurn()) drop(+e.key - 1);
 });
 addEventListener("blur", () => { if (state === "play") state = "pause"; });
-const BTN = { one: { x: 385, y: 470, w: 205, h: 54 }, two: { x: 610, y: 470, w: 205, h: 54 }, menu: { x: 615, y: 0, w: 150, h: 40 }, again: { x: 435, y: 0, w: 165, h: 40 }, undo: { x: W - 150, y: H - 62, w: 130, h: 42 } };
+const BTN = { one: { x: 385, y: 470, w: 205, h: 54 }, two: { x: 610, y: 470, w: 205, h: 54 }, menu: { x: 615, y: 0, w: 150, h: 40 }, again: { x: 435, y: 0, w: 165, h: 40 }, undo: { x: W - 150, y: H - 62, w: 130, h: 42 }, hint: { x: 20, y: H - 62, w: 140, h: 42 } };
 const LEVEL_BTN = LEVELS.map((l, i) => ({ x: 385 + i * 147, y: 536, w: 136, h: 34 }));
 const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 const spot = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+const screenX = x => { const q = [x, 70, 0, 1], w = [0, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return (w[0] / w[1] + 1) / 2 * W; };
 function columnAt(p) { // the column under the pointer, or -1 beside the board
   if (!shownVP || p.y < BAR || p.y > H - 40) return -1;
-  const at = x => { const q = [x, 70, 0, 1], w = [0, 1, 2, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return (w[0] / w[3] + 1) / 2 * W; }, a = at(colX(-0.5)), b = at(colX(COLS - 0.5)), c = Math.floor((p.x - a) / (b - a) * COLS); return c >= 0 && c < COLS ? c : -1;
+  const a = screenX(colX(-0.5)), b = screenX(colX(COLS - 0.5)), c = Math.floor((p.x - a) / (b - a) * COLS); return c >= 0 && c < COLS ? c : -1;
 }
 cv.addEventListener("pointermove", e => { if (e.pointerType === "touch" || !myTurn()) return; const c = columnAt(spot(e)); if (c >= 0) pick = c; });
 cv.addEventListener("pointerdown", e => {
   e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch";
   if (state === "title") { LEVEL_BTN.forEach((b, i) => { if (inside(p, b)) setLevel(i); }); if (inside(p, BTN.one)) startGame(1); else if (inside(p, BTN.two)) startGame(2); return; }
   if (state !== "play") { if (state === "over" && overT < (result.p < 0 ? 1 : 2.6)) return; if (inside(p, BTN.menu)) menu(); else if (inside(p, BTN.again)) next(); return; }
-  if (p.y < BAR && Math.abs(p.x - W / 2) < 170) { togglePause(); return; } if (inside(p, BTN.undo)) { undo(); return; }
+  if (p.y < BAR && Math.abs(p.x - W / 2) < 170) { togglePause(); return; } if (inside(p, BTN.undo)) { undo(); return; } if (inside(p, BTN.hint)) { hintOn = !hintOn; return; }
   const c = columnAt(p); if (c >= 0 && myTurn()) drop(c);
 });
 
@@ -463,6 +484,15 @@ function draw() { gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0
 /* ---------- menus and head-up display ---------- */
 function button(b, s, c) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + 7, 19, "#fff"); }
 function badge(x, y, r, p) { dot(x, y, r, TEAMS[p].dark); dot(x, y, r * 0.88, TEAMS[p].main); if (p) { dot(x, y, r * 0.6, "#a8720f"); dot(x, y, r * 0.45, "#ffd45e"); dot(x, y, r * 0.22, "#24304f"); } else { g.fillStyle = "#fff6e6"; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU - Math.PI / 2, q = r * (k % 2 ? 0.25 : 0.6); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); } }
+function analysis() { // a tag under each column and the best move below
+  if (!hint || !hint.v) return; const { v, best, depth } = hint;
+  for (let c = 0; c < COLS; c++) {
+    const x = screenX(colX(c)), q = v[c] === null ? null : verdict(v[c], depth), on = best.includes(c), [bg, fg] = !q ? ["#c9cddb", "#5a678c"] : q.win ? ["#23824b", "#fff"] : q.loss ? ["#b3202e", "#fff"] : ["#fffaf0", "#24304f"];
+    if (on) rr(x - 37, 653, 74, 52, 11, "#ffc93c"); rr(x - 33, 657, 66, 44, 8, bg);
+    const s = !q ? ["voll", "–"] : q.win ? ["Sieg in", q.win] : q.loss ? ["Verlust in", q.loss] : [on ? "am besten" : "Punkte", (v[c] > 0 ? "+" : v[c] < 0 ? "−" : "") + Math.abs(v[c])]; text(s[0], x, 672, 12, fg, "center", "normal"); text(String(s[1]), x, 693, 20, fg);
+  }
+  rr(290, 712, 620, 56, 11, "#fffaf0"); text(advice(), W / 2, 736, best.length > 3 ? 16 : 18, "#24304f"); text(`${hint.step < DEPTHS.length ? "Rechnet noch, bisher" : "Berechnet:"} ${depth + 1} Züge voraus. Plus ist gut für ${players === 1 ? "dich" : TEAMS[turn].name}.`, W / 2, 757, 13, "#5a678c", "center", "normal");
+}
 function ui() {
   if (state === "title") {
     box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 530, 16, "#fffaf0");
@@ -472,12 +502,13 @@ function ui() {
     text("Maus: Spalte anklicken.  Touch: Spalte antippen.", W / 2, 416, 16); text("Tasten: links und rechts, dann Leertaste. Oder 1 bis 7.", W / 2, 441, 16);
     button(BTN.one, "1 Person", "#c42f3a"); button(BTN.two, "2 Personen", "#23824b");
     LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? "#24304f" : "#e6e2d8"); text(LEVELS[i].name, b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
-    text("Start: 1 oder 2, Stufe: links oder rechts, oder tippen", W / 2, 600, 15, "#5a678c", "center", "normal"); text("P: Pause   M: Ton   N: Musik   U: Zug zurück", W / 2, 628, 15, "#5a678c", "center", "normal"); return;
+    text("Start: 1 oder 2, Stufe: links oder rechts, oder tippen", W / 2, 600, 15, "#5a678c", "center", "normal"); text("P: Pause   M: Ton   N: Musik   U: Zug zurück   H: Analyse", W / 2, 628, 15, "#5a678c", "center", "normal"); return;
   }
   box(0, 0, W, BAR, "#fffaf0"); const over = state === "over";
   [0, 1].forEach(p => { const x = p ? W - 16 : 16, s = p ? -1 : 1; if (state === "play" && turn === p) rr(p ? W - 262 : 6, 5, 256, BAR - 10, 9, "#ffe3a8"); badge(x + s * 14, BAR / 2, 14, p); text(nameOf(p), x + s * 38, 31, 20, p ? "#8a5c08" : TEAMS[0].dark, p ? "right" : "left"); text(`${wins[p]} ${wins[p] === 1 ? "Sieg" : "Siege"}`, x + s * 230, 30, 16, "#24304f", p ? "left" : "right"); });
   text(over ? "Runde vorbei" : players === 2 ? `${TEAMS[turn].name} ist dran` : turn ? "Der Computer überlegt" : "Du bist dran", W / 2, 24, 19); text(`${players === 1 ? LEVELS[level].name + "   " : ""}P: Pause   Ton ${muted ? "aus" : "an"}: M   Musik ${musicOn ? "an" : "aus"}: N`, W / 2, 40, 12, "#5a678c", "center", "normal");
   if (state === "play" && pieces.length >= (players === 2 ? 1 : 2)) { g.globalAlpha = myTurn() ? 0.92 : 0.4; button(BTN.undo, touchMode ? "Zurück" : "U: Zurück", "#24304f"); g.globalAlpha = 1; }
+  if (state === "play" && isHuman(turn)) { button(BTN.hint, touchMode ? "Analyse" : "H: Analyse", hintOn ? "#23824b" : "#24304f"); analysis(); }
   if (over && counted && counted < 5 && overT < 2.6) { const n = ["Eins", "Zwei", "Drei", "Vier!"][counted - 1]; g.font = `bold 62px ${FONT}`; g.textAlign = "center"; g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "#24304f"; g.strokeText(n, W / 2, 118); text(n, W / 2, 118, 62, "#fff"); }
   if (state === "pause" || over && overT > (result.p < 0 ? 1 : 2.6)) { // stays above the board, so the four winners can be seen
     if (state === "pause") box(0, BAR, W, H - BAR, "rgba(24,34,70,.45)"); rr(400, 54, 400, 112, 14, "#fffaf0"); BTN.menu.y = BTN.again.y = 116;
