@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vier Gewinnt 3D</title>
+<style>
+  html,body{margin:0;height:100%;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  body{display:flex;align-items:center;justify-content:center}
+  canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="v" aria-hidden="true"></canvas>
+<canvas id="c" aria-label="Vier Gewinnt 3D auf dem Marktplatz von Stendal für eine oder zwei Personen. Zum Starten 1 oder 2 drücken."></canvas>
+<small>v1.0</small>
+<script>
+"use strict";
+const W = 1200, BAR = 46, MH = 740, H = BAR + MH, TAU = Math.PI * 2;
+const cv = document.getElementById("c");
+let g = cv.getContext("2d");
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
+
+/* ---------- sound ---------- */
+let ac = null, muted = false;
+function wakeAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); loadVoice(); } catch (e) {} }
+function tone(f0, f1, dur, type, vol, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(a).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+let voice = null, hushUntil = 0; // the spoken words from SPOKEN at the end of this file
+function loadVoice() { voice = voice || SPOKEN.map(s => ac.decodeAudioData(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer).catch(() => null)); }
+function say(i, vol = 0.45, hush = false) { // hush: the music steps back while the words are heard
+  if (!ac || muted || !voice) return;
+  voice[i].then(b => { if (!b || muted) return; const o = ac.createBufferSource(), a = ac.createGain(); o.buffer = b; a.gain.value = vol; o.connect(a).connect(ac.destination); o.start(); if (hush) hushUntil = ac.currentTime + b.duration + 0.15; });
+}
+const bell = (f, d = 0, v = 0.08) => { tone(f, f, 0.9, "sine", v, d); tone(f * 2.76, f * 2.76, 0.4, "sine", v * 0.35, d); };
+const sfx = {
+  go: () => { bell(880); bell(1109, 0.12); }, tick: () => tone(520, 480, 0.04, "triangle", 0.03), no: () => tone(150, 90, 0.18, "square", 0.04),
+  drop: () => tone(700, 260, 0.22, "sine", 0.03), knock: k => { tone(190, 90, 0.09, "square", 0.05 * k); tone(820, 500, 0.05, "triangle", 0.09 * k); }, // wood on wood
+  undo: () => tone(260, 640, 0.2, "sine", 0.04), clear: () => { for (let i = 0; i < 9; i++) tone(rand(150, 260), 80, 0.09, "square", 0.02, i * 0.06); },
+  draw: () => { bell(523); bell(494, 0.18); bell(440, 0.36); }, end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
+};
+
+/* ---------- music: "Morgen kommt der Weihnachtsmann" (a traditional tune) as a polka, scheduled a moment ahead, step by step ---------- */
+const CHORDS = { F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
+const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenths
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8],
+  ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8], ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8],
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8]
+];
+const CHORUS = VERSE.map(([ch, ...n]) => { const o = [ch]; for (let i = 0; i < n.length; i += 2) if (n[i + 1] === 4) o.push(n[i], 2, n[i], 1, n[i] + (i ? -2 : 2) + (n[i] + (i ? -2 : 2) === 71 || n[i] + (i ? -2 : 2) === 63 || n[i] + (i ? -2 : 2) === 68 ? 1 : 0), 1); else o.push(n[i], n[i + 1]); return o; }); // the same tune with quick steps in between
+const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
+const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+let bus = null, beat = 0, nextBeat = 0, musicOn = true; // N turns the music off and on
+function note(m, t, dur, type, vol, cents = 0) {
+  const o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + 0.025); a.gain.setValueAtTime(vol, t + dur * 0.7); a.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(a).connect(bus); o.start(t); o.stop(t + dur);
+}
+function playMusic() {
+  if (!ac || ac.state !== "running") return;
+  if (!bus) { bus = ac.createGain(); bus.gain.value = 0; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; bus.connect(f).connect(ac.destination); }
+  const on = musicOn && !muted && state !== "pause";
+  bus.gain.setTargetAtTime(on ? (ac.currentTime < hushUntil ? 0.2 : 1) : 0, ac.currentTime, on ? 0.06 : 0.03);
+  if (!on) return;
+  nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
+  while (nextBeat < ac.currentTime + 0.2) {
+    const len = 15 / (filled > 30 ? 132 : 112), b = BEATS[beat % BEATS.length];
+    if (b.note) {
+      const dur = b.note[1] * len * 0.9; for (const d of [-7, 7]) note(b.note[0], nextBeat, dur, "sawtooth", 0.028, d); // two reeds, like an accordion
+      if (b.crew) for (const d of [-12, 12]) note(b.note[0] + d, nextBeat, dur, "triangle", 0.03, d); // everybody joins in the second time
+    }
+    if (b.i % 4 === 0) { note(b.ch[0] + (b.i ? 7 : 0), nextBeat, len * 3, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.12); } // bass and a stamping boot
+    else if (b.i % 4 === 2) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.028);
+    beat++; nextBeat += len;
+  }
+}
+
+/* ---------- the board: 7 columns, 6 rows, and the 69 ways to get four in a row ---------- */
+const COLS = 7, ROWS = 6, CELL = 18, FOOT = 13, DROP = FOOT + ROWS * CELL + 13;
+const TEAMS = [{ name: "Rot", main: "#c42f3a", dark: "#8c1f2a" }, { name: "Gold", main: "#eab13a", dark: "#a8720f" }];
+const colX = c => (c - (COLS - 1) / 2) * CELL, rowY = r => FOOT + (r + 0.5) * CELL;
+const LINES = []; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (c + 3 * a >= 0 && c + 3 * a < COLS && r + 3 * b < ROWS) LINES.push([0, 1, 2, 3].map(k => c + k * a + (r + k * b) * COLS));
+const THROUGH = Array.from({ length: COLS * ROWS }, (_, i) => LINES.flatMap((l, k) => l.includes(i) ? [k] : []));
+const WORTH = [0, 1, 6, 28, 0], ORDER = [3, 2, 4, 1, 5, 0, 6];
+const height = new Int8Array(COLS), count = [new Int8Array(LINES.length), new Int8Array(LINES.length)];
+let filled = 0, score = 0; // score: how good the board looks for Rot
+function put4(c, p) { // returns true if this slice completes four in a row
+  const mine = count[p], other = count[1 - p], sign = p ? -1 : 1; let won = false;
+  for (const l of THROUGH[c + height[c] * COLS]) { if (!other[l]) score += sign * (WORTH[mine[l] + 1] - WORTH[mine[l]]); else if (!mine[l]) score += sign * WORTH[other[l]]; if (++mine[l] === 4) won = true; }
+  height[c]++; filled++; return won;
+}
+function take4(c, p) {
+  const mine = count[p], other = count[1 - p], sign = p ? -1 : 1; height[c]--; filled--;
+  for (const l of THROUGH[c + height[c] * COLS]) { mine[l]--; if (!other[l]) score -= sign * (WORTH[mine[l] + 1] - WORTH[mine[l]]); else if (!mine[l]) score -= sign * WORTH[other[l]]; }
+}
+function worth(c, p, depth, low, high) { // value of a move for p, looking depth moves further
+  if (put4(c, p)) { take4(c, p); return 10000 + depth; } // rather win soon than late
+  let v = 0; if (filled < COLS * ROWS) { if (!depth) v = p ? -score : score; else { v = -Infinity; for (const n of ORDER) if (height[n] < ROWS) { v = Math.max(v, worth(n, 1 - p, depth - 1, Math.max(v, -high), -low)); if (v >= -low) break; } v = -v; } }
+  take4(c, p); return v;
+}
+
+/* ---------- the game ---------- */
+const LEVELS = [{ name: "Leicht", look: 1, slip: 0.25 }, { name: "Normal", look: 3, slip: 0.04 }, { name: "Schwer", look: 8, slip: 0 }]; // how many moves the computer looks ahead, and how often it is careless
+let state = "title", players = 1, time = 0, turn = 0, starter = 0, wins = [0, 0], draws = 0, pieces = [], loose = [], bits = [], falling = null, result = null, overT = 0, counted = 0, pick = 3, handX = 0, plan = null, clearT = 0, level = 1;
+try { level = clamp(Math.round(+(localStorage.getItem("viergewinnt3d.level") ?? 1)) || 0, 0, 2); } catch (e) {}
+function setLevel(l) { level = clamp(l, 0, 2); try { localStorage.setItem("viergewinnt3d.level", level); } catch (e) {} }
+const isHuman = p => players === 2 || p === 0, myTurn = () => state === "play" && !falling && clearT <= 0 && isHuman(turn);
+const nameOf = p => players === 2 ? TEAMS[p].name : p ? "Computer" : "Du";
+function newRound() { // the old slices fall out at the bottom
+  if (pieces.length) { loose = pieces.map(q => ({ ...q, vy: 0, wait: q.r * 0.05 + rand(0, 0.12) })); clearT = 0.9; sfx.clear(); }
+  pieces = []; bits = []; height.fill(0); count.forEach(q => q.fill(0)); filled = score = 0; falling = result = plan = null; overT = counted = 0; turn = starter; pick = 3; state = "play";
+}
+function startGame(n) { players = n; wins = [0, 0]; draws = 0; starter = 0; newRound(); sfx.go(); }
+function next() { if (state === "pause") state = "play"; else if (state === "over" && overT > 1) { starter = 1 - starter; newRound(); } }
+function menu() { state = "title"; pieces = []; loose = []; bits = []; falling = result = plan = null; }
+const togglePause = () => { state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
+function drop(c) {
+  if (height[c] >= ROWS) { sfx.no(); return; }
+  const r = height[c], won = put4(c, turn); handX = colX(c); pick = c;
+  falling = { c, r, p: turn, y: DROP, vy: 0, a: 0, won }; pieces.push(falling); plan = null; sfx.drop();
+}
+function undo() { // back to the last own move
+  const n = players === 2 ? 1 : 2; if (!myTurn() || pieces.length < n) return;
+  for (let i = 0; i < n; i++) { const q = pieces.pop(); take4(q.c, q.p); turn = q.p; loose.push({ ...q, vy: 90, wait: 0, up: true }); } sfx.undo();
+}
+function think(dt) { // one column per frame, so the picture keeps moving
+  const L = LEVELS[level]; plan = plan || { i: 0, t: 0, best: -Infinity, c: -1, wait: rand(0.55, 0.95), slip: Math.random() < L.slip }; plan.t += dt;
+  if (plan.i < COLS) {
+    const c = ORDER[plan.i++]; if (height[c] >= ROWS) return;
+    const v = plan.slip ? Math.random() : filled < 2 && L.look > 4 ? -Math.abs(c - 3) : worth(c, turn, L.look, plan.best - 1, Infinity); if (v > plan.best || v === plan.best && L.look < 4 && Math.random() < 0.4) { plan.best = v; plan.c = c; }
+  } else { pick = plan.c; if (plan.t > plan.wait && Math.abs(handX - colX(plan.c)) < 1) drop(plan.c); }
+}
+function settle() {
+  const f = falling; falling = null;
+  if (f.won) {
+    const l = LINES.filter((l, k) => count[f.p][k] === 4), row = l[0].map(i => [i % COLS, Math.floor(i / COLS)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    result = { p: f.p, row, all: new Set(l.flat()) }; wins[f.p]++; state = "over";
+  } else if (filled === COLS * ROWS) { result = { p: -1, row: [], all: new Set() }; draws++; state = "over"; sfx.draw(); }
+  else turn = 1 - turn;
+}
+const lit = q => result && result.p >= 0 && (counted > 3 ? result.all.has(q.c + q.r * COLS) : result.row.slice(0, counted).some(([c, r]) => c === q.c && r === q.r));
+function update(dt) {
+  if (state === "pause") return;
+  time += dt; clearT = Math.max(0, clearT - dt);
+  for (const q of loose) { if ((q.wait -= dt) > 0) continue; if (q.up) { q.y += q.vy * dt; q.vy += 500 * dt; } else { q.vy -= 430 * dt; q.y += q.vy * dt; if (q.y < 4 && !q.gone) { q.gone = true; for (let i = 0; i < 6; i++) bits.push({ x: colX(q.c), y: 3, z: rand(-6, 6), vx: rand(-50, 50), vy: rand(20, 70), vz: rand(-40, 40), t: rand(0.4, 0.8), c: [1, 1, 1] }); } } }
+  loose = loose.filter(q => !q.gone && q.y < 190);
+  for (const b of bits) { b.t -= dt; b.vy -= 130 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } bits = bits.filter(b => b.t > 0);
+  handX += (colX(pick) - handX) * Math.min(1, dt * 14);
+  if (falling) {
+    const f = falling, to = rowY(f.r); f.vy -= 430 * dt; f.y += f.vy * dt;
+    if (f.y <= to) { f.y = to; if (f.vy < -45) sfx.knock(Math.min(1, -f.vy / 260)); f.vy *= -0.27; if (f.vy < 16) settle(); }
+  } else if (state === "play" && clearT <= 0 && !isHuman(turn)) think(dt);
+  if (state === "over") {
+    overT += dt;
+    if (result.p >= 0 && counted < 4 && overT > 0.25 + counted * 0.55) { // eins, zwei, drei, and the fourth one wins
+      const [c, r] = result.row[counted]; if (counted < 3) { say(counted, 0.5, true); bell(660 + counted * 110, 0, 0.04); } else if (isHuman(result.p)) sfx.end(); else say(3, 0.6, true); counted++;
+      const col = rgb(TEAMS[result.p].main); for (let i = 0; i < (counted > 3 ? 90 : 14); i++) { const a = rand(0, TAU), v = rand(30, counted > 3 ? 130 : 60); bits.push({ x: colX(c), y: rowY(r), z: 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v + 30, vz: rand(0, 60), t: rand(0.6, 1.5), c: i % 3 ? col : [1, 0.95, 0.75] }); }
+    }
+  }
+}
+
+/* ---------- input ---------- */
+let touchMode = false, shownVP = null;
+const move = d => { if (myTurn()) { pick = clamp(pick + d, 0, COLS - 1); sfx.tick(); } }, release = () => { if (myTurn()) drop(pick); };
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Enter") e.preventDefault();
+  wakeAudio(); const left = e.code === "ArrowLeft" || e.code === "KeyA", right = e.code === "ArrowRight" || e.code === "KeyD";
+  if (state === "play" && (left || right)) { move(left ? -1 : 1); return; } if (e.repeat) return; touchMode = false;
+  if (e.code === "KeyM") muted = !muted; if (e.code === "KeyN") musicOn = !musicOn;
+  if (e.code === "Escape") { if (state === "play") state = "pause"; else menu(); return; }
+  if (e.code === "KeyP") { togglePause(); return; }
+  if (state === "title") { if (e.key === "1" || e.key === "2") startGame(+e.key); else if (left) setLevel(level - 1); else if (right) setLevel(level + 1); return; }
+  const go = /^(Space|Enter|NumpadEnter)$/.test(e.code);
+  if (state !== "play") { if (go) next(); return; }
+  if (go || e.code === "ArrowDown" || e.code === "KeyS") release(); else if (e.code === "KeyU") undo(); else if (/^[1-7]$/.test(e.key) && myTurn()) drop(+e.key - 1);
+});
+addEventListener("blur", () => { if (state === "play") state = "pause"; });
+const BTN = { one: { x: 385, y: 470, w: 205, h: 54 }, two: { x: 610, y: 470, w: 205, h: 54 }, menu: { x: 615, y: 0, w: 150, h: 40 }, again: { x: 435, y: 0, w: 165, h: 40 }, undo: { x: W - 150, y: H - 62, w: 130, h: 42 } };
+const LEVEL_BTN = LEVELS.map((l, i) => ({ x: 385 + i * 147, y: 536, w: 136, h: 34 }));
+const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+const spot = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+function columnAt(p) { // the column under the pointer, or -1 beside the board
+  if (!shownVP || p.y < BAR || p.y > H - 40) return -1;
+  const at = x => { const q = [x, 70, 0, 1], w = [0, 1, 2, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return (w[0] / w[3] + 1) / 2 * W; }, a = at(colX(-0.5)), b = at(colX(COLS - 0.5)), c = Math.floor((p.x - a) / (b - a) * COLS); return c >= 0 && c < COLS ? c : -1;
+}
+cv.addEventListener("pointermove", e => { if (e.pointerType === "touch" || !myTurn()) return; const c = columnAt(spot(e)); if (c >= 0) pick = c; });
+cv.addEventListener("pointerdown", e => {
+  e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch";
+  if (state === "title") { LEVEL_BTN.forEach((b, i) => { if (inside(p, b)) setLevel(i); }); if (inside(p, BTN.one)) startGame(1); else if (inside(p, BTN.two)) startGame(2); return; }
+  if (state !== "play") { if (state === "over" && overT < (result.p < 0 ? 1 : 2.6)) return; if (inside(p, BTN.menu)) menu(); else if (inside(p, BTN.again)) next(); return; }
+  if (p.y < BAR && Math.abs(p.x - W / 2) < 170) { togglePause(); return; } if (inside(p, BTN.undo)) { undo(); return; }
+  const c = columnAt(p); if (c >= 0 && myTurn()) drop(c);
+});
+
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); }
+function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
+
+const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
+const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
+const WHEEL = { r: 62, y: 80, a: 0.75 };
+
+/* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
+const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
+const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
+const FOG = [0.30, 0.36, 0.58];
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float;\n" + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return new Proxy({ p }, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) });
+}
+const solid = program(`layout(location=0) in vec3 pos; layout(location=1) in vec4 col; uniform mat4 vp, model; uniform vec3 cam; out vec3 rel; out vec4 c;
+  void main(){ vec4 w = model * vec4(pos, 1.); rel = w.xyz - cam; c = col; gl_Position = vp * w; }`,
+`in vec3 rel; in vec4 c; uniform vec3 fog; uniform float alpha, fogK; out vec4 o;
+  void main(){ vec3 n = normalize(cross(dFdx(rel), dFdy(rel))); if (dot(n, rel) > 0.) n = -n;
+    vec3 lit = c.rgb * (mix(vec3(.34,.35,.52), vec3(.62,.69,.92), .5 + .5 * n.y) + vec3(.5,.46,.4) * max(dot(n, normalize(vec3(-.45,.75,.5))), 0.));
+    float f = 1. - exp(-pow(length(rel) * fogK, 1.6)); o = vec4(mix(mix(lit, c.rgb, c.a), fog, f * (1. - .45 * c.a)), alpha); }`);
+const spark = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 col; layout(location=2) in float size; uniform mat4 vp; uniform float px; out vec3 c;
+  void main(){ gl_Position = vp * vec4(pos, 1.); float w = max(gl_Position.w, 1.); gl_PointSize = clamp(size * px / w, 1., 220.); c = col * exp(-w * .0011); }`,
+`in vec3 c; out vec4 o; void main(){ float d = max(0., 1. - 2. * length(gl_PointCoord - .5)); o = vec4(c * (d * d * .8 + smoothstep(.55, .8, d)), 1.); }`);
+
+class Mesh {
+  constructor() { this.d = []; this.t = [0, 0, 0, 1, 0, 1]; }
+  at(x, y, z, a, fn, sy = 1) { const o = this.t; this.t = [x, y, z, Math.cos(a), Math.sin(a), sy]; fn(this); this.t = o; return this; }
+  v(p, c, e) { const [x, y, z, k, s, sy] = this.t; this.d.push(x + p[0] * k - p[2] * s, y + p[1] * sy, z + p[0] * s + p[2] * k, c[0], c[1], c[2], e); }
+  tri(a, b, c, col, e = 0) { col = rgb(col); this.v(a, col, e); this.v(b, col, e); this.v(c, col, e); }
+  quad(a, b, c, d, col, e = 0) { this.tri(a, b, c, col, e); this.tri(a, c, d, col, e); }
+  box(x, y, z, w, h, d, col, e = 0, top = col) {
+    const X = [x - w / 2, x + w / 2], Y = [y, y + h], Z = [z - d / 2, z + d / 2], p = (i, j, k) => [X[i], Y[j], Z[k]];
+    this.quad(p(0,0,0), p(1,0,0), p(1,1,0), p(0,1,0), col, e); this.quad(p(0,0,1), p(1,0,1), p(1,1,1), p(0,1,1), col, e);
+    this.quad(p(0,0,0), p(0,0,1), p(0,1,1), p(0,1,0), col, e); this.quad(p(1,0,0), p(1,0,1), p(1,1,1), p(1,1,0), col, e);
+    this.quad(p(0,1,0), p(1,1,0), p(1,1,1), p(0,1,1), top, e); this.quad(p(0,0,0), p(1,0,0), p(1,0,1), p(0,0,1), col, e);
+  }
+  tube(x, y, z, r1, r2, h, n, col, e = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) / n * TAU, b = (i + 1.5) / n * TAU, p = (t, r, q) => [x + Math.cos(t) * r, q, z + Math.sin(t) * r];
+      this.quad(p(a, r1, y), p(b, r1, y), p(b, r2, y + h), p(a, r2, y + h), col, e); if (r2 > 0) this.tri(p(a, r2, y + h), p(b, r2, y + h), [x, y + h, z], col, e);
+    }
+  }
+  ball(x, y, z, r, col, e = 0) {
+    const p = (i, j) => { const a = i / 8 * TAU, b = j / 5 * Math.PI; return [x + r * Math.sin(b) * Math.cos(a), y + r * Math.cos(b), z + r * Math.sin(b) * Math.sin(a)]; };
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), col, e);
+  }
+  roof(x, y, z, w, h, d, col, wall) { // ridge runs along z
+    const l = x - w / 2, r = x + w / 2, f = z + d / 2, b = z - d / 2, t = y + h;
+    this.quad([l, y, b], [l, y, f], [x, t, f], [x, t, b], col); this.quad([r, y, b], [r, y, f], [x, t, f], [x, t, b], col);
+    this.tri([l, y, f], [r, y, f], [x, t, f], wall || col); this.tri([l, y, b], [r, y, b], [x, t, b], wall || col);
+  }
+  beam(a, b, w, col, e = 0) {
+    const d = b.map((q, i) => q - a[i]), l = Math.hypot(...d) || 1, u = d.map(q => q / l), s = Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let m = cr(u, s); const ml = Math.hypot(...m); m = m.map(q => q / ml * w / 2); const n = cr(u, m), o = (p, i, j) => p.map((q, k) => q + m[k] * i + n[k] * j);
+    for (const [i, j, k, q] of [[1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1], [-1, 1, 1, 1]]) this.quad(o(a, i, j), o(a, k, q), o(b, k, q), o(b, i, j), col, e);
+  }
+  done() {
+    this.n = this.d.length / 7; this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.d), gl.STATIC_DRAW); this.d = null;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    return this;
+  }
+}
+const make = fn => { const m = new Mesh(); fn(m); return m.done(); };
+
+/* ---------- buildings and figures from Rolandspurt 3D ---------- */
+const WARM = "#ffd98a", SNOW = "#e8effc", bulbs = [];
+const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
+function roland3(m, x, z) { // the Roland of Stendal with his raised sword, looking west to the road
+  const stone = "#cfc6b4", dark = "#8d8676", gold = "#ffd166"; m.box(x, 0, z, 26, 4, 26, "#9aa2b8", 0, SNOW); m.box(x, 4, z, 17, 10, 17, "#b9b0a0", 0, SNOW);
+  for (const s of [-1, 1]) { m.tube(x, 14, z + s * 4, 2.6, 3.4, 22, 8, stone); m.box(x - 2, 14, z + s * 4, 8, 2.6, 4.6, dark); m.tube(x, 24, z + s * 4, 3.7, 3.7, 3, 8, dark); }
+  m.tube(x, 34, z, 8.6, 6.6, 8, 10, dark); m.tube(x, 41, z, 6.6, 8.4, 16, 10, stone); m.tube(x, 41, z, 7.2, 7.2, 2, 10, gold, 0.4); m.tube(x, 57, z, 8.4, 3, 3, 10, stone);
+  m.ball(x, 64, z, 5, "#e2d8c4"); m.ball(x + 1.6, 65, z, 5.6, "#7a5a3c"); for (const s of [-1, 1]) { m.ball(x, 61.5, z + s * 4.6, 2.6, "#7a5a3c"); m.box(x - 4.8, 64.4, z + s * 1.8, 0.8, 1.1, 1.1, "#1d2340"); } m.box(x - 5, 61, z, 0.8, 0.8, 2.6, "#8b4a40"); // curls and face
+  m.beam([x, 55, z - 8], [x - 5, 45, z - 13], 4.4, stone); m.beam([x - 5, 45, z - 13], [x - 11, 50, z - 12], 4, stone); m.beam([x - 11, 46, z - 12], [x - 11, 96, z - 12], 2, "#eef3ff", 0.45); m.beam([x - 11, 53, z - 17], [x - 11, 53, z - 7], 1.8, gold, 0.6); m.ball(x - 11, 45, z - 12, 1.8, gold, 0.6);
+  m.beam([x, 55, z + 8], [x - 6, 44, z + 12], 4.4, stone); m.box(x - 8, 36, z + 11, 2, 16, 15, "#e6dcc4", 0.2); m.quad([x - 9, 36, z + 3.5], [x - 9, 36, z + 18.5], [x - 9, 27, z + 11], [x - 9, 27, z + 11], "#e6dcc4", 0.2); m.box(x - 8, 50.6, z + 11, 3, 1.6, 16, gold, 0.5); m.ball(x - 9, 43, z + 11, 3, gold, 0.5);
+  m.tube(x, 69, z, 4.6, 0, 9, 8, "#c42f3a"); m.tube(x, 68.4, z, 5.4, 5.4, 1.8, 8, "#fff"); m.ball(x, 78.5, z, 1.6, "#fff");
+}
+function dom3(m, x, z) { // cathedral of St. Nikolaus: two sturdy towers, a long nave and its medieval stained glass
+  const brick = "#9c4a38", band = "#d8b08c", GLASS = ["#4f8fff", "#ff5a5a", "#ffc93c", "#4fd08a", "#b57bff"];
+  m.box(x, 0, z - 42, 38, 50, 66, brick); m.roof(x, 50, z - 42, 42, 32, 68, SNOW, brick); m.tube(x, 72, z - 42, 3, 2.4, 14, 8, brick); m.tube(x, 86, z - 42, 3.4, 0, 18, 8, "#5fa593");
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const c = z - 18 - i * 12; for (let r = 0; r < 6; r++) for (const e of [-1, 1]) m.box(x + s * 19, 11 + r * 5, c + e * 1.7, 1.4, 4.4, 2.9, GLASS[(i * 2 + r + (e > 0 ? 3 : 0)) % 5], 0.95); m.box(x + s * 20, 0, c + 6, 5, 42, 2.4, brick, 0, SNOW); }
+  m.box(x, 0, z, 16, 62, 22, brick); m.roof(x, 62, z, 18, 14, 22, SNOW, brick);
+  for (const s of [-1, 1]) { const c = x + s * 17; m.box(c, 0, z, 20, 92, 24, brick); for (const y of [30, 58, 90]) m.box(c, y, z, 21.4, 2, 25.4, band); for (const y of [36, 64]) for (const e of [-4.5, 4.5]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 12, 4, 17, 1.6, WARM, 0.85); m.box(c + s * 10, y, z + e, 1.6, 17, 4, WARM, 0.85); } m.tube(c, 92, z, 16, 0, 34, 4, "#5fa593"); m.ball(c, 127, z, 1.7, "#ffd166", 0.8); }
+  m.box(x, 0, z + 11, 9, 19, 2, band); m.box(x, 0, z + 11.6, 6, 16, 2, "#4a2e20"); for (let r = 0; r < 5; r++) for (const e of [-1, 0, 1]) m.box(x + e * 3.4, 26 + r * 5, z + 11, 2.9, 4.4, 1.6, GLASS[(r * 2 + e + 1) % 5], 0.95);
+}
+function marien3(m, x, z) { // Marienkirche: brick hall church with two slender spires and its clock
+  const brick = "#a5503c", copper = "#5fa593", band = "#e0bd97"; m.box(x, 0, z - 34, 46, 46, 52, brick); m.roof(x, 46, z - 34, 50, 34, 54, SNOW, brick);
+  for (const s of [-1, 1]) for (const q of [-52, -40, -28, -16]) { m.box(x + s * 23, 10, z + q, 1.8, 27, 5.5, WARM, 0.9); m.box(x + s * 24, 0, z + q + 6, 4, 38, 2, brick, 0, SNOW); }
+  m.box(x, 0, z, 12, 80, 18, brick); m.box(x, 80, z, 12, 2, 18, band);
+  for (const s of [-1, 1]) { const c = x + s * 13; m.box(c, 0, z, 17, 98, 20, brick); for (const y of [26, 52, 76, 97]) m.box(c, y, z, 18.4, 1.8, 21.4, band); for (const y of [32, 58, 81]) { for (const e of [-3.4, 3.4]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 10, 3.2, 13, 1.6, WARM, 0.88); m.box(c + s * 8.5, y, z + e, 1.6, 13, 3.2, WARM, 0.88); } }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) m.tube(c + a * 7, 98, z + b * 8, 2, 0, 15, 6, copper); m.tube(c, 98, z, 10.5, 0, 66, 8, copper); m.ball(c, 165, z, 1.7, "#ffd166", 0.8); }
+  m.tube(x, 82, z, 4, 0, 24, 8, copper); m.box(x, 0, z + 9.6, 8, 17, 2, "#4a2e20"); // the clock
+  m.at(x, 0, z, 0, q => { q.box(0, 40, 9.6, 14, 14, 1.2, "#1d3f7a", 0.4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 46.4 + Math.sin(a) * 5.4, 10.4, 1.4, 1.4, 1, "#ffd166", 1); } q.box(0, 47, 10.6, 1.1, 4.8, 1, "#ffd166", 1); q.box(1.7, 46.4, 10.6, 3.8, 1.1, 1, "#ffd166", 1); });
+}
+function pine3(m, x, z, s) {
+  m.tube(x, 0, z, 2.2 * s, 2 * s, 7 * s, 5, "#5c4033");
+  for (let i = 0; i < 3; i++) { const r = (14 - i * 3.4) * s, y = (6 + i * 10) * s; m.tube(x, y, z, r, 0, 18 * s, 8, "#2a6b58"); m.tube(x, y + 9.2 * s, z, r * 0.53, 0, 9.5 * s, 8, SNOW); }
+}
+const VAULT = [[-42, 30], [-39, 42], [-30, 52], [-16, 59], [0, 63], [16, 59], [30, 52], [39, 42], [42, 30]]; // pointed arch, wide enough for the road
+function gate3(m) { // Uenglinger Tor: the road runs through a square brick gate with corner turrets and a round tower on top. Front faces local +z
+  const brick = "#a5503a", dark = "#7c382f", white = "#efe4d2", tile = "#b8523c", end = -100, mid = end / 2;
+  const arch = fn => { for (let i = 0; i < 8; i++) fn(VAULT[i], VAULT[i + 1]); };
+  const rib = (z, k, w, c) => { arch((a, b) => m.beam([a[0] * k, a[1] * k, z], [b[0] * k, b[1] * k, z], w, c)); for (const s of [-1, 1]) m.box(s * 41, 0, z, 2.4, 30, 4, c); };
+  for (const z of [0, end]) arch((a, b) => m.quad([a[0], a[1], z], [b[0], b[1], z], [b[0], 78, z], [a[0], 78, z], brick)); rib(0.5, 1, 3.4, white); rib(end - 0.5, 1, 3.4, white); for (let i = 0; i < 5; i++) rib(-14 - i * 18, 0.985, 2.2, "#c08d75");
+  arch((a, b) => m.quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], end], [a[0], a[1], end], "#8d5146")); m.box(0, 78, mid, 152, 3, 100 + 3, dark, 0, SNOW);
+  for (const s of [-1, 1]) {
+    const x = s * 59; m.box(x, 0, mid, 34, 78, 100, brick); m.quad([s * 36, 0.2, 0], [s * 43, 0.2, 0], [s * 43, 0.2, end], [s * 36, 0.2, end], "#8f7b70");
+    for (const [z, f] of [[0, 1], [end, -1]]) for (const y of [18, 42]) { m.box(x, y - 4, z, 34, 1.6, 2, white); for (const q of [-10.5, -3.5, 3.5, 10.5]) { m.box(x + q, y, z, 4.6, 14, 1.4, white, 0.15); m.box(x + q, y + 14, z, 2.4, 3, 1.4, white, 0.15); if ((q > 0) === (y > 20)) m.box(x + q, y + 2, z + f * 0.3, 2.6, 9, 1.6, WARM, 0.95); } }
+    for (const y of [14, 38, 62]) m.box(s * 76, y, mid, 1.6, 1.8, 100, white); for (let i = 0; i < 6; i++) for (const y of [20, 44]) m.box(s * 76, y, -10 - i * 16, 1.6, 12, 5, i % 2 ? WARM : white, i % 2 ? 0.9 : 0.15);
+    for (const z of [-7, end + 7]) { m.tube(s * 68, 62, z, 5, 9, 8, 10, dark); m.tube(s * 68, 70, z, 9, 9, 24, 10, brick); m.tube(s * 68, 90, z, 9.8, 9.8, 2, 10, white); m.tube(s * 68, 94, z, 10.4, 0, 24, 10, tile); m.ball(s * 68, 118, z, 1.5, "#ffd166", 0.8); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; m.box(s * 68 + Math.cos(a) * 8.8, 77, z + Math.sin(a) * 8.8, 2.4, 7, 2.4, WARM, 0.9); } }
+  }
+  for (const z of [0, end]) { m.box(0, 66, z, 152, 1.8, 2.4, white); for (let k = 0; k < 9; k++) m.box(-52 + k * 13, 81, z, 7, 7, 4, brick, 0, SNOW); for (let k = 0; k < 11; k++) m.box(-50 + k * 10, 69, z, 5, 6, 1.6, k % 2 ? white : WARM, k % 2 ? 0.15 : 0.9); }
+  m.tube(0, 81, mid, 35, 34, 34, 20, brick); for (const y of [86, 112]) m.tube(0, y, mid, 35.8, 35.8, 2, 20, white); m.tube(0, 115, mid, 37, 37, 3, 20, dark); // the round tower with its battlements
+  for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU, c = Math.cos(a), s = Math.sin(a); m.box(c * 33.6, 91, mid + s * 33.6, 5, 15, 5, k % 2 ? WARM : white, k % 2 ? 0.95 : 0.15); m.box(c * 33.5, 118, mid + s * 33.5, 7, 8, 7, brick, 0, SNOW); }
+  m.tube(0, 118, mid, 25, 0, 34, 16, tile); m.ball(0, 153, mid, 2.4, "#ffd166", 1);
+}
+function kneipe3(m, b) {
+  m.box(0, 0, 0, 58, 42, 40, b.c); m.roof(0, 42, 0, 60, 34, 38, SNOW, b.c);
+  for (const f of [-1, 1]) {
+    const z = f * 20;
+    for (let i = 0; i < 4; i++) m.box(0, 42 + i * 9, z, 54 - i * 14, 9, 3.5, b.c, 0, SNOW), m.box(0, 50.4 + i * 9, z, 55 - i * 14, 1.4, 4.4, SNOW);
+    m.box(0, 78, z, 10, 5, 3.5, b.c, 0, SNOW);
+    for (const x of [-20, -7, 7, 20]) m.box(x, 28, z, 8, 10, 2.4, WARM, 0.95); for (const x of [-9, 9]) m.box(x, 46, z, 7, 9, 5, WARM, 0.95);
+    for (const x of [-19, 19]) { m.box(x, 7, z, 16, 13, 2.4, "#4a2e20"); m.box(x, 8.5, z, 13, 10, 3.4, WARM, 0.95); m.box(x, 8, z, 1.2, 11, 4.2, "#4a2e20"); }
+    m.box(0, 0, z, 14, 20, 3.4, "#4a2e20"); m.box(0, 0, z, 10, 17, 4.4, "#8a5a33"); m.box(0, 22, z + f * 3, 58, 2.5, 6, "#2c6a4b");
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.ball(Math.cos(a) * 5, 64 + Math.sin(a) * 5, z + f * 2.4, 1.7, i % 3 ? "#2f8f5b" : "#e23d3d"); }
+    // beer glass sign and barrel tables
+    m.box(f * 34, 38, z, 12, 1.6, 1.6, "#33324a"); m.tube(f * 38, 19, z, 3, 3.4, 13, 8, "#ffc93c", 0.75); m.tube(f * 38, 32, z, 3.7, 3.5, 4, 8, "#fff", 0.6);
+    for (const x of [-34, 36]) { m.tube(x, 0, z + f * 8, 5, 5, 11, 9, "#8a5a33"); m.tube(x, 4, z + f * 8, 5.4, 5.4, 1.5, 9, "#33324a"); m.tube(x, 11, z + f * 8, 1.3, 1.5, 5, 7, "#ffc93c", 0.75); m.tube(x, 16, z + f * 8, 1.6, 1.6, 1.4, 7, "#fff", 0.6); }
+  }
+  for (const s of [-1, 1]) for (const z of [-9, 9]) for (const y of [8, 27]) m.box(s * 29, y, z, 2, 11, 9, WARM, 0.95);
+  m.box(17, 50, 0, 8, 34, 8, "#6b4436", 0, SNOW);
+}
+function house3(m, x, z, w, h, d, c) {
+  m.box(x, 0, z, w, h, d, c); m.roof(x, h, z, w + 1, 20, d + 2, SNOW, c);
+  for (const f of [-1, 1]) for (let r = 0; r < 4; r++) for (const q of [-0.24, 0.24]) m.box(x + q * w, 6 + r * 13, z + f * d / 2, 5, 8, 1.6, (r * 3 + x + q * 9 | 0) % 4 ? WARM : "#46507a", (r * 3 + x + q * 9 | 0) % 4 ? 0.95 : 0);
+}
+const hat3 = (m, x, y, z, r) => { m.tube(x, y, z, r * 1.1, r * 1.05, r * 0.5, 9, "#fff"); m.tube(x, y + r * 0.45, z, r, 0, r * 2, 9, "#d9434a"); m.ball(x, y + r * 2.5, z, r * 0.42, "#fff"); };
+const sledMesh = TEAMS.map(t => make(m => {
+  for (const s of [-8, 8]) { m.beam([-16, 1.2, s], [13, 1.2, s], 1.6, "#6b4227"); m.beam([13, 1.2, s], [19, 6, s * 0.8], 1.6, "#6b4227"); for (const x of [-9, 7]) m.beam([x, 1.2, s], [x, 5, s * 0.8], 1.4, "#6b4227"); }
+  m.box(-1, 4.5, 0, 29, 5, 14, t.main); m.box(14, 4.5, 0, 5, 8, 12, t.dark); m.box(-3, 9.4, 0, 12, 1.6, 11, t.dark); m.box(-15, 7, 0, 2, 9, 14, t.dark);
+  m.box(-10, 9, 0, 8, 8, 9, "#d59a58"); m.box(-10, 9, 0, 2, 8.4, 9.4, "#fff"); m.box(-10, 9, 0, 8.4, 8.4, 2, "#fff");
+  m.box(-0.5, 10, 0, 6, 9, 8, t.main); m.box(-0.5, 17.6, 0, 7, 2, 8.6, "#fff"); for (const s of [-1, 1]) m.beam([0, 16, s * 4], [9, 12, s * 3], 2, t.dark);
+  m.ball(0, 22, 0, 4, "#ffd9b8"); m.tube(-0.4, 23.6, 0, 4.4, 4.2, 2, 9, "#fff"); m.tube(-0.4, 25.4, 0, 4, 0, 8, 9, t.main); m.ball(-0.6, 33.4, 0, 1.7, "#fff");
+  for (const s of [-4, 4]) { m.box(16.8, 8, s, 1.4, 2.4, 2.4, "#fff3b8", 1); m.box(-16.3, 9, s, 1, 2, 2, "#ff5050", 1); }
+}));
+const wheelMesh = make(m => { for (const z of [-5, 5]) for (let i = 0; i < 20; i++) { const p = k => [Math.cos(k / 20 * TAU) * WHEEL.r, Math.sin(k / 20 * TAU) * WHEEL.r, z]; m.beam(p(i), p(i + 1), 2.4, "#ffe2a0", 0.6); if (i % 2 === 0) m.beam([0, 0, z], p(i), 1.3, "#f3d9a0", 0.4); } });
+const cabins = LIGHTS.map(c => make(m => { m.box(0, -10, 0, 11, 8, 9, c, 0.45); m.tube(0, -2, 0, 9, 0, 4, 8, "#fff", 0.3); }));
+const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
+  m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, "#f08a3c"); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, "#fff"); // wild goose
+  for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
+const GEESE = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
+const shadowMesh = make(m => { for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, b = (i + 1) / 16 * TAU; m.tri([0, 0, 0], [Math.cos(a), 0, Math.sin(a)], [Math.cos(b), 0, Math.sin(b)], "#101a3c", 1); } });
+const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
+  m.ball(-0.62, 0.42, 0.5, 0.045, "#fff6d8", 1); for (let i = 0; i < 160; i++) { const a = seeded(0, TAU), b = seeded(0.2, 1.4), s = seeded(0.0012, 0.0028); m.box(Math.cos(a) * Math.cos(b) * 0.95, Math.sin(b) * 0.95, Math.sin(a) * Math.cos(b) * 0.95, s, s, s, "#dfe8ff", 1); } });
+
+/* ---------- camera and frame ---------- */
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+function camera(eye, to, fov, asp) {
+  const n3 = v => { const l = Math.hypot(...v); return v.map(q => q / l); }, f = n3(to.map((q, i) => q - eye[i])), r = n3([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], dt = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
+  const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, dt(r), dt(u), -dt(f), 1], t = 1 / Math.tan(fov / 2), n = 2, z = 4200;
+  return mul([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0], V);
+}
+function model(x, y, z, a = 0, roll = 0, s = 1) { const c = Math.cos(a), q = Math.sin(a), k = Math.cos(roll), l = Math.sin(roll); return [c * k * s, l * s, q * k * s, 0, -c * l * s, k * s, -q * l * s, 0, -q * s, 0, c * s, 0, x, y, z, 1]; }
+const ID = model(0, 0, 0);
+function put(mesh, m) { gl.uniformMatrix4fv(solid.model, false, m); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.n); }
+const pvao = gl.createVertexArray(), pbuf = gl.createBuffer(); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf);
+[[0, 3, 0], [1, 3, 12], [2, 1, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, o); });
+const snow = Array.from({ length: 420 }, () => [rand(0, 400), rand(0, 200), rand(0, 400), rand(0.7, 1.8)]);
+let scale = 1, drawn = "";
+function resize() {
+  const s = Math.min(innerWidth / W, innerHeight / H), d = Math.min(2, window.devicePixelRatio || 1);
+  for (const c of [cv, view]) { c.style.width = W * s + "px"; c.style.height = H * s + "px"; c.width = Math.max(1, Math.round(W * s * d)); c.height = Math.max(1, Math.round(H * s * d)); } scale = cv.width / W; drawn = "";
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- the market square of Stendal. The board stands in the middle and faces +z ---------- */
+const TREE = [-122, -78], WHEEL_AT = [338, -330], steamAt = [[-262, 84, -118]];
+const square = make(m => {
+  const far = 2600; m.quad([-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far], "#b4c5e8");
+  for (let r = 0; r < 9; r++) for (let k = 0; k < 40; k++) { const p = (q, s) => [Math.cos(s / 40 * TAU) * q, 0.3, Math.sin(s / 40 * TAU) * q], a = 22 + r * 18; if (!r) m.tri([0, 0.3, 0], p(a, k), p(a, k + 1), "#8e9fc6"); else m.quad(p(a - 18, k), p(a - 18, k + 1), p(a, k + 1), p(a, k), ["#8e9fc6", "#8899c1", "#95a6cc"][(k + r * 2) % 3]); } // cobbles
+  // the frame of the board
+  const w = COLS * CELL / 2, top = FOOT + ROWS * CELL, wood = "#7a4a2b";
+  for (const s of [-1, 1]) { m.box(s * (w + 4), 0, 0, 8, top + 6, 13, wood, 0, SNOW); m.box(s * (w + 4), 0, 0, 11, 6, 46, "#6b4027", 0, SNOW); for (const f of [-1, 1]) m.beam([s * (w + 4), 34, f * 5], [s * (w + 4), 5, f * 20], 4, wood); m.ball(s * (w + 4), top + 10, 0, 5, "#ffd166", 0.8); for (let k = 0; k < 7; k++) for (const f of [-1, 1]) bulb(s * (w + 4), 16 + k * 16, f * 8, LIGHTS[k % 4], 10); }
+  for (const f of [-1, 1]) { m.box(0, FOOT - 4, f * 5, w * 2, 4.2, 4, wood); m.box(0, top, f * 5, w * 2, 2.4, 3.4, SNOW); }
+  // Roland beside the board, dressed for Christmas
+  m.at(118, 0, -48, -Math.PI / 2, q => roland3(q, 0, 0)); for (const s of [-1, 1]) for (const e of [-1, 1]) bulb(118 + s * 12, 6, -48 + e * 12, "#ffd98a", 26);
+  // the tree and the stalls of the Christmas market
+  pine3(m, ...TREE, 2.5); m.ball(TREE[0], 113, TREE[1], 4, "#ffd166", 1); bulb(TREE[0], 113, TREE[1], "#ffd166", 55); for (let i = 0; i < 56; i++) { const q = i / 56, a = i * 2.4, r = (1 - q) * 34 + 2; bulb(TREE[0] + Math.cos(a) * r, 18 + q * 86, TREE[1] + Math.sin(a) * r, LIGHTS[i % 4], 10); }
+  [[-205, -20], [-62, -118], [0, -124], [62, -118], [200, -78], [218, -18]].forEach(([x, z], i) => { const a = Math.atan2(-z, -x) - Math.PI / 2, q = m; q.at(x, 0, z, a, k => { k.box(0, 0, 0, 34, 10, 16, "#8a5532"); k.box(0, 10, -3, 30, 11, 8, "#ffcf7a", 0.95); for (const e of [-16, 16]) k.box(e, 0, 0, 2, 22, 18, "#6b4027"); const c = i % 2 ? "#f3f0e6" : "#d9434a"; k.quad([-19, 21, 12], [19, 21, 12], [19, 31, 0], [-19, 31, 0], c); k.quad([-19, 21, -12], [19, 21, -12], [19, 31, 0], [-19, 31, 0], SNOW); for (let n = 0; n < 5; n++) k.ball(-12 + n * 6, 12, 6, 2, LIGHTS[n % 4], 0.3); }); bulb(x, 17, z, "#ffb347", 34); });
+  // old town, churches, pub and town gate
+  ["#a8513f", "#c9785a", "#e8d5a9", "#8c4238", "#b5654d", "#6f8f6a", "#c98f3f", "#a8513f", "#d9b98c", "#8c4238", "#c9785a", "#e8d5a9", "#b5654d", "#7f86a8"].forEach((c, i) => house3(m, -182 + i * 28, -186 - (i * 7 % 5) * 2, 27, 56 + (i * 5 % 9), 34, c));
+  marien3(m, -205, -262); dom3(m, 236, -262); m.at(-370, 0, -330, 0.25, gate3, 1.2);
+  m.at(-279, 0, -118, 0.5, q => kneipe3(q, { c: "#a8513f" })); m.at(290, 0, -120, -0.5, q => kneipe3(q, { c: "#c98f3f" }));
+  m.at(WHEEL_AT[0], 0, WHEEL_AT[1], 0, q => { for (const z of [-9, 9]) for (const x of [-26, 26]) q.beam([x, 0, z * 1.5], [0, WHEEL.y, z], 4, "#eef2fb"); q.beam([0, WHEEL.y, -10], [0, WHEEL.y, 10], 6, "#c42f3a"); });
+  // light strings across the square
+  for (const [a, b] of [[[-160, 62, -70], [-250, 58, 60]], [[165, 62, -70], [250, 58, 60]], [[-160, 62, -152], [0, 74, -152]], [[0, 74, -152], [165, 62, -152]]]) { const p = t => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t - (k === 1 ? Math.sin(t * Math.PI) * 12 : 0)); for (const e of [a, b]) m.tube(e[0], 0, e[2], 1.6, 1.2, e[1], 6, "#6b4a36"); for (let k = 0; k < 10; k++) { m.beam(p(k / 10), p((k + 1) / 10), 0.6, "#2b3557"); const q = p((k + 0.5) / 10); bulb(q[0], q[1] - 1.4, q[2], LIGHTS[k % 4], 13); } }
+  // snowmen watch the game
+  [[-104, 14], [-126, 44], [-150, 8], [108, 12], [132, 40], [156, 6], [-92, -40], [172, 40], [-172, 46]].forEach(([x, z], i) => m.at(x, 0, z, Math.atan2(-z - 20, -x), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.beam([4, 27, 0], [9, 26.6, 0], 1.3, "#f08a3c"); for (const s of [-1, 1]) { q.box(3.7, 28.4, s * 1.6, 1, 1.1, 1.1, "#1d2340"); q.beam([0, 19, s * 5], [2, 26 + i % 3 * 2, s * 12], 1, "#5c4033"); } hat3(q, 0, 29.6, 0, 3.8); }));
+  // woods and a lit skyline beyond
+  for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
+  for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
+});
+const boardMesh = make(m => { // two blue walls with round holes, the slices fall between them
+  const R = 7.5, h = CELL / 2, n = 24;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const x = colX(c), y = rowY(r), p = k => { const a = k / n * TAU; return [Math.cos(a), Math.sin(a)]; };
+    for (let k = 0; k < n; k++) { const a = p(k), b = p(k + 1), out = v => { const s = h / Math.max(Math.abs(v[0]), Math.abs(v[1])); return [x + v[0] * s, y + v[1] * s]; }, A = out(a), B = out(b);
+      for (const f of [-1, 1]) { const ia = [x + a[0] * R, y + a[1] * R], ib = [x + b[0] * R, y + b[1] * R]; m.quad([...ia, f * 5], [...ib, f * 5], [...B, f * 5], [...A, f * 5], "#2a5cc4", 0.12); m.quad([...ia, f * 5], [...ib, f * 5], [...ib, f * 3], [...ia, f * 3], "#7fa6f0", 0.2); } } }
+});
+const sliceMesh = [0, 1].map(p => [0, 1].map(glow => make(m => { // Baumkuchen: red icing with a white star, or golden rings with a hole. The shapes tell them apart without colour
+  const n = 24, e = glow ? 0.95 : 0.3, at = (r, k, z) => [Math.cos(k / n * TAU) * r, Math.sin(k / n * TAU) * r, z], T = 2.5;
+  const R = p ? [[8.4, "#a8720f"], [7.6, "#ffd45e"], [6.2, "#c98a1e"], [5.2, "#ffd45e"], [3.9, "#c98a1e"], [3, "#ffe59a"], [2, null]] : [[8.4, "#8c1f2a"], [7.6, "#e23a45"], [0, null]];
+  for (let i = 0; i < n; i++) { m.quad(at(8.4, i, -T), at(8.4, i + 1, -T), at(8.4, i + 1, T), at(8.4, i, T), R[0][1], e); if (p) m.quad(at(2, i, -T), at(2, i + 1, -T), at(2, i + 1, T), at(2, i, T), "#8a5a33", e); for (const f of [-T, T]) for (let k = 0; k < R.length - 1; k++) m.quad(at(R[k][0], i, f), at(R[k][0], i + 1, f), at(R[k + 1][0], i + 1, f), at(R[k + 1][0], i, f), glow && k ? p ? k % 2 ? "#fff0a8" : "#ffc02e" : "#ff5964" : R[k][1], e); }
+  if (!p) for (const f of [-1, 1]) for (let i = 0; i < 10; i++) { const q = k => { const a = k / 10 * TAU + Math.PI / 2, r = k % 2 ? 2 : 4.9; return [Math.cos(a) * r, Math.sin(a) * r, f * (T + 0.25)]; }; m.tri([0, 0, f * (T + 0.25)], q(i), q(i + 1), "#fff6e6", Math.max(e, 0.6)); }
+})));
+const FLOCK = GEESE.map((q, i) => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+
+function scene(cam) {
+  gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const vp = camera(cam.eye, cam.to, cam.fov, W / H), [ex, ey, ez] = cam.eye; shownVP = vp;
+  gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.vp, false, vp); gl.uniform3f(solid.cam, ex, ey, ez); gl.uniform3f(solid.fog, ...FOG); gl.uniform1f(solid.alpha, 1); gl.uniform1f(solid.fogK, 0);
+  gl.depthMask(false); put(skyMesh, model(ex, ey, ez, -1.2, 0, 2000)); gl.depthMask(true); gl.uniform1f(solid.fogK, 0.00085); put(square, ID); put(boardMesh, ID);
+  put(wheelMesh, model(WHEEL_AT[0], WHEEL.y, WHEEL_AT[1], 0, time * 0.2)); for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10; put(cabins[i % 4], model(WHEEL_AT[0] + Math.cos(a) * WHEEL.r, WHEEL.y + Math.sin(a) * WHEEL.r, WHEEL_AT[1])); }
+  for (const b of FLOCK) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gooseMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
+  const hopAt = i => state === "over" && result.p === i && counted > 3 ? Math.abs(Math.sin(time * 7)) * 9 : state === "play" && turn === i ? Math.abs(Math.sin(time * 3.2)) * 1.6 : 0, SLEDS = [[-90, 62, -0.55], [90, 62, Math.PI + 0.55]];
+  SLEDS.forEach(([x, z, a], i) => put(sledMesh[i], model(x, 0.6 + hopAt(i), z, a, 0, 1.15)));
+  for (const q of loose) put(sliceMesh[q.p][0], model(colX(q.c), q.y, 0));
+  for (const q of pieces) { const on = lit(q); put(sliceMesh[q.p][on ? 1 : 0], model(colX(q.c), q.y, 0)); }
+  const hand = state === "play" && !falling && clearT <= 0; if (hand) put(sliceMesh[turn][0], model(handX, DROP + Math.sin(time * 4) * 1.2, 0));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  gl.uniform1f(solid.alpha, 0.32); SLEDS.forEach(([x, z], i) => put(shadowMesh, model(x, 0.7, z, 0, 0, 19 - hopAt(i) * 0.5)));
+  if (hand && isHuman(turn) && height[pick] < ROWS) { gl.uniform1f(solid.alpha, 0.3 + Math.sin(time * 5) * 0.08); put(sliceMesh[turn][1], model(colX(pick), rowY(height[pick]), 0)); } // where it would land
+  gl.blendFunc(gl.ONE, gl.ONE); const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
+  for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
+  for (const b of bits) add(b.x, b.y, b.z, b.c, Math.min(1, b.t * 1.6), 6);
+  if (result && result.p >= 0) for (const q of pieces) if (lit(q)) add(colX(q.c), q.y, 7, rgb(TEAMS[q.p].main), 0.28 + Math.sin(time * 6) * 0.14, 46);
+  steamAt.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
+  const wrap = (q, o, l) => o - l / 2 + (((q - o) % l) + l) % l; for (const [x, y, z, s] of snow) { const sz = wrap(z, ez - 190, 400); add(wrap(x + Math.sin(time + y) * 6, ex, 400), wrap(y - time * (14 + s * 14), ey, 200), sz, [1, 1, 1], 0.6, s); }
+  gl.useProgram(spark.p); gl.uniformMatrix4fv(spark.vp, false, vp); gl.uniform1f(spark.px, view.height / Math.tan(cam.fov / 2) / 2);
+  gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, p.length / 7); gl.disable(gl.BLEND); gl.depthMask(true);
+}
+let cam = null, lastDraw = 0;
+function look() {
+  const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.75, want = state === "title" ? { eye: [Math.cos(a) * 285, 105, Math.sin(a) * 285], to: [0, 74, -20], fov: 0.95 } : { eye: [Math.sin(time * 0.3) * 6, 86, 240], to: [0, 71, 0], fov: 0.76 }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
+  if (!cam) cam = want; const k = state === "title" ? 1 - Math.exp(-dt * 2) : 1 - Math.exp(-dt * 4), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov) }; return cam;
+}
+function draw() { gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H); scene(look()); ui(); }
+
+/* ---------- menus and head-up display ---------- */
+function button(b, s, c) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + 7, 19, "#fff"); }
+function badge(x, y, r, p) { dot(x, y, r, TEAMS[p].dark); dot(x, y, r * 0.88, TEAMS[p].main); if (p) { dot(x, y, r * 0.6, "#a8720f"); dot(x, y, r * 0.45, "#ffd45e"); dot(x, y, r * 0.22, "#24304f"); } else { g.fillStyle = "#fff6e6"; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU - Math.PI / 2, q = r * (k % 2 ? 0.25 : 0.6); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); } }
+function ui() {
+  if (state === "title") {
+    box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 530, 16, "#fffaf0");
+    text("Vier Gewinnt 3D", W / 2, 208, 60, "#b3202e"); text("Baumkuchen-Duell auf dem Marktplatz von Stendal", W / 2, 242, 19, "#24304f", "center", "italic");
+    ["Lass deine Scheiben von oben in das Brett fallen.", "Wer zuerst vier in einer Reihe hat, gewinnt:", "waagerecht, senkrecht oder schräg."].forEach((s, i) => text(s, W / 2, 278 + i * 24, 17, "#24304f", "center", "normal"));
+    badge(470, 362, 20, 0); text("Rot", 500, 369, 20, TEAMS[0].dark, "left"); badge(650, 362, 20, 1); text("Gold", 680, 369, 20, "#8a5c08", "left");
+    text("Maus: Spalte anklicken.  Touch: Spalte antippen.", W / 2, 416, 16); text("Tasten: links und rechts, dann Leertaste. Oder 1 bis 7.", W / 2, 441, 16);
+    button(BTN.one, "1 Person", "#c42f3a"); button(BTN.two, "2 Personen", "#23824b");
+    LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? "#24304f" : "#e6e2d8"); text(LEVELS[i].name, b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
+    text("Start: 1 oder 2, Stufe: links oder rechts, oder tippen", W / 2, 600, 15, "#5a678c", "center", "normal"); text("P: Pause   M: Ton   N: Musik   U: Zug zurück", W / 2, 628, 15, "#5a678c", "center", "normal"); return;
+  }
+  box(0, 0, W, BAR, "#fffaf0"); const over = state === "over";
+  [0, 1].forEach(p => { const x = p ? W - 16 : 16, s = p ? -1 : 1; if (state === "play" && turn === p) rr(p ? W - 262 : 6, 5, 256, BAR - 10, 9, "#ffe3a8"); badge(x + s * 14, BAR / 2, 14, p); text(nameOf(p), x + s * 38, 31, 20, p ? "#8a5c08" : TEAMS[0].dark, p ? "right" : "left"); text(`${wins[p]} ${wins[p] === 1 ? "Sieg" : "Siege"}`, x + s * 230, 30, 16, "#24304f", p ? "left" : "right"); });
+  text(over ? "Runde vorbei" : players === 2 ? `${TEAMS[turn].name} ist dran` : turn ? "Der Computer überlegt" : "Du bist dran", W / 2, 24, 19); text(`${players === 1 ? LEVELS[level].name + "   " : ""}P: Pause   Ton ${muted ? "aus" : "an"}: M   Musik ${musicOn ? "an" : "aus"}: N`, W / 2, 40, 12, "#5a678c", "center", "normal");
+  if (state === "play" && pieces.length >= (players === 2 ? 1 : 2)) { g.globalAlpha = myTurn() ? 0.92 : 0.4; button(BTN.undo, touchMode ? "Zurück" : "U: Zurück", "#24304f"); g.globalAlpha = 1; }
+  if (over && counted && counted < 5 && overT < 2.6) { const n = ["Eins", "Zwei", "Drei", "Vier!"][counted - 1]; g.font = `bold 62px ${FONT}`; g.textAlign = "center"; g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "#24304f"; g.strokeText(n, W / 2, 118); text(n, W / 2, 118, 62, "#fff"); }
+  if (state === "pause" || over && overT > (result.p < 0 ? 1 : 2.6)) { // stays above the board, so the four winners can be seen
+    if (state === "pause") box(0, BAR, W, H - BAR, "rgba(24,34,70,.45)"); rr(400, 54, 400, 112, 14, "#fffaf0"); BTN.menu.y = BTN.again.y = 116;
+    text(state === "pause" ? "Pause" : result.p < 0 ? "Unentschieden!" : players === 2 ? `${TEAMS[result.p].name} gewinnt!` : result.p ? "Der Computer gewinnt" : "Du gewinnst!", W / 2, 88, 28, "#b3202e"); text(`${state === "pause" ? "Weiter" : "Nächste Runde"}: Leertaste   Menü: Esc`, W / 2, 108, 13, "#5a678c", "center", "normal");
+    button(BTN.again, state === "pause" ? "Weiter" : "Nochmal", "#23824b"); button(BTN.menu, "Menü", "#24304f");
+  }
+}
+
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt); playMusic();
+  const shown = state + muted; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; // a paused picture is drawn once
+  requestAnimationFrame(frame);
+}
+// Spoken words as MP3: eins, zwei, drei, made with Piper and the voice de_DE-thorsten-medium (CC0), then the driver's own recording
+const SPOKEN = [
+  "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VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NUxJQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
+  "//NUxAANWJaRb0IYAIAEJm+xPQjHABDaEJIRvkfiF3QDD8uf8SHKnAh+J4P//lHf8EAQd5QEAQdB///5///6w//E6lwjTvoowX4uYGuPkKowFAWJlaV9wuGobguBsiaUZgE/HYGdElRHCAqSQWMcyDiCcDjJUJqm//NUxDUic6qoAY9oASaiJSWmasM49jUlS08XS8pdHvjwGIEgHENjj4TikxkE2BbhwqWjMUUCAS6BcWi88XlmNR1EyMV1d9N1f/dbbf////0/////903rTepmX/9FHWY4vlaAFO22Wu8has+UDHDKwzbNQIhIKULE//NUxBYc+2asv9g4AX9lWMYuyudz+kr2+86wEwCwXi4SJUmYelT6PPG5w4NGPfMnvn1PmWJnsd65/055xAxnRLM7ohnZvYxlXb/TMMU95nPS39f//+v//2928xLXLoxPbo8ny9Rckz3G79EBtouOW20WzoPkXDxV//NUxA0a23rlvmIFGibUobPxjqaLdYbW5Wdge2COPam866xKMUrTDMXSzL117RKXAfiWwkKKmKN9pq5RbtBk4diAOFi6e10RHmoqorfZ70/r0qrUMrp/////////62dmGadzuge4gOH96KlKDIMhCn7yRTEMAxOc//NUxAwaUd66VnmGWGBEUSSV4UPoFVy52iTqZRLek6TPQHc+N5lEyy0eVTOzl+09yg9ZjTIPo/z1DOBgbmd5i0wRDAwYcQAsrgxYNxjFVC5W2D7qO36hv/+1DPphgfcKBAByl4PzRdjzRKoNxxg7SMm7O+ALslDn//NUxA0aqfbGXnmGaAb60bhwOz8UEpr3TAfnRMsOJcWpwWrxoZzIq7+Tf4vJ/4Rthuou2bJmeuceIW1Tv+v5/Ix+ZkoQO8LBAw+DADZcGngUutzF4s1XQ3+38SojlQOGjwbfcWTPBoeBXU0KqCpoYjVoh/FyUo8a//NUxA0aa2q5lMDFMJkZlaWRjT4EXOlZGEMNrwcbN4JZEIZ+Qz0NxC5KN6leNvHW83nCf00VnAEI0c7lWVwl0vW565RiZrAxijef9t6a1O8rod19s7q9pJD1ZNXV/////////X+27AglUtaIJp4lTganRdxUfY9p//NUxA4Wcdq4AMvErA412iDSlE39ngZD5NspmBd0F1MtsWdwomXKkLGXqpn6ThkMxQIEAOLZSIeOVr///b2TbaenQ3sOFD4YB42meFGBQBvKbVWf////07Yb5AyNyRwQYHuBokQISCTJFBRIA0xl1yhVuubFMKaA//NUxB8XU3r1vjsET8ao0qnsU66IlQQYRKzrbPcyixQcDOhSNRf2TV1zy7/9H5svddGRkkdkIdls/s/9P///////f0ZVuyHB5MlpKgv3jLjNpvndI4vBIiklHvl8EW5CLBlyqOViOJlQ2Sy7nRKxMfrJldqtleZv//NUxCwXsT68KsPMPBRWPmzfizNG7bb/6Ztfu+U3VrBfYGXXJyQ6ZWnf+tcRqaguFHqLed////ullAhHACwvohH6qwAYdwtBBBQ+9jdizbaOnBj6qqo1w0urhVNbkmKg84tVOJlZrJoBtcfyh2hTQhGE4BEaHgRS//NUxDgXgTa0qssMrFytxm163e8eukehIjDQq40Vzd5xj//XyyqtG7////rwA8QCglSSADFbAty2h3tKnOTRpxw+cAJeQ6/iEPM1/e9sZ5S+0vqPqGko4qzhAe9bJyO5Z0Mm8foLdLaTkbhzoSrpR260kVLWIb////NUxEUXS27GPsGEtP///R1tWvX////////vYn96GMDKMa/99NUItx2NqSa7XfJno1rJlOdkFfH9FkTWxm+K1xukZQmYZj57Tf0pMxWN8K12dWxbvukhWufWetl0RCvIjPzVUj9f////0erJuW1tP/t////uv635//NUxFIXI2LuXnmEln1xyHRcJkvzc4IFAfkZJacEjnwAOIxAx41I+ERumidrJ+LOGYeSKIqMtqUaIesX1WFrQxu0CrQzCVwodCGclM882c2JUM8hCCxCWeEzav//ywVWWUxX//+87XOuni4BaHCa2/DQeaHViyoA//NUxGAXiV7JvnmGihVtjSblFss4EXhpNS6kR3catqRMZmi60pMqM8WP0rYDK6gjU6xsRqw5C0peWv+cLI48owNkVsOPKRRD///2ZS57///0M7dbJcyLIAT+i4SFFOOJBAdtrTcu20spwLPi1BTM8161ODhLhm7i//NUxGwVAUbWXmpGNp0MUXAjBdLPL1JZ7qiqYh19W/Iy+ocXwpOMJAbSGnnQmTGAwvHUbnM/ysqGh4kFipKj/pf1Iir90JTQqlJk7+jEZVLqmgSqqpwIAnlIIYUM/GQHIBWYtIaZAsO/hjGtkP201Hw1fo+f06q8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W9cbPen7RH3yxRZUr7d5hTtYJpAgLM02lJGFW/wgnFtml3ys//tYxOCADUCbXeYYbyGKGOn0kI5AbdiDzjzLuGvKVqaak4JvKA4LNuSE0sWmfcBhvc9BIBKDywSJXkSs1cuqYPbP1UxBTUU0LjFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVCS1d1y6JAc8iVmBRqISaKCnw5cnAKxvZmVSY/9YBCjUsKwUuCiuDSg6Igaflh4KgKWeeUeDRERYldsBXoIhtbhK6d9T38jIq//tYxP+AFL2nMAek08HwIKg0x5lIPflv//9XAf///////8WFhcVFRX/FhZVMQU1FNC4xVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//tYxKmDibRnOaCYYYBCgFuIAIgGVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV"
+];
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
