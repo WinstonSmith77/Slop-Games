@@ -14,7 +14,7 @@
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Vier Gewinnt 3D auf dem Marktplatz von Stendal für eine oder zwei Personen. Zum Starten 1 oder 2 drücken."></canvas>
-<small>v1.1</small>
+<small>v1.2</small>
 <script>
 "use strict";
 const W = 1200, BAR = 46, MH = 740, H = BAR + MH, TAU = Math.PI * 2;
@@ -139,9 +139,12 @@ function think(dt) { // one column per frame, so the picture keeps moving
   } else { pick = plan.c; if (plan.t > plan.wait && Math.abs(handX - colX(plan.c)) < 1) drop(plan.c); }
 }
 // H shows what each column is worth for the player whose turn it is. It looks further ahead step by step, one column per frame
-const DEPTHS = [2, 4, 6, 8]; let hintOn = false, hint = null;
+const DEPTHS = [2, 4, 6, 8]; let help = [false, false], hint = null; // each player has their own switch, and it is remembered
+try { const s = localStorage.getItem("viergewinnt3d.help") || ""; help = [s[0] === "1", s[1] === "1"]; } catch (e) {}
+const helped = () => isHuman(turn) ? turn : 0; // whose switch H turns
+function toggleHelp() { const p = helped(); help[p] = !help[p]; try { localStorage.setItem("viergewinnt3d.help", help.map(Number).join("")); } catch (e) {} }
 function analyse() {
-  if (!hintOn || !myTurn()) { hint = null; return; }
+  if (!help[turn] || !myTurn()) { hint = null; return; }
   const key = turn + ":" + pieces.map(q => q.c).join(""); if (!hint || hint.key !== key) hint = { key, step: 0, c: 0, next: [], v: null, depth: 0 };
   const h = hint; if (h.step >= DEPTHS.length) return;
   do { h.next[h.c] = height[h.c] < ROWS ? worth(h.c, turn, DEPTHS[h.step], -Infinity, Infinity) : null; h.c++; } while (h.step < 2 && h.c < COLS); // the first steps are quick
@@ -201,7 +204,7 @@ addEventListener("keydown", e => {
   if (state === "title") { if (e.key === "1" || e.key === "2") startGame(+e.key); else if (left) setLevel(level - 1); else if (right) setLevel(level + 1); return; }
   const go = /^(Space|Enter|NumpadEnter)$/.test(e.code);
   if (state !== "play") { if (go) next(); return; }
-  if (go || e.code === "ArrowDown" || e.code === "KeyS") release(); else if (e.code === "KeyU") undo(); else if (e.code === "KeyH") hintOn = !hintOn; else if (/^[1-7]$/.test(e.key) && myTurn()) drop(+e.key - 1);
+  if (go || e.code === "ArrowDown" || e.code === "KeyS") release(); else if (e.code === "KeyU") undo(); else if (e.code === "KeyH") toggleHelp(); else if (/^[1-7]$/.test(e.key) && myTurn()) drop(+e.key - 1);
 });
 addEventListener("blur", () => { if (state === "play") state = "pause"; });
 const BTN = { one: { x: 385, y: 470, w: 205, h: 54 }, two: { x: 610, y: 470, w: 205, h: 54 }, menu: { x: 615, y: 0, w: 150, h: 40 }, again: { x: 435, y: 0, w: 165, h: 40 }, undo: { x: W - 150, y: H - 62, w: 130, h: 42 }, hint: { x: 20, y: H - 62, w: 140, h: 42 } };
@@ -218,7 +221,7 @@ cv.addEventListener("pointerdown", e => {
   e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch";
   if (state === "title") { LEVEL_BTN.forEach((b, i) => { if (inside(p, b)) setLevel(i); }); if (inside(p, BTN.one)) startGame(1); else if (inside(p, BTN.two)) startGame(2); return; }
   if (state !== "play") { if (state === "over" && overT < (result.p < 0 ? 1 : 2.6)) return; if (inside(p, BTN.menu)) menu(); else if (inside(p, BTN.again)) next(); return; }
-  if (p.y < BAR && Math.abs(p.x - W / 2) < 170) { togglePause(); return; } if (inside(p, BTN.undo)) { undo(); return; } if (inside(p, BTN.hint)) { hintOn = !hintOn; return; }
+  if (p.y < BAR && Math.abs(p.x - W / 2) < 170) { togglePause(); return; } if (inside(p, BTN.undo)) { undo(); return; } if (inside(p, BTN.hint)) { toggleHelp(); return; }
   const c = columnAt(p); if (c >= 0 && myTurn()) drop(c);
 });
 
@@ -505,10 +508,10 @@ function ui() {
     text("Start: 1 oder 2, Stufe: links oder rechts, oder tippen", W / 2, 600, 15, "#5a678c", "center", "normal"); text("P: Pause   M: Ton   N: Musik   U: Zug zurück   H: Analyse", W / 2, 628, 15, "#5a678c", "center", "normal"); return;
   }
   box(0, 0, W, BAR, "#fffaf0"); const over = state === "over";
-  [0, 1].forEach(p => { const x = p ? W - 16 : 16, s = p ? -1 : 1; if (state === "play" && turn === p) rr(p ? W - 262 : 6, 5, 256, BAR - 10, 9, "#ffe3a8"); badge(x + s * 14, BAR / 2, 14, p); text(nameOf(p), x + s * 38, 31, 20, p ? "#8a5c08" : TEAMS[0].dark, p ? "right" : "left"); text(`${wins[p]} ${wins[p] === 1 ? "Sieg" : "Siege"}`, x + s * 230, 30, 16, "#24304f", p ? "left" : "right"); });
+  [0, 1].forEach(p => { const x = p ? W - 16 : 16, s = p ? -1 : 1; if (state === "play" && turn === p) rr(p ? W - 262 : 6, 5, 256, BAR - 10, 9, "#ffe3a8"); badge(x + s * 14, BAR / 2, 14, p); text(nameOf(p), x + s * 38, 31, 20, p ? "#8a5c08" : TEAMS[0].dark, p ? "right" : "left"); if (help[p] && isHuman(p)) { const c = x + s * 130; rr(c - 24, 13, 48, 20, 6, "#23824b"); text("Hilfe", c, 28, 13, "#fff"); } text(`${wins[p]} ${wins[p] === 1 ? "Sieg" : "Siege"}`, x + s * 230, 30, 16, "#24304f", p ? "left" : "right"); });
   text(over ? "Runde vorbei" : players === 2 ? `${TEAMS[turn].name} ist dran` : turn ? "Der Computer überlegt" : "Du bist dran", W / 2, 24, 19); text(`${players === 1 ? LEVELS[level].name + "   " : ""}P: Pause   Ton ${muted ? "aus" : "an"}: M   Musik ${musicOn ? "an" : "aus"}: N`, W / 2, 40, 12, "#5a678c", "center", "normal");
   if (state === "play" && pieces.length >= (players === 2 ? 1 : 2)) { g.globalAlpha = myTurn() ? 0.92 : 0.4; button(BTN.undo, touchMode ? "Zurück" : "U: Zurück", "#24304f"); g.globalAlpha = 1; }
-  if (state === "play" && isHuman(turn)) { button(BTN.hint, touchMode ? "Analyse" : "H: Analyse", hintOn ? "#23824b" : "#24304f"); analysis(); }
+  if (state === "play") { button(BTN.hint, touchMode ? "Analyse" : "H: Analyse", help[helped()] ? "#23824b" : "#24304f"); analysis(); }
   if (over && counted && counted < 5 && overT < 2.6) { const n = ["Eins", "Zwei", "Drei", "Vier!"][counted - 1]; g.font = `bold 62px ${FONT}`; g.textAlign = "center"; g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "#24304f"; g.strokeText(n, W / 2, 118); text(n, W / 2, 118, 62, "#fff"); }
   if (state === "pause" || over && overT > (result.p < 0 ? 1 : 2.6)) { // stays above the board, so the four winners can be seen
     if (state === "pause") box(0, BAR, W, H - BAR, "rgba(24,34,70,.45)"); rr(400, 54, 400, 112, 14, "#fffaf0"); BTN.menu.y = BTN.again.y = 116;
