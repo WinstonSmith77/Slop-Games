@@ -12,7 +12,7 @@
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Brasswreck, a dungeon crawler in a sunken ship. W A S D swim, arrow keys or mouse fire, space drops a depth charge, P pauses, N toggles music, M mutes, D on the title page shows a demo."></canvas>
+<canvas id="c" aria-label="Brasswreck, a dungeon crawler in a sunken ship. W A S D swim, arrow keys or mouse fire, space drops a depth charge, P pauses, N toggles music, M mutes, D on the title page shows a demo, V switches to the isometric 3D view."></canvas>
 <script>
 "use strict";
 const W = 960, H = 600, C = 48, NX = 15, NY = 9, X0 = 120, Y0 = 112;
@@ -34,6 +34,38 @@ function resize() {
   cv.width = Math.max(1, Math.round(W * s * d)); cv.height = Math.max(1, Math.round(H * s * d));
   scale = cv.width / W;
   if (room) room.bg = paintRoom(room);
+}
+
+/* ---------- the two views ---------- */
+// The game always runs on a flat map. The isometric view only draws it differently and turns the controls to match.
+let iso = false;
+try { iso = localStorage.getItem("brasswreck.view") === "iso"; } catch (e) {}
+const IA = 0.76, IB = 0.38, ISOX = W / 2, ISOY = 346, WALL = 62, CRATE = 36, LIFT = 10;
+const P = (x, y) => iso ? { x: ISOX + (x - MX - y + MY) * IA, y: ISOY + (x - MX + y - MY) * IB } : { x, y }; // map to screen
+const lifted = o => { const p = P(o.x, o.y); if (iso) p.y -= LIFT; return p; };
+const sa = a => iso ? Math.atan2((Math.cos(a) + Math.sin(a)) * IB, (Math.cos(a) - Math.sin(a)) * IA) : a; // the same for a direction
+function toMap(p) { // screen to map, at the height of the gun
+  if (!iso) return p;
+  const u = (p.x - ISOX) / IA, v = (p.y + LIFT - ISOY) / IB;
+  return { x: MX + (u + v) / 2, y: MY + (v - u) / 2 };
+}
+function stickToMap(q) {
+  if (!iso || !q || demo) return q;
+  const x = (q.x / IA + q.y / IB) / 2, y = (q.y / IB - q.x / IA) / 2, k = Math.hypot(q.x, q.y) / (Math.hypot(x, y) || 1);
+  return { x: x * k, y: y * k };
+}
+function onFloor(f) { // draws with map coordinates, lying flat on the floor
+  if (!iso) { f(); return; }
+  g.save(); g.transform(IA, IB, -IA, IB, ISOX - (MX - MY) * IA, ISOY - (MX + MY) * IB); f(); g.restore();
+}
+function standing(o, f, lift = 0) { // draws upright at a place on the map
+  if (!iso) { f(); return; }
+  const p = P(o.x, o.y); g.save(); g.translate(p.x - o.x, p.y - o.y - lift); f(); g.restore();
+}
+function toggleView() {
+  iso = !iso; trans = null;
+  if (room) room.bg = paintRoom(room);
+  try { localStorage.setItem("brasswreck.view", iso ? "iso" : "flat"); } catch (e) {}
 }
 
 /* ---------- storage ---------- */
@@ -247,6 +279,7 @@ const BOSSES = ["pincer", "maw", "moray", "kraken"];
 
 function enterRoom(next, from) {
   const old = room;
+  if (from && iso) { const keep = g; g = old.bg.getContext("2d"); drawDoors(); for (const o of props()) o.f(); g = keep; }
   room = next; room.visited = room.seen = true;
   for (const o of Object.values(room.doors)) o.seen = true;
   enemies = []; shots = []; darts = []; bombs = []; hazards = []; bits = []; texts = []; arcs = [];
@@ -556,7 +589,7 @@ function explode(b) {
 const keys = {}, mouse = { x: 0, y: 0, down: false };
 const sticks = { move: null, fire: null };
 let touchUsed = false;
-const BOMB_BTN = { x: 902, y: 480, r: 34 }, PAUSE_BTN = { x: 58, y: 560, r: 26 };
+const BOMB_BTN = { x: 902, y: 480, r: 34 }, PAUSE_BTN = { x: 58, y: 560, r: 26 }, TURN_BTN = { x: 58, y: 494, r: 26 };
 function toGame(e) { const b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * W, y: (e.clientY - b.top) / b.height * H }; }
 function start() { if (state === "title" || (endT > 1 && (state === "over" || state === "win"))) newGame(); else if (state === "pause") state = "play"; }
 function dropCharge() {
@@ -572,6 +605,7 @@ addEventListener("keydown", e => {
   keys[e.code] = true;
   if (e.code === "KeyM") setMuted(!muted);
   else if (e.code === "KeyN") setMusic(!musicOn);
+  else if (e.code === "KeyV") toggleView();
   else if (demo) endDemo();
   else if (state === "title" && e.code === "KeyD") startDemo();
   else if (e.code === "KeyP" || e.code === "Escape") { if (state === "play") state = "pause"; else if (state === "pause") state = "play"; }
@@ -586,11 +620,13 @@ addEventListener("pointerdown", e => {
   const p = toGame(e);
   if (e.pointerType !== "mouse") touchUsed = true;
   if (demo) { endDemo(); return; }
-  if (state === "title" && Math.abs(p.x - DEMO_BTN.x) < DEMO_BTN.w / 2 && Math.abs(p.y - DEMO_BTN.y) < DEMO_BTN.h / 2) { startDemo(); return; }
+  if (state === "title" && onButton(p, DEMO_BTN)) { startDemo(); return; }
+  if (state === "title" && onButton(p, VIEW_BTN)) { toggleView(); return; }
   if (e.pointerType === "mouse") { mouse.x = p.x; mouse.y = p.y; if (state !== "play") start(); else if (e.button === 2) dropCharge(); else mouse.down = true; return; }
   if (state !== "play") { start(); return; }
   if (dist(p, BOMB_BTN) < BOMB_BTN.r + 12) { dropCharge(); return; }
   if (dist(p, PAUSE_BTN) < PAUSE_BTN.r + 10) { state = "pause"; return; }
+  if (dist(p, TURN_BTN) < TURN_BTN.r + 7) { toggleView(); return; }
   const side = e.clientX < innerWidth / 2 ? "move" : "fire";
   if (!sticks[side]) sticks[side] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 };
 });
@@ -611,7 +647,8 @@ addEventListener("pointerup", release); addEventListener("pointercancel", releas
 /* ---------- demo: the game plays itself ---------- */
 let demo = false, idle = 0;
 const auto = { move: null, fire: null, room: null, t: 0, calm: 0, hp: 0 };
-const DEMO_BTN = { x: W / 2, y: 452, w: 250, h: 38 };
+const DEMO_BTN = { x: W / 2 - 132, y: 452, w: 250, h: 38 }, VIEW_BTN = { x: W / 2 + 132, y: 452, w: 250, h: 38 };
+const onButton = (p, b) => Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.y - b.y) < b.h / 2;
 function startDemo() { demo = true; auto.room = null; newGame(); }
 function endDemo() { demo = false; idle = 0; auto.move = auto.fire = null; banner = null; state = "title"; }
 function stepTo(goal) { // direction of the next step on the shortest dry path to a point
@@ -683,7 +720,8 @@ function updatePlayer(dt) {
   const p = player;
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), my = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   const { move, fire: shoot } = demo ? auto : sticks;
-  if (move) { mx = move.x; my = move.y; }
+  if (iso) [mx, my] = [mx + my, my - mx]; // up on the keyboard is up on the screen
+  if (move) { const q = stickToMap(move); mx = q.x; my = q.y; }
   const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
   const k = 1 - Math.exp(-11 * dt);
   p.vx += (mx * p.speed - p.vx) * k; p.vy += (my * p.speed - p.vy) * k;
@@ -708,9 +746,9 @@ function updatePlayer(dt) {
 
   let a = null;
   const ax = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), ay = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
-  if (ax || ay) a = Math.atan2(ay, ax);
-  else if (shoot && Math.hypot(shoot.x, shoot.y) > 0.3) a = Math.atan2(shoot.y, shoot.x);
-  else if (mouse.down) a = aimAt(p, mouse);
+  if (ax || ay) a = iso ? Math.atan2(ay - ax, ax + ay) : Math.atan2(ay, ax);
+  else if (shoot && Math.hypot(shoot.x, shoot.y) > 0.3) { const q = stickToMap(shoot); a = Math.atan2(q.y, q.x); }
+  else if (mouse.down) a = aimAt(p, toMap(mouse));
   if (a !== null) {
     p.aim = a;
     if (p.cool <= 0) {
@@ -853,6 +891,7 @@ function label(s, x, y, size, col, align = "center", weight = "") { g.font = wei
 function paintRoom(r) {
   const c = newCanvas(cv.width, cv.height), keep = g, D = DECKS[deck - 1], rnd = seeded(r.seed);
   g = c.getContext("2d"); g.scale(scale, scale);
+  if (iso) { paintHull(D); onFloor(() => paintFloor(r, D, rnd)); g = keep; return c; }
   g.fillStyle = "#050b10"; g.fillRect(0, 0, W, H);
   // hull
   const wx = 62, wy = 62;
@@ -865,7 +904,11 @@ function paintRoom(r) {
   for (const i of [2, 5, 9, 12]) { // portholes
     const x = X0 + (i + 0.5) * C; disc(x, 87, 17, D.trim); disc(x, 87, 12.5, "#0b3345"); disc(x - 4, 83, 4, "rgba(190,240,255,.35)");
   }
-  // floor
+  paintFloor(r, D, rnd);
+  g = keep;
+  return c;
+}
+function paintFloor(r, D, rnd) {
   for (let y = 0; y < NY * 2; y++) {
     let x = -rnd() * 90;
     while (x < NX * C) {
@@ -900,26 +943,75 @@ function paintRoom(r) {
       const open = (dx, dy) => (r.grid[y + dy] || [])[x + dx] !== "O";
       g.fillStyle = "rgba(0,0,0,.5)"; if (open(0, -1)) { g.fillStyle = "#1c2b30"; g.fillRect(l, t, C, 11); }
       g.fillStyle = D.trim; if (open(0, -1)) g.fillRect(l, t, C, 3); if (open(0, 1)) g.fillRect(l, t + C - 3, C, 3); if (open(-1, 0)) g.fillRect(l, t, 3, C); if (open(1, 0)) g.fillRect(l + C - 3, t, 3, C);
-    } else if (k === "#") {
+      if (iso && open(-1, 0)) { g.fillStyle = "#142126"; g.fillRect(l + 3, t + 3, 9, C - 3); }
+    } else if (iso) continue; // crates and coral stand up in this view
+    else if (k === "#") {
       g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(l + 3, t + 8, C, C - 5);
       g.fillStyle = "#5f4120"; g.fillRect(l + 2, t + 2, C - 4, C - 4);
       g.fillStyle = rnd() < 0.5 ? "#a0703a" : "#936632"; g.fillRect(l + 2, t + 2, C - 4, C - 13);
       g.strokeStyle = "#6d4a24"; g.lineWidth = 4; g.strokeRect(l + 5, t + 5, C - 10, C - 19); line("#6d4a24", 4, l + 7, t + 7, l + C - 7, t + C - 16);
       for (const q of [[6, 6], [C - 6, 6], [6, C - 15], [C - 6, C - 15]]) disc(l + q[0], t + q[1], 1.8, "#d8c08a");
     } else if (k === "*") {
-      const x0 = l + C / 2, y0 = t + C / 2; oval(x0, y0 + 9, 21, 11, "rgba(0,0,0,.3)");
-      for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + rnd(), q = 17 + rnd() * 6; line("#ff6f7d", 5, x0, y0, x0 + Math.cos(a) * q, y0 + Math.sin(a) * q * 0.85); disc(x0 + Math.cos(a) * q, y0 + Math.sin(a) * q * 0.85, 2.4, "#ffe0d8"); }
-      disc(x0, y0, 9, "#d8485e");
+      drawCoral(l + C / 2, t + C / 2, rnd);
     }
   }
-  g = keep;
-  return c;
 }
+function drawCoral(x0, y0, rnd) {
+  oval(x0, y0 + 9, 21, 11, "rgba(0,0,0,.3)");
+  for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + rnd(), q = 17 + rnd() * 6; line("#ff6f7d", 5, x0, y0, x0 + Math.cos(a) * q, y0 + Math.sin(a) * q * 0.85); disc(x0 + Math.cos(a) * q, y0 + Math.sin(a) * q * 0.85, 2.4, "#ffe0d8"); }
+  disc(x0, y0, 9, "#d8485e");
+}
+function shape(col, ...p) { g.fillStyle = col; g.beginPath(); p.forEach(q => g.lineTo(q.x, q.y)); g.closePath(); g.fill(); }
+const up = (p, h) => ({ x: p.x, y: p.y - h });
+function onWall(p, side, f) { g.save(); g.transform(IA, IB * side, 0, 1, p.x, p.y); f(); g.restore(); } // x runs along the wall, y is height
+function paintHull(D) { // the isometric ship: two high walls at the back, the cut edge of the deck in front
+  const n = P(X0, Y0), e = P(X1, Y0), s = P(X1, Y1), w = P(X0, Y1), T = 12;
+  shape(D.wall, w, s, up(s, -20), up(w, -20)); shape("rgba(0,0,0,.35)", w, s, up(s, -20), up(w, -20));
+  shape(D.wall, s, e, up(e, -20), up(s, -20)); shape("rgba(0,0,0,.55)", s, e, up(e, -20), up(s, -20));
+  const side = (len, holes) => {
+    g.fillStyle = D.wall; g.fillRect(0, -WALL, len, WALL);
+    for (let x = 0; x <= len; x += C) { line("rgba(0,0,0,.25)", 1.5, x, -WALL, x, 0); disc(x, -WALL + 9, 2.2, "rgba(255,255,255,.2)"); disc(x, -9, 2.2, "rgba(255,255,255,.2)"); }
+    for (const i of holes) { const x = (i + 0.5) * C; disc(x, -34, 17, D.trim); disc(x, -34, 12.5, "#0b3345"); disc(x - 4, -38, 4, "rgba(190,240,255,.35)"); }
+    g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, -7, len, 7);
+  };
+  onWall(n, 1, () => side(NX * C, [2, 4, 10, 12]));
+  onWall(w, -1, () => { side(NY * C, [1, 7]); g.fillStyle = "rgba(0,0,0,.24)"; g.fillRect(0, -WALL, NY * C, WALL); });
+  const corner = up(P(X0 - T, Y0 - T), WALL);
+  shape(D.trim, corner, up(P(X1, Y0 - T), WALL), up(e, WALL), up(n, WALL));
+  shape(D.trim, corner, up(n, WALL), up(w, WALL), up(P(X0 - T, Y1), WALL));
+}
+function drawCrate(l, t) {
+  const a = P(l, t), b = P(l + C, t), c = P(l + C, t + C), d = P(l, t + C);
+  const face = () => { g.strokeStyle = "rgba(60,36,12,.6)"; g.lineWidth = 4; g.strokeRect(4, 4 - CRATE, C - 8, CRATE - 8); line("rgba(60,36,12,.6)", 4, 6, -6, C - 6, 6 - CRATE); };
+  shape("rgba(0,0,0,.28)", d, c, b, { x: b.x + 7, y: b.y + 6 }, { x: c.x + 3, y: c.y + 7 }, { x: d.x + 2, y: d.y + 5 });
+  shape("#93632f", d, c, up(c, CRATE), up(d, CRATE)); onWall(d, 1, face);
+  shape("#6b4620", c, b, up(b, CRATE), up(c, CRATE)); onWall(c, -1, face);
+  shape("#b98548", up(a, CRATE), up(b, CRATE), up(c, CRATE), up(d, CRATE));
+  g.save(); g.translate(0, -CRATE); onFloor(() => { g.strokeStyle = "rgba(90,58,24,.7)"; g.lineWidth = 4; g.strokeRect(l + 5, t + 5, C - 10, C - 10); line("rgba(90,58,24,.7)", 4, l + 8, t + 24, l + 40, t + 24); }); g.restore();
+}
+function props() { // the crates and corals of the isometric view, to be sorted in with everything else
+  const list = [];
+  if (iso) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+    const k = room.grid[y][x], o = { x: X0 + (x + 0.5) * C, y: Y0 + (y + 0.5) * C };
+    if (k === "#") list.push({ y: depth(o), f: () => { // see-through while something is behind it
+      const p = P(o.x, o.y), hides = [player, ...enemies].some(e => { const q = P(e.x, e.y); return depth(e) < depth(o) && Math.abs(q.x - p.x) < 44 && q.y > p.y - CRATE - 24; });
+      g.globalAlpha = hides ? 0.5 : 1; drawCrate(o.x - C / 2, o.y - C / 2); g.globalAlpha = 1;
+    } });
+    if (k === "*") list.push({ y: depth(o), f: () => standing(o, () => drawCoral(o.x, o.y, seeded(x * 31 + y * 17 + 5)), 5) });
+  }
+  return list;
+}
+const depth = o => iso ? o.x + o.y : o.y;
 const DOOR_COL = { normal: null, start: null, treasure: "#f0c04a", shop: "#4fc48a", boss: "#d83a3a" };
 function drawDoors() {
   for (const d in room.doors) {
     const q = DOOR[d], o = room.doors[d], col = DOOR_COL[o.type] || DOOR_COL[room.type] || DECKS[deck - 1].trim;
-    g.save(); g.translate(q.x, q.y); g.rotate({ n: 0, e: Math.PI / 2, s: Math.PI, w: -Math.PI / 2 }[d]);
+    g.save();
+    if (iso && (d === "n" || d === "w")) { const p = P(q.x, q.y); g.transform(IA, d === "n" ? IB : -IB, 0, 1.3, p.x, p.y); } // upright in the wall
+    else {
+      if (iso) g.transform(IA, IB, -IA, IB, ISOX - (MX - MY) * IA, ISOY - (MX + MY) * IB);
+      g.translate(q.x, q.y); g.rotate({ n: 0, e: Math.PI / 2, s: Math.PI, w: -Math.PI / 2 }[d]);
+    }
     g.fillStyle = col; g.beginPath(); g.roundRect(-33, -42, 66, 45, 12); g.fill();
     g.fillStyle = "#04101a"; g.beginPath(); g.roundRect(-25, -36, 50, 39, 8); g.fill();
     for (const x of [-29, 29]) for (const y of [-32, -18, -4]) disc(x, y, 2, "rgba(0,0,0,.4)");
@@ -947,7 +1039,7 @@ const LOOK = {
     oval(-4, -6, 4, 2.6, "rgba(255,255,255,.5)", -0.5); disc(-4, 0, 1.8, "#3a1040"); disc(5, 0, 1.8, "#3a1040");
   },
   shrimp(e, col) {
-    g.rotate(e.a); for (let i = 0; i < 4; i++) disc(4 - i * 5, Math.sin(e.t * 14 + i) * 1.6, 6 - i, col);
+    g.rotate(sa(e.a)); for (let i = 0; i < 4; i++) disc(4 - i * 5, Math.sin(e.t * 14 + i) * 1.6, 6 - i, col);
     line("#ffd0c0", 1.3, 7, -2, 15, -7); line("#ffd0c0", 1.3, 7, 2, 15, 7); disc(6, -2.5, 1.5, "#111"); disc(6, 2.5, 1.5, "#111");
   },
   squid(e, col, look) {
@@ -961,7 +1053,7 @@ const LOOK = {
     disc(0, 0, r, col); oval(0, 6, 10, 6, "#fff3cf"); eyes(0, -4, 6, 4, look); oval(0, 5, 3, 2, "#7a4a1a");
   },
   eel(e, col) {
-    g.rotate(e.a); const j = e.mode === 1 ? rand(-2, 2) : 0;
+    g.rotate(sa(e.a)); const j = e.mode === 1 ? rand(-2, 2) : 0;
     for (let i = 9; i >= 0; i--) disc(8 - i * 5.5, Math.sin(e.t * (e.mode === 2 ? 30 : 9) - i * 0.7) * i * 0.8 + j, 11 - i * 0.85, i % 2 ? col : "#35987e");
     if (e.mode === 1) { disc(20, 0, 5, "#fffbb0"); }
     disc(12, -5, 2.4, "#fff27a"); disc(12, 5, 2.4, "#fff27a");
@@ -982,7 +1074,7 @@ const LOOK = {
     line("#9c3a1c", 4, -11, -8, -13, -20); line("#9c3a1c", 4, 11, -8, 13, -20); eyes(0, -21, 13, 7, look); line("#4a1408", 4, -12, 18, 0, 14, 12, 18);
   },
   maw(e, col) {
-    g.rotate(e.a); const f = Math.cos(e.a) < 0 ? -1 : 1; g.scale(1, f);
+    g.rotate(sa(e.a)); const f = Math.cos(sa(e.a)) < 0 ? -1 : 1; g.scale(1, f);
     const jaw = e.mode === 2 || e.mode === 4 ? 0.6 : 0.25 + Math.sin(e.t * 3) * 0.06;
     g.fillStyle = "#2a5a50"; g.beginPath(); g.moveTo(-30, 0); g.lineTo(-62, -22 + Math.sin(e.t * 8) * 6); g.lineTo(-54, 0); g.lineTo(-62, 22 + Math.sin(e.t * 8) * 6); g.fill();
     oval(-4, 0, 42, 34, col); g.fillStyle = "#1a0c14"; g.beginPath(); g.moveTo(-6, 4); g.arc(-2, 2, 42, -jaw, jaw + 0.25); g.fill();
@@ -991,7 +1083,7 @@ const LOOK = {
     g.strokeStyle = "#3a7a6a"; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -32); g.quadraticCurveTo(22, -62, 46, -38); g.stroke(); disc(46, -36, 9 + Math.sin(e.t * 6) * 1.5, "#e0ffb0"); disc(46, -36, 5, "#fff");
   },
   moray(e, col) {
-    g.rotate(e.a); oval(4, 0, 32, 23, col); oval(2, -7, 20, 7, "rgba(255,255,255,.13)"); line("#2c3a0c", 3.5, 34, 0, 12, 3);
+    g.rotate(sa(e.a)); oval(4, 0, 32, 23, col); oval(2, -7, 20, 7, "rgba(255,255,255,.13)"); line("#2c3a0c", 3.5, 34, 0, 12, 3);
     for (let i = 0; i < 4; i++) { g.fillStyle = "#fffbe0"; g.beginPath(); g.moveTo(16 + i * 5, 0); g.lineTo(20 + i * 5, 0); g.lineTo(18 + i * 5, 7); g.fill(); }
     for (const s of [-1, 1]) { disc(13, s * 12, 5.5, "#ffe05a"); disc(14.5, s * 12, 2.4, "#111"); }
   },
@@ -1003,18 +1095,21 @@ const LOOK = {
     eyes(0, -10, 20, 12, look); line("#5a160c", 5, -34, -26, -9, -18); line("#5a160c", 5, 34, -26, 9, -18); disc(0, 20, e.mode ? 11 : 6, "#2a0806");
   }
 };
+const FLOAT = { jelly: 20, squid: 18, puffer: 20, shrimp: 14, maw: 26 };
+const liftOf = e => iso ? FLOAT[e.kind] || e.r * 0.5 : 0;
 function drawFoe(e) {
-  const col = COLORS[e.kind], look = aimAt(e, player);
-  if (e.body) for (let i = 104; i > 6; i -= 5) { const p = e.body[i], r = 23 - i * 0.14; disc(p.x, p.y, r + 1.5, "#3f5016"); disc(p.x, p.y - 2, r - 1, (i / 5 | 0) % 3 ? col : "#b8d05a"); }
-  if (!e.body) oval(e.x, e.y + e.r * 0.95, e.r * 1.05, e.r * 0.4, "rgba(0,0,0,.28)");
-  g.save(); g.translate(e.x, e.y);
+  const col = COLORS[e.kind], look = sa(aimAt(e, player)), lift = liftOf(e);
+  if (e.body) for (let i = 104; i > 6; i -= 5) { const q = e.body[i], p = P(q.x, q.y), r = 23 - i * 0.14; if (iso) { oval(p.x, p.y + 7, r, r * 0.5, "rgba(0,0,0,.25)"); p.y -= 12; } disc(p.x, p.y, r + 1.5, "#3f5016"); disc(p.x, p.y - 2, r - 1, (i / 5 | 0) % 3 ? col : "#b8d05a"); }
+  const at = P(e.x, e.y);
+  if (!e.body) oval(at.x, at.y + e.r * (iso ? 0.35 : 0.95), e.r * 1.05, e.r * (iso ? 0.52 : 0.4), "rgba(0,0,0,.28)");
+  g.save(); g.translate(at.x, at.y - lift);
   if (e.born > 0) { g.globalAlpha = 1 - e.born; g.scale(1 - e.born * 0.6, 1 - e.born * 0.6); }
   if (e.hit > 0) g.filter = "brightness(2.2)"; else if (e.slow > 0 || inkT > 0) g.filter = "hue-rotate(40deg) brightness(1.15)";
   LOOK[e.kind](e, col, look);
   g.restore();
 }
 function drawDiver(p, still) {
-  const a = p.aim, w = Math.sin(p.walk) * 5, bx = -Math.cos(a) * p.recoil * 0.5, by = -Math.sin(a) * p.recoil * 0.5;
+  const a = still ? p.aim : sa(p.aim), w = Math.sin(p.walk) * 5, bx = -Math.cos(a) * p.recoil * 0.5, by = -Math.sin(a) * p.recoil * 0.5;
   if (p.safe > 0 && !still && Math.floor(p.safe * 14) % 2) return;
   oval(p.x, p.y + 17, 15, 6, "rgba(0,0,0,.35)");
   g.save(); g.translate(p.x + bx, p.y + by);
@@ -1084,7 +1179,7 @@ function drawKeeper() { // the octopus who runs the shop
   const x = MX, y = MY - 62, t = time;
   oval(x, y + 24, 40, 10, "rgba(0,0,0,.3)");
   for (let i = -3; i < 4; i++) { g.strokeStyle = "#d07a3e"; g.lineWidth = 9; g.lineCap = "round"; g.beginPath(); g.moveTo(x + i * 6, y + 8); g.quadraticCurveTo(x + i * 13, y + 26, x + i * 15 + Math.sin(t * 2 + i) * 4, y + 20); g.stroke(); }
-  oval(x, y - 6, 25, 27, "#e8934e"); eyes(x, y - 2, 9, 6, aimAt({ x, y }, player));
+  oval(x, y - 6, 25, 27, "#e8934e"); eyes(x, y - 2, 9, 6, sa(aimAt({ x, y }, player)));
   g.fillStyle = "#1c2f4a"; g.beginPath(); g.roundRect(x - 22, y - 34, 44, 11, 4); g.fill(); g.fillStyle = "#f4efe0"; g.beginPath(); g.ellipse(x, y - 34, 24, 12, 0, Math.PI, TAU); g.fill(); disc(x, y - 30, 4, "#e8c04a");
 }
 
@@ -1095,38 +1190,40 @@ function drawLight() {
   lc.fillStyle = "rgba(2,14,26," + dark + ")"; lc.fillRect(0, 0, W / 2, H / 2);
   lc.globalCompositeOperation = "destination-out";
   const glow = (x, y, r, a = 1) => { const q = lc.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); q.addColorStop(0, "rgba(0,0,0," + a + ")"); q.addColorStop(0.5, "rgba(0,0,0," + a * 0.55 + ")"); q.addColorStop(1, "rgba(0,0,0,0)"); lc.fillStyle = q; lc.fillRect((x - r) / 2, (y - r) / 2, r, r); };
-  glow(player.x, player.y, 290); glow(player.x + Math.cos(player.aim) * 130, player.y + Math.sin(player.aim) * 130, 190, 0.6);
-  for (const s of shots) glow(s.x, s.y, 55, 0.6);
-  for (const d of darts) glow(d.x, d.y, 42, 0.8);
-  for (const q of room.pickups) glow(q.x, q.y, q.kind === "item" ? 130 : 60, 0.7);
-  for (const h of hazards) glow(h.x, h.y, 80, 0.8);
-  for (const e of enemies) if (e.kind === "maw") { const f = Math.cos(e.a) < 0 ? -1 : 1; glow(e.x + Math.cos(e.a) * 46 + Math.sin(e.a) * 36 * f, e.y + Math.sin(e.a) * 46 - Math.cos(e.a) * 36 * f, 110); }
-  for (const a of arcs) if (a.blast) glow(a.x, a.y, a.R * 2.5);
+  const lamp = P(player.x, player.y), beam = sa(player.aim), shine = (o, r, a) => { const p = lifted(o); glow(p.x, p.y, r, a); };
+  glow(lamp.x, lamp.y, 290); glow(lamp.x + Math.cos(beam) * 130, lamp.y + Math.sin(beam) * 130, 190, 0.6);
+  for (const s of shots) shine(s, 55, 0.6);
+  for (const d of darts) shine(d, 42, 0.8);
+  for (const q of room.pickups) shine(q, q.kind === "item" ? 130 : 60, 0.7);
+  for (const h of hazards) shine(h, 80, 0.8);
+  for (const e of enemies) if (e.kind === "maw") { const a = sa(e.a), p = P(e.x, e.y), f = Math.cos(a) < 0 ? -1 : 1; glow(p.x + Math.cos(a) * 46 + Math.sin(a) * 36 * f, p.y - liftOf(e) + Math.sin(a) * 46 - Math.cos(a) * 36 * f, 110); }
+  for (const a of arcs) if (a.blast) shine(a, a.R * 2.5);
   g.drawImage(lightCv, 0, 0, W, H);
 }
 function drawRoom() {
   g.drawImage(room.bg, 0, 0, W, H);
   drawDoors();
-  if (room.cur && !room.cleared) for (let i = 0; i < 26; i++) { // the current shows as drifting streaks
+  if (room.cur && !room.cleared) onFloor(() => { for (let i = 0; i < 26; i++) { // the current shows as drifting streaks
     const v = 150 + (i * 37 % 70), L = room.cur.x ? NX * C : NY * C, along = (i * 91 + time * v) % L, s = room.cur.x + room.cur.y;
     const u = (room.cur.x ? X0 : Y0) + (s > 0 ? along : L - along), q = (i * 0.618 % 1) * (room.cur.x ? NY : NX) * C + (room.cur.x ? Y0 : X0), e = clamp(u - s * 34, room.cur.x ? X0 : Y0, room.cur.x ? X1 : Y1);
     if (room.cur.x) line("rgba(190,240,255,.2)", 2, u, q, e, q); else line("rgba(190,240,255,.2)", 2, q, u, q, e);
-  }
-  for (const h of hazards) if (h.warn > 0) { g.strokeStyle = "#ff8a5a"; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, h.r, 0, TAU); g.stroke(); disc(h.x, h.y, h.r * (1 - h.warn), "rgba(255,110,70,.35)"); }
-  if (room.type === "shop") drawKeeper();
-  const list = [...room.pickups.map(o => ({ y: o.y, f: () => drawPickup(o) })), ...enemies.map(o => ({ y: o.y, f: () => drawFoe(o) })),
-    ...bombs.map(o => ({ y: o.y, f: () => drawCharge(o.x, o.y, 1.15 + Math.sin(o.t * 18) * 0.08, Math.floor(o.t * o.t * 9) % 2) })),
-    ...hazards.filter(h => h.warn <= 0).map(h => ({ y: h.y, f: () => { const k = Math.min(1, h.life * 5); g.strokeStyle = "#a53b28"; g.lineCap = "round"; for (let i = 0; i < 6; i++) { g.lineWidth = 26 - i * 3.6; g.beginPath(); g.moveTo(h.x + Math.sin(time * 9 + i * 0.6) * i * 1.4, h.y + 8 - i * 12 * k); g.lineTo(h.x + Math.sin(time * 9 + i * 0.6 + 0.6) * (i + 1) * 1.4, h.y + 8 - (i + 1) * 12 * k); g.stroke(); } } }))];
-  if (state !== "over") list.push({ y: player.y, f: () => { drawDiver(player); for (let i = 0; i < player.pets; i++) { const q = petAt(i); drawItem("horse", q.x, q.y, 0.9); } } });
+  } });
+  onFloor(() => { for (const h of hazards) if (h.warn > 0) { g.strokeStyle = "#ff8a5a"; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, h.r, 0, TAU); g.stroke(); disc(h.x, h.y, h.r * (1 - h.warn), "rgba(255,110,70,.35)"); } });
+  if (room.type === "shop") standing({ x: MX, y: MY - 62 }, drawKeeper, 12);
+  const list = [...room.pickups.map(o => ({ y: depth(o), f: () => o.kind === "hatch" ? onFloor(() => drawPickup(o)) : standing(o, () => drawPickup(o), 8) })), ...props(), ...enemies.map(o => ({ y: depth(o), f: () => drawFoe(o) })),
+    ...bombs.map(o => ({ y: depth(o), f: () => standing(o, () => drawCharge(o.x, o.y, 1.15 + Math.sin(o.t * 18) * 0.08, Math.floor(o.t * o.t * 9) % 2), 6) })),
+    ...hazards.filter(h => h.warn <= 0).map(h => ({ y: depth(h), f: () => standing(h, () => { const k = Math.min(1, h.life * 5); g.strokeStyle = "#a53b28"; g.lineCap = "round"; for (let i = 0; i < 6; i++) { g.lineWidth = 26 - i * 3.6; g.beginPath(); g.moveTo(h.x + Math.sin(time * 9 + i * 0.6) * i * 1.4, h.y + 8 - i * 12 * k); g.lineTo(h.x + Math.sin(time * 9 + i * 0.6 + 0.6) * (i + 1) * 1.4, h.y + 8 - (i + 1) * 12 * k); g.stroke(); } }) }))];
+  if (state !== "over") list.push({ y: depth(player), f: () => { standing(player, () => drawDiver(player), 9); for (let i = 0; i < player.pets; i++) { const q = petAt(i); standing(q, () => drawItem("horse", q.x, q.y, 0.9), LIFT); } } });
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
-  for (let i = 0; i < player.plates; i++) { const q = plateAt(i); drawItem("plate", q.x, q.y); }
-  for (const s of shots) { const v = Math.atan2(s.vy, s.vx), col = player.ice ? "#a8e6ff" : player.homing ? "#ff9aa8" : "#ffdf9a"; line("rgba(255,235,190,.35)", s.r, s.x - Math.cos(v) * 14, s.y - Math.sin(v) * 14, s.x, s.y); disc(s.x, s.y, s.r, col); disc(s.x - 1, s.y - 1, s.r * 0.45, "#fff"); }
-  for (const b of bits) { g.globalAlpha = Math.min(1, b.t * 2.5); disc(b.x, b.y, b.r, b.col); } g.globalAlpha = 1;
+  for (let i = 0; i < player.plates; i++) { const q = plateAt(i); standing(q, () => drawItem("plate", q.x, q.y), LIFT); }
+  if (iso) for (const o of [...shots, ...darts]) { const p = P(o.x, o.y); oval(p.x, p.y + 3, o.r, o.r * 0.5, "rgba(0,0,0,.35)"); }
+  for (const o of shots) { const s = { ...lifted(o), r: o.r }, v = sa(Math.atan2(o.vy, o.vx)), col = player.ice ? "#a8e6ff" : player.homing ? "#ff9aa8" : "#ffdf9a"; line("rgba(255,235,190,.35)", s.r, s.x - Math.cos(v) * 14, s.y - Math.sin(v) * 14, s.x, s.y); disc(s.x, s.y, s.r, col); disc(s.x - 1, s.y - 1, s.r * 0.45, "#fff"); }
+  for (const b of bits) { g.globalAlpha = Math.min(1, b.t * 2.5); { const p = lifted(b); disc(p.x, p.y, b.r, b.col); } } g.globalAlpha = 1;
   drawLight();
-  for (const d of darts) { disc(d.x, d.y, d.r + 2.5, "rgba(20,0,20,.55)"); disc(d.x, d.y, d.r, d.col); disc(d.x, d.y, d.r * 0.45, "#fff"); }
-  for (const a of arcs) if (a.blast) { g.globalAlpha = a.t / 0.3 * 0.7; disc(a.x, a.y, a.R * (1.1 - a.t), "#ffd9a0"); g.globalAlpha = 1; }
-    else line("#fff9a0", 3, a.x, a.y, (a.x + a.x2) / 2 + rand(-12, 12), (a.y + a.y2) / 2 + rand(-12, 12), a.x2, a.y2);
-  for (const t of texts) { g.globalAlpha = Math.min(1, t.t * 2); label(t.s, t.x, t.y, 16, t.col, "center", "bold"); } g.globalAlpha = 1;
+  for (const o of darts) { const d = { ...lifted(o), r: o.r, col: o.col }; disc(d.x, d.y, d.r + 2.5, "rgba(20,0,20,.55)"); disc(d.x, d.y, d.r, d.col); disc(d.x, d.y, d.r * 0.45, "#fff"); }
+  for (const o of arcs) { const p = lifted(o), p2 = o.blast ? p : lifted({ x: o.x2, y: o.y2 }), a = { ...o, x: p.x, y: p.y, x2: p2.x, y2: p2.y }; if (a.blast) { g.globalAlpha = a.t / 0.3 * 0.7; disc(a.x, a.y, a.R * (1.1 - a.t), "#ffd9a0"); g.globalAlpha = 1; }
+    else line("#fff9a0", 3, a.x, a.y, (a.x + a.x2) / 2 + rand(-12, 12), (a.y + a.y2) / 2 + rand(-12, 12), a.x2, a.y2); }
+  for (const t of texts) { g.globalAlpha = Math.min(1, t.t * 2); const p = lifted(t); label(t.s, p.x, p.y, 16, t.col, "center", "bold"); } g.globalAlpha = 1;
 }
 function drawHud() {
   const p = player;
@@ -1151,6 +1248,7 @@ function drawHud() {
     g.globalAlpha = 0.6; g.strokeStyle = "#c9a45a"; g.lineWidth = 3;
     g.beginPath(); g.arc(BOMB_BTN.x, BOMB_BTN.y, BOMB_BTN.r, 0, TAU); g.stroke(); drawCharge(BOMB_BTN.x, BOMB_BTN.y, 1.5);
     g.beginPath(); g.arc(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.r, 0, TAU); g.stroke(); g.fillStyle = "#c9a45a"; g.fillRect(PAUSE_BTN.x - 9, PAUSE_BTN.y - 10, 6, 20); g.fillRect(PAUSE_BTN.x + 3, PAUSE_BTN.y - 10, 6, 20);
+    g.beginPath(); g.arc(TURN_BTN.x, TURN_BTN.y, TURN_BTN.r, 0, TAU); g.stroke(); label(iso ? "2D" : "3D", TURN_BTN.x, TURN_BTN.y + 1, 20, "#c9a45a", "center", "bold");
     for (const s of Object.values(sticks)) if (s) { const q = toGame({ clientX: s.x0, clientY: s.y0 }); g.beginPath(); g.arc(q.x, q.y, 46, 0, TAU); g.stroke(); disc(q.x + s.x * 40, q.y + s.y * 40, 20, "#c9a45a"); }
     g.globalAlpha = 1;
   }
@@ -1170,12 +1268,14 @@ function drawTitle() {
   g.save(); g.translate(150, 330 + Math.sin(time * 1.2) * 9); g.scale(3.2, 3.2); drawDiver({ x: 0, y: 0, aim: 0.35, walk: time * 2, recoil: 0, safe: 0 }, true); g.restore();
   label("BRASSWRECK", W / 2 + 3, 113, 84, "rgba(0,0,0,.4)", "center", "bold"); label("BRASSWRECK", W / 2, 110, 84, "#f0c468", "center", "bold");
   label("Four flooded decks. One brass diver. Never the same ship twice.", W / 2, 176, 21, "#d8eef4");
-  g.fillStyle = "rgba(3,16,26,.72)"; g.beginPath(); g.roundRect(250, 215, 460, 158, 12); g.fill();
-  const how = touchUsed ? [["Left thumb", "swim"], ["Right thumb", "fire"], ["Round button", "drop a depth charge"]] : [["W A S D", "swim"], ["Arrow keys or mouse", "fire"], ["Space", "drop a depth charge"], ["P  N  M", "pause, music, mute"]];
+  g.fillStyle = "rgba(3,16,26,.72)"; g.beginPath(); g.roundRect(230, 215, 520, 158, 12); g.fill();
+  const how = touchUsed ? [["Left thumb", "swim"], ["Right thumb", "fire"], ["Round button", "drop a depth charge"]] : [["W A S D", "swim"], ["Arrow keys or mouse", "fire"], ["Space", "drop a depth charge"], ["P  V  N  M", "pause, 3D view, music, mute"]];
   how.forEach((h, i) => { label(h[0], 470, 243 + i * 34, 19, "#f0c468", "right"); label(h[1], 490, 243 + i * 34, 19, "#fff", "left"); });
   g.globalAlpha = 0.75 + Math.sin(time * 3) * 0.25; label(go("dive"), W / 2, 408, 27, "#fff", "center", "bold"); g.globalAlpha = 1;
-  g.fillStyle = "rgba(3,16,26,.72)"; g.strokeStyle = "#c9a45a"; g.lineWidth = 2; g.beginPath(); g.roundRect(DEMO_BTN.x - DEMO_BTN.w / 2, DEMO_BTN.y - DEMO_BTN.h / 2, DEMO_BTN.w, DEMO_BTN.h, 10); g.fill(); g.stroke();
-  label(touchUsed ? "Watch a demo" : "D: watch a demo", DEMO_BTN.x, DEMO_BTN.y + 1, 19, "#f0c468");
+  for (const [b, s] of [[DEMO_BTN, touchUsed ? "Watch a demo" : "D: watch a demo"], [VIEW_BTN, (touchUsed ? "" : "V: ") + "3D view is " + (iso ? "on" : "off")]]) {
+    g.fillStyle = "rgba(3,16,26,.72)"; g.strokeStyle = "#c9a45a"; g.lineWidth = 2; g.beginPath(); g.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 10); g.fill(); g.stroke();
+    label(s, b.x, b.y + 1, 19, "#f0c468");
+  }
   if (record.deck) label(record.wins ? "Kraken beaten: " + record.wins + "    Fastest dive: " + clock(record.time) : "Deepest so far: " + DECKS[record.deck - 1].name, W / 2, 574, 17, "#a9c4cc");
 }
 function draw() {
@@ -1186,8 +1286,9 @@ function draw() {
   if (shake > 0.3) g.translate(rand(-shake, shake) * 0.6, rand(-shake, shake) * 0.6);
   if (trans) {
     const k = trans.t * trans.t * (3 - 2 * trans.t);
-    g.save(); g.translate(-trans.dx * W * k, -trans.dy * H * k); g.drawImage(trans.bg, 0, 0, W, H); g.restore();
-    g.translate(trans.dx * W * (1 - k), trans.dy * H * (1 - k));
+    const mx = iso ? (trans.dx - trans.dy) * 1300 * IA : trans.dx * W, my = iso ? (trans.dx + trans.dy) * 1300 * IB : trans.dy * H;
+    g.save(); g.translate(-mx * k, -my * k); g.drawImage(trans.bg, 0, 0, W, H); g.restore();
+    g.translate(mx * (1 - k), my * (1 - k));
   }
   drawRoom();
   g.restore();
