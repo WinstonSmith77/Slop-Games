@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -7,11 +7,19 @@
 <style>
   html,body{margin:0;height:100%;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  form{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,86vw);box-sizing:border-box;padding:18px 20px;border-radius:14px;background:#fffaf0;color:#24304f;font:16px 'Trebuchet MS','Segoe UI',sans-serif;text-align:center;box-shadow:0 8px 40px #0008;touch-action:auto}
+  form[hidden]{display:none}
+  form label{font-size:22px;font-weight:bold;color:#b3202e}
+  form input{display:block;width:100%;box-sizing:border-box;margin:12px 0 6px;padding:8px;border:2px solid #8d99ba;border-radius:8px;font:bold 24px 'Trebuchet MS','Segoe UI',sans-serif;text-align:center;text-transform:uppercase;color:#24304f;background:#fff;user-select:text;-webkit-user-select:text}
+  form p{margin:0 0 12px;min-height:1.3em}
+  form button{margin:0 4px;padding:9px 18px;border:0;border-radius:8px;background:#23824b;color:#fff;font:bold 17px 'Trebuchet MS','Segoe UI',sans-serif}
+  form button[type=button]{background:#24304f}
 </style>
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
-<canvas id="c" aria-label="Jingle Kick 3D, a Christmas taekwondo tournament for one or two players. Press 1 or 2 to start."></canvas>
+<canvas id="c" aria-label="Jingle Kick 3D, ein weihnachtliches Taekwondo-Turnier für eine oder zwei Personen. Zum Starten 1 oder 2 drücken."></canvas>
+<form id="f" autocomplete="off" hidden><label for="q">Code eingeben</label><input id="q" maxlength="14" autocapitalize="characters" autocorrect="off" spellcheck="false"><p id="h" role="status"></p><button>Los</button><button type="button" id="x">Abbrechen</button></form>
 <script>
 "use strict";
 const W = 1200, H = 786, TAU = Math.PI * 2;
@@ -24,26 +32,26 @@ const load = (k, d) => { try { const v = localStorage.getItem("jinglekick3d." + 
 /* ---------- rules. Points as in the sport: punch 1, body kick 2, head kick 3, spinning head kick 5 ---------- */
 const RING = 95, ROUND = 45, GAP = 12, NEAR = 15; // half length of the mat, seconds, lead that ends a round, closest distance
 const MOVES = { // at: when it lands, rec: recovery, reach: distance between the fighters, go: speed of the lunge
-  punch: { name: "Punch", pts: 1, high: false, at: 0.13, rec: 0.2, reach: 24, go: 30, cost: 7, push: 60, key: "punch" },
-  body: { name: "Body kick", pts: 2, high: false, at: 0.24, rec: 0.3, reach: 32, go: 34, cost: 15, push: 90, key: "body" },
-  head: { name: "Head kick", pts: 3, high: true, at: 0.36, rec: 0.36, reach: 31, go: 40, cost: 22, push: 110, key: "head" },
-  spin: { name: "Spinning kick", pts: 5, high: true, at: 0.62, rec: 0.42, reach: 33, go: 44, cost: 36, push: 160, key: "spin" },
+  punch: { name: "Faustschlag", pts: 1, high: false, at: 0.13, rec: 0.2, reach: 24, go: 30, cost: 7, push: 60, key: "punch" },
+  body: { name: "Körpertritt", pts: 2, high: false, at: 0.24, rec: 0.3, reach: 32, go: 34, cost: 15, push: 90, key: "body" },
+  head: { name: "Kopftritt", pts: 3, high: true, at: 0.36, rec: 0.36, reach: 31, go: 40, cost: 22, push: 110, key: "head" },
+  spin: { name: "Drehtritt", pts: 5, high: true, at: 0.62, rec: 0.42, reach: 33, go: 44, cost: 36, push: 160, key: "spin" },
   star: { name: "Jingle Kick", pts: 6, high: true, at: 0.52, rec: 0.55, reach: 33, go: 135, cost: 0, push: 190, key: "star" } // needs a full star bar
 };
-const BELTS = [["White", "#f7f7f2"], ["Yellow", "#ffd23c"], ["Green", "#2fae63"], ["Blue", "#2f6fd0"], ["Red", "#d92f3a"], ["Black", "#1a1a22"]];
+const BELTS = [["Weiß", "#f7f7f2"], ["Gelb", "#ffd23c"], ["Grün", "#2fae63"], ["Blau", "#2f6fd0"], ["Rot", "#d92f3a"], ["Schwarz", "#1a1a22"]];
 const RIVALS = [ // who guards which belt
-  { who: "ginger", name: "Lebkuchen-Lou", say: "Loves to punch. Keep your distance.", pace: 0.9 },
-  { who: "snow", name: "Snow-Kwan", say: "Slow, but waits behind a guard. Kick high.", pace: 0.92 },
-  { who: "deer", name: "Rudi", say: "Hops away, then spins. Be ready to duck.", pace: 1.06 },
-  { who: "nut", name: "Nussknacker Fritz", say: "A hard shell. Only high kicks crack it.", pace: 1 },
-  { who: "krampus", name: "Krampus", say: "The master of the black belt.", pace: 1.04 }
+  { who: "ginger", name: "Lebkuchen-Lou", say: "Boxt für sein Leben gern. Halte Abstand.", pace: 0.9 },
+  { who: "snow", name: "Schnee-Kwan", say: "Langsam, aber er blockt viel. Tritt hoch.", pace: 0.92 },
+  { who: "deer", name: "Rudi", say: "Hüpft weg, dann dreht er sich. Duck dich.", pace: 1.06 },
+  { who: "nut", name: "Nussknacker Fritz", say: "Harte Schale. Nur hohe Tritte knacken sie.", pace: 0.94, edge: -0.2 },
+  { who: "krampus", name: "Krampus", say: "Der Meister mit dem schwarzen Gürtel.", pace: 1.1, edge: 0.15 }
 ];
 const STYLE = { // how often each one picks punch, body, head and spin, stands on guard, and dashes
   santa: { hits: [0.12, 0.54, 0.26, 0.08], wall: 0.12, dash: 0.2 }, ginger: { hits: [0.45, 0.35, 0.16, 0.04], wall: 0.08, dash: 0.05 }, snow: { hits: [0.12, 0.58, 0.25, 0.05], wall: 0.24, dash: 0 },
-  deer: { hits: [0.1, 0.38, 0.3, 0.22], wall: 0.05, dash: 0.5 }, nut: { hits: [0.25, 0.45, 0.25, 0.05], wall: 0.28, dash: 0.05 }, krampus: { hits: [0.15, 0.37, 0.3, 0.18], wall: 0.12, dash: 0.35 }
+  deer: { hits: [0.1, 0.38, 0.3, 0.22], wall: 0.05, dash: 0.5 }, nut: { hits: [0.25, 0.45, 0.25, 0.05], wall: 0.2, dash: 0.05 }, krampus: { hits: [0.15, 0.37, 0.3, 0.18], wall: 0.12, dash: 0.35 }
 };
 const pickHit = (w, d) => { let r = Math.random(); const k = ["punch", "body", "head", "spin"].find((_, i) => (r -= w[i]) < 0) || "body"; return k === "punch" && d >= 24 ? "body" : k; };
-const LEVELS = ["Easy", "Normal", "Hard"];
+const LEVELS = ["Leicht", "Normal", "Schwer"], SKILL = [0.2, 0.5, 0.8], SPEED = [1, 1.04, 1.08]; // how clever and how fast the rivals are on each level
 let level = clamp(load("level", 1), 0, 2), stage = clamp(load("stage", 0), 0, 5);
 const CORNER = ["#2f6fd0", "#d92f3a"]; // chung is blue, hong is red
 
@@ -113,10 +121,10 @@ const POSE = {
 };
 const K = { // keyframes: time as a share of the landing time (1 = contact, 2 = recovered)
   punch: [[0, POSE.stand], [0.35, pose(1, 19.5, 0.05, 1.1, 0, FL, FR, [9, 29, 1], [1, 27, 7])], [0.85, pose(6, 18.5, 0.22, -0.5, 0, [11, 1.5, -2], FR, [4, 26, -5], [24, 31, 1])], [1.25, pose(6, 18.5, 0.2, -0.45, 0, [11, 1.5, -2], FR, [4, 26, -5], [23, 31, 1])], [2, POSE.stand]],
-  body: [[0, POSE.stand], [0.5, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [9, 19, 7], [8, 32, -4], [1, 27, 9])], [0.88, pose(6, 21.5, -0.5, -0.9, 0, [4, 1.5, -2], [29, 28, 1], [6, 32, -7], [-6, 24, 8])], [1.2, pose(6, 21.5, -0.48, -0.9, 0, [4, 1.5, -2], [28, 28, 1], [6, 32, -7], [-6, 24, 8])], [1.55, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [10, 18, 6], [8, 32, -4], [1, 27, 9])], [2, POSE.stand]],
-  head: [[0, POSE.stand], [0.5, pose(3, 21, -0.1, -0.1, 0, [5, 1.5, -2], [9, 23, 7], [8, 32, -4], [0, 27, 9])], [0.9, pose(7, 22.5, -0.75, -0.9, 0, [4, 1.5, -2], [25, 41, 1], [4, 31, -8], [-9, 24, 8])], [1.2, pose(7, 22.5, -0.72, -0.9, 0, [4, 1.5, -2], [25, 39, 0], [4, 31, -8], [-9, 24, 8])], [1.55, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [11, 19, 6], [8, 32, -4], [1, 27, 9])], [2, POSE.stand]],
+  body: [[0, POSE.stand], [0.5, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [6, 13, 6], [8, 32, -4], [1, 27, 9])], [0.88, pose(6, 21.5, -0.5, -0.9, 0, [4, 1.5, -2], [29, 28, 1], [6, 32, -7], [-6, 24, 8])], [1.2, pose(6, 21.5, -0.48, -0.9, 0, [4, 1.5, -2], [28, 28, 1], [6, 32, -7], [-6, 24, 8])], [1.55, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [7, 13, 6], [8, 32, -4], [1, 27, 9])], [2, POSE.stand]],
+  head: [[0, POSE.stand], [0.5, pose(3, 21, -0.1, -0.1, 0, [5, 1.5, -2], [7, 14.5, 6], [8, 32, -4], [0, 27, 9])], [0.9, pose(7, 22.5, -0.75, -0.9, 0, [4, 1.5, -2], [25, 41, 1], [4, 31, -8], [-9, 24, 8])], [1.2, pose(7, 22.5, -0.72, -0.9, 0, [4, 1.5, -2], [25, 39, 0], [4, 31, -8], [-9, 24, 8])], [1.55, pose(3, 21, -0.12, -0.2, 0, [5, 1.5, -2], [8, 14, 6], [8, 32, -4], [1, 27, 9])], [2, POSE.stand]],
   spin: [[0, POSE.stand], [0.3, pose(1, 18, 0.15, 1.2, 1.1, [5, 1.5, -1], [-5, 1.5, 3], [7, 29, -2], [5, 28, 4])], [0.62, pose(3, 24, 0, 0.4, 3.5, [2, 4, -1], [6, 14, 3], [6, 30, -3], [4, 29, 4])], [0.8, pose(5, 27, -0.4, -0.4, 5.1, [2, 7, -1], [20, 34, 2], [3, 32, -8], [-6, 28, 8])], [0.96, pose(6, 26, -0.6, -0.8, 6.2, [3, 6, -1], [27, 40, 1], [4, 32, -8], [-8, 26, 8])], [1.15, pose(5, 22, -0.4, -0.7, TAU, [3, 1.5, -1], [23, 32, 1], [4, 32, -8], [-6, 26, 8])], [1.5, pose(2, 19.5, 0, 0.3, TAU, [6, 1.5, -2], [4, 8, 5], [8, 30, -3], [3, 27, 8])], [2, [...POSE.stand.slice(0, 4), TAU, ...POSE.stand.slice(5)]]],
-  star: [[0, POSE.stand], [0.22, pose(0, 14, 0.4, 0.9, 0, FL, FR, [-4, 22, -6], [-6, 20, 9])], [0.5, pose(3, 30, 0.1, 0.1, 0, [4, 17, -3], [10, 27, 5], [10, 40, -5], [2, 38, 10])], [0.85, pose(6, 32, -0.65, -0.9, 0, [1, 21, -4], [28, 41, 1], [5, 42, -8], [-10, 36, 8])], [1.15, pose(6, 29, -0.6, -0.9, 0, [2, 17, -4], [28, 38, 1], [5, 40, -8], [-10, 34, 8])], [1.5, pose(2, 14, 0.35, 0.5, 0, [8, 1.5, -3], [-7, 1.5, 5], [10, 22, -5], [2, 20, 9])], [2, POSE.stand]]
+  star: [[0, POSE.stand], [0.22, pose(0, 14, 0.4, 0.9, 0, FL, FR, [-4, 22, -6], [-6, 20, 9])], [0.5, pose(3, 30, 0.1, 0.1, 0, [4, 17, -3], [10, 27, 5], [10, 40, -5], [2, 38, 10])], [0.85, pose(6, 32, -0.65, -0.9, 0, [1, 21, -4], [28, 41, 1], [5, 42, -8], [-10, 36, 8])], [1.15, pose(6, 29, -0.6, -0.9, 0, [2, 17, -4], [28, 38, 1], [5, 40, -8], [-10, 34, 8])], [1.34, pose(4, 21, 0, -0.2, 0, [6, 5, -4], [13, 9, 6], [8, 31, -6], [-3, 27, 9])], [1.5, pose(2, 14, 0.35, 0.5, 0, [8, 1.5, -3], [-7, 1.5, 5], [10, 22, -5], [2, 20, 9])], [2, POSE.stand]]
 };
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function keyed(list, t) { let i = 0; while (i < list.length - 2 && t > list[i + 1][0]) i++; const [a, p] = list[i], [b, q] = list[i + 1]; return blend(p, q, ease(clamp((t - a) / (b - a), 0, 1))); }
@@ -133,14 +141,14 @@ function replayed() { // both fighters as they were at that moment
 const fill = (f, n) => { const was = f.star; f.star = Math.min(100, f.star + n); if (was < 100 && f.star === 100 && f.human) sfx.star(); };
 const ref = { cur: POSE.calm.slice(), x: 0, dir: 1, point: 0 };
 const newFighter = (i, who, name, human, pace) => ({ i, who, name, human, pace, dir: i ? -1 : 1, x: i ? 26 : -26, st: "idle", t: 0, m: null, len: 0, hit: false, slowed: 0, kx: 0, inv: 0, pts: 0, rounds: 0, energy: 100, star: 0, buf: null, guard: false, duck: false, step: 0, dashT: 0, dashDir: 0, tap: { d: 0, t: 0 }, held: 0, chain: 0, chainT: 0, style: STYLE[who], cur: POSE.calm.slice(), stats: { hits: 0, blocks: 0, counters: 0, combo: 0 }, ai: { t: 0.5, want: 40, seen: 0, re: null, hold: 0, still: 0 } });
-function skillOf(f) { if (state === "title") return 0.55; return clamp(stage * 0.11 + level * 0.2, 0, 1); }
+function skillOf(f) { if (state === "title") return 0.55; return Math.min(1.1, SKILL[level] + stage * 0.12 + (RIVALS[stage].edge || 0)); }
 function startMatch(n) {
-  players = n; if (n === 1 && stage > 4) { stage = 0; save("stage", 0); }
+  closeCode();  players = n; if (n === 1 && stage > 4) { stage = 0; save("stage", 0); }
   const r = n === 1 ? RIVALS[stage] : RIVALS[guest % RIVALS.length];
-  fighters = [newFighter(0, "santa", "Santa", true, 1), newFighter(1, r.who, r.name, n === 2, n === 2 ? 1 : r.pace)];
+  fighters = [newFighter(0, "santa", "Weihnachtsmann", true, 1), newFighter(1, r.who, r.name, n === 2, n === 2 ? 1 : r.pace * SPEED[level])];
   round = 1; result = null; state = "fight"; startRound(true);
 }
-function demo() { state = "title"; const r = RIVALS[Math.floor(rand(0, 5))]; fighters = [newFighter(0, "santa", "Santa", false, 1), newFighter(1, r.who, r.name, false, 1)]; round = 1; startRound(false); phase = "go"; }
+function demo() { state = "title"; const r = RIVALS[Math.floor(rand(0, 5))]; fighters = [newFighter(0, "santa", "Weihnachtsmann", false, 1), newFighter(1, r.who, r.name, false, 1)]; round = 1; startRound(false); phase = "go"; }
 function place() { fighters.forEach(f => Object.assign(f, { x: f.i ? 26 : -26, st: "idle", t: 0, m: null, kx: 0, inv: 0, buf: null, guard: false, duck: false, dashT: 0, chain: 0, chainT: 0 })); }
 function startRound(bow) { place(); fighters.forEach(f => { f.pts = 0; f.energy = 100; }); clock = ROUND; golden = false; phase = "intro"; phaseT = bow ? 0 : 1.3; banner = null; bits = []; pops = []; slow = 0; tape = []; rep = blow = null; }
 const say = (s, sub = "", len = 1.2) => { banner = { s, sub, t: len }; };
@@ -164,6 +172,7 @@ function brain(f, o, dt) { // the computer's decisions
       f.buf = { k: o.guard ? "head" : o.duck ? "body" : open && f.energy > 60 && r < s ? "head" : pickHit(f.style.hits, d), t: 0.2 };
     }
   }
+  if (o.st === "atk" && o.hit && !f.buf && f.st === "idle" && d < 33 && o.inv <= 0.1 && Math.random() < dt * 9 * Math.max(0, s - 0.3)) f.buf = { k: f.energy > 60 && o.m.pts > 2 ? "head" : "body", t: 0.2 }; // makes the player pay for a miss
   if (f.star === 100 && !f.buf && d < 85 && !o.duck && o.inv <= 0.1 && o.st !== "down" && Math.random() < dt * mix(0.5, 2, s)) f.buf = { k: "star", t: 0.3 };
   if (a.hold && d < 40) inp.guard = true;
   else if (Math.abs(d - a.want) > 3) inp.move = d > a.want ? f.dir : -f.dir;
@@ -195,18 +204,18 @@ function strike(f, o) { // decide first, so that two blows landing together both
 function land(f, o, m, how) {
   const hx = o.x - o.dir * -4, hy = m.high ? 40 : 29;
   if (how === "miss") return;
-  if (how === "duck") { f.slowed = 0.14; fill(o, 16); pops.push({ s: "Dodged", x: o.x, y: 46, t: 0.7, c: "#cfe0ff", z: 22 }); return; }
-  if (how === "block") { o.kx = -o.dir * m.push * 0.5; o.stats.blocks++; fill(o, 14); o.energy = Math.min(100, o.energy + 8); f.slowed = 0.22; sfx.block(); burst(hx, hy, 6, "#cfe0ff"); pops.push({ s: "Blocked", x: o.x, y: 52, t: 0.7, c: "#cfe0ff", z: 22 }); return; }
+  if (how === "duck") { f.slowed = 0.14; fill(o, 16); pops.push({ s: "Ausgewichen", x: o.x, y: 46, t: 0.7, c: "#cfe0ff", z: 22 }); return; }
+  if (how === "block") { o.kx = -o.dir * m.push * 0.5; o.stats.blocks++; fill(o, 14); o.energy = Math.min(100, o.energy + 8); f.slowed = 0.22; sfx.block(); burst(hx, hy, 6, "#cfe0ff"); pops.push({ s: "Geblockt", x: o.x, y: 52, t: 0.7, c: "#cfe0ff", z: 22 }); return; }
   const counter = o.st === "atk" && o.hit && o.t > o.m.at / o.pace + 0.03, pts = m.pts + (counter ? 1 : 0); // the rival has just missed or been blocked
   f.pts += pts; f.stats.hits++; o.chain = 0; f.chain++; f.chainT = 2.6; f.stats.combo = Math.max(f.stats.combo, f.chain); if (counter) f.stats.counters++; if (m !== MOVES.star) fill(f, 6 + pts * 7); fill(o, m.pts * 4); blow = { t: gameT, x: hx, y: hy, m }; o.kx = -o.dir * m.push; ref.dir = f.i ? 1 : -1; ref.point = 1.1;
   if (m.high) { go(o, "down", m.pts > 3 ? 1.15 : 0.85); o.inv = 1; } else { go(o, "hurt", m.pts > 1 ? 0.32 : 0.24); o.inv = 0.45; }
   slow = m.pts > 3 ? 0.5 : m.high ? 0.32 : 0.07; shake = m.pts * 0.35; cheer = Math.min(1.6, cheer + m.pts * 0.3); sfx.hit(m); sfx.cheer(m.pts / 2); if (m.high) setTimeout(() => state === "fight" && sfx.fall(), 450);
-  burst(hx, hy, 8 + m.pts * 5, "#ffd166"); burst(hx, hy, 8, "#ffffff"); pops.push({ s: "+" + pts, x: o.x, y: 56, t: 1.1, c: CORNER[f.i], z: 34 + m.pts * 5 }); if (counter) pops.push({ s: "Counter!", x: o.x, y: 48, t: 1.1, c: "#ffd166", z: 26 });
+  burst(hx, hy, 8 + m.pts * 5, "#ffd166"); burst(hx, hy, 8, "#ffffff"); pops.push({ s: "+" + pts, x: o.x, y: 56, t: 1.1, c: CORNER[f.i], z: 34 + m.pts * 5 }); if (counter) pops.push({ s: "Konter!", x: o.x, y: 48, t: 1.1, c: "#ffd166", z: 26 });
   if (f.chain > 1) { if (m !== MOVES.star) fill(f, 5 * Math.min(f.chain, 5)); sfx.combo(f.chain); pops.push({ s: `Combo x${f.chain}`, x: f.x, y: 60, t: 1.2, c: "#ffd166", z: 24 + Math.min(f.chain, 6) * 2 }); }
 }
 const burst = (x, y, n, c) => { for (let i = 0; i < n; i++) bits.push({ x, y, z: rand(-2, 8), vx: rand(-60, 60), vy: rand(-20, 75), vz: rand(-30, 50), t: rand(0.3, 0.75), c }); };
 function endRound(w, why) {
-  rep = blow && gameT - blow.t < 0.02 ? blow : null; phase = "end"; phaseT = 0; w.rounds++; w.ai.re = null; cheer = 1.6; sfx.gong(); sfx.cheer(3); say(`${w.name} wins round ${round}`, why, 2.6); fighters.forEach(f => { f.guard = f.duck = false; f.won = f === w; });
+  rep = blow && gameT - blow.t < 0.02 ? blow : null; phase = "end"; phaseT = 0; w.rounds++; w.ai.re = null; cheer = 1.6; sfx.gong(); sfx.cheer(3); say(`Runde ${round} für ${w.name}!`, why, 2.6); fighters.forEach(f => { f.guard = f.duck = false; f.won = f === w; });
 }
 function finish() {
   const w = fighters.find(f => f.rounds === 2); result = { w, belt: 0 }; state = "over"; overT = 0; phase = "end";
@@ -221,19 +230,19 @@ function update(dt) {
   if (!fighters.length) return;
   const [a, b] = fighters; phaseT += dt;
   if (phase === "intro") {
-    const was = phaseT - dt, at = t => was < t && phaseT >= t; if (was <= 0) { say("Charyeot!", "Attention", 0.8); }
-    if (at(0.9)) say("Kyeongnye!", "Bow", 0.8); if (at(1.9)) { say(`Round ${round}`, "Junbi! Get ready", 0.9); sfx.beep(); } if (at(2.9)) { say("Shijak!", "Begin", 0.8); sfx.gong(); phase = "go"; phaseT = 0; }
-  } else if (phase === "break" && phaseT > 1.1) { place(); phase = "go"; phaseT = 0; say("Kyesok!", "Continue", 0.7); }
+    const was = phaseT - dt, at = t => was < t && phaseT >= t; if (was <= 0) { say("Charyeot!", "Achtung", 0.8); }
+    if (at(0.9)) say("Kyeongnye!", "Verbeugen", 0.8); if (at(1.9)) { say(`Runde ${round}`, "Junbi! Macht euch bereit", 0.9); sfx.beep(); } if (at(2.9)) { say("Shijak!", "Los", 0.8); sfx.gong(); phase = "go"; phaseT = 0; }
+  } else if (phase === "break" && phaseT > 1.1) { place(); phase = "go"; phaseT = 0; say("Kyesok!", "Weiter", 0.7); }
   else if (phase === "end" && state === "fight" && phaseT > (rep ? REP.from + REP.len : 2.8)) { if (fighters.some(f => f.rounds === 2)) finish(); else { round++; startRound(false); } }
   else if (phase === "go") {
     if (!golden) { const was = Math.ceil(clock); clock = Math.max(0, clock - dt); if (state === "fight" && Math.ceil(clock) !== was && clock < 5 && clock > 0) sfx.beep(); }
     const strikes = [], out = fighters.filter(f => step(f, fighters[1 - f.i], dt, strikes)), res = strikes.map(f => [f, fighters[1 - f.i], f.m, strike(f, fighters[1 - f.i])]); res.forEach(r => land(...r));
     const gap = b.x - a.x; if (gap < NEAR) { const p = (NEAR - gap) / 2; a.x = clamp(a.x - p, -RING, RING - NEAR); b.x = clamp(Math.max(b.x + p, a.x + NEAR), -RING + NEAR, RING); }
     if (state === "title") { if (clock <= 0 || Math.max(a.pts, b.pts) > 20) demo(); return pushPoses(dt); }
-    if (out.length) { const f = out[0], o = fighters[1 - f.i]; o.pts++; phase = "break"; phaseT = 0; say("Gam-jeom!", `${f.name} left the mat: 1 point for ${o.name}`, 1.4); sfx.foul(); }
+    if (out.length) { const f = out[0], o = fighters[1 - f.i]; o.pts++; phase = "break"; phaseT = 0; say("Gam-jeom!", `${f.name} war neben der Matte: 1 Punkt für ${o.name}`, 1.4); sfx.foul(); }
     const lead = a.pts > b.pts ? a : b, diff = Math.abs(a.pts - b.pts);
-    if (golden && diff) endRound(lead, "Golden point"); else if (diff >= GAP) endRound(lead, `${GAP} points ahead`);
-    else if (clock <= 0 && !golden && slow <= 0) { if (diff) endRound(lead, `${lead.pts} to ${fighters[1 - lead.i].pts}`); else { golden = true; say("Golden point!", "The next point wins the round", 1.6); sfx.gong(); } }
+    if (golden && diff) endRound(lead, "Goldener Punkt"); else if (diff >= GAP) endRound(lead, `${GAP} Punkte Vorsprung`);
+    else if (clock <= 0 && !golden && slow <= 0) { if (diff) endRound(lead, `${lead.pts} zu ${fighters[1 - lead.i].pts}`); else { golden = true; say("Goldener Punkt!", "Der nächste Punkt gewinnt die Runde", 1.6); sfx.gong(); } }
   } else if (phase === "end") {
     fighters.forEach(f => { f.t += dt; f.x = clamp(f.x + f.kx * dt, -RING - 1, RING + 1); f.kx *= Math.exp(-6 * dt); if (f.st === "atk" && f.t > f.m.at / f.pace + f.m.rec) go(f, "idle"); });
     if (replaying() && repTime() >= rep.t && repTime() - dt * REP.rate < rep.t) { burst(rep.x, rep.y, 34, "#ffd166"); sfx.hit(rep.m); shake = 1; }
@@ -283,23 +292,34 @@ const setLevel = l => { level = clamp(l, 0, 2); save("level", level); }, toggleP
 const skipReplay = () => { if (state === "fight" && replaying()) { phaseT = REP.from + REP.len; return true; } return false; };
 function next() { if (state === "pause") state = "fight"; else if (state === "over" && overT > 0.8) startMatch(players); }
 addEventListener("keydown", e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return; if (!form.hidden) { if (e.code === "Escape") closeCode(); return; } // typing a code
   if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); wakeAudio(); if (e.repeat) return; padMode = touchMode = false; keys[e.code] = true;
   if (e.code === "KeyM") muted = !muted; if (e.code === "KeyN") musicOn = !musicOn; if (e.code === "KeyP") togglePause();
   if (e.code === "Escape") { if (state === "fight") state = "pause"; else if (state !== "title") demo(); return; }
-  if (state === "title") { if (/^(Digit|Numpad)1$/.test(e.code)) startMatch(1); else if (/^(Digit|Numpad)2$/.test(e.code)) startMatch(2); else if (/^(Digit|Numpad)0$/.test(e.code)) { stage = 0; save("stage", 0); } else if (e.code === "ArrowLeft") setLevel(level - 1); else if (e.code === "ArrowRight") setLevel(level + 1); return; }
+  if (state === "title") { if (e.key.toLowerCase() === "c") { e.preventDefault(); askCode(); } else if (/^(Digit|Numpad)1$/.test(e.code)) startMatch(1); else if (/^(Digit|Numpad)2$/.test(e.code)) startMatch(2); else if (/^(Digit|Numpad)0$/.test(e.code)) { stage = 0; save("stage", 0); } else if (e.code === "ArrowLeft") setLevel(level - 1); else if (e.code === "ArrowRight") setLevel(level + 1); return; }
   if (state !== "fight") { if (e.code === "Space" || e.code === "Enter") next(); return; }
   if ((e.code === "Space" || e.code === "Enter") && skipReplay()) return;
   SETS.forEach((s, i) => { for (const k in MOVES) if (s[k] === e.code) press(fighters[players === 1 ? 0 : i], k); });
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; touches.clear(); if (state === "fight") state = "pause"; });
-const BTN = { one: { x: 60, y: 520, w: 205, h: 54 }, two: { x: 285, y: 520, w: 205, h: 54 }, zero: { x: 180, y: 672, w: 190, h: 30 }, menu: { x: 535, y: 560, w: 130, h: 42 } }, LEVEL_BTN = LEVELS.map((_, i) => ({ x: 60 + i * 147, y: 588, w: 136, h: 34 }));
-const PAD = { left: { x: 18, y: 640, s: "Left" }, right: { x: 218, y: 640, s: "Right" }, guard: { x: 118, y: 560, s: "Guard" }, duck: { x: 118, y: 672, s: "Duck" }, punch: { x: 980, y: 560, s: "Punch" }, head: { x: 1086, y: 560, s: "Head" }, body: { x: 980, y: 666, s: "Body" }, spin: { x: 1086, y: 666, s: "Spin" }, star: { x: 874, y: 613, s: "Jingle" } }; for (const k in PAD) { PAD[k].w = 96; PAD[k].h = 96; }
+const BTN = { one: { x: 60, y: 520, w: 205, h: 54 }, two: { x: 285, y: 520, w: 205, h: 54 }, zero: { x: 60, y: 672, w: 205, h: 30 }, code: { x: 285, y: 672, w: 205, h: 30 }, menu: { x: 535, y: 560, w: 130, h: 42 } }, LEVEL_BTN = LEVELS.map((_, i) => ({ x: 60 + i * 147, y: 588, w: 136, h: 34 }));
+const PAD = { left: { x: 18, y: 640, s: "Links" }, right: { x: 218, y: 640, s: "Rechts" }, guard: { x: 118, y: 560, s: "Block" }, duck: { x: 118, y: 672, s: "Ducken" }, punch: { x: 980, y: 560, s: "Faust" }, head: { x: 1086, y: 560, s: "Kopf" }, body: { x: 980, y: 666, s: "Körper" }, spin: { x: 1086, y: 666, s: "Drehung" }, star: { x: 874, y: 613, s: "Jingle" } }; for (const k in PAD) { PAD[k].w = 96; PAD[k].h = 96; }
+// a code word for every belt on every level, to carry on later or on another device
+const CODES = [["KERZE", "SCHNEE", "GLOCKE", "STERN", "ENGEL", "KRONE"], ["ZIMT", "MANDEL", "LEBKUCHEN", "PUNSCH", "STOLLEN", "MARZIPAN"], ["EISZAPFEN", "RENTIER", "SCHLITTEN", "TROMMEL", "RUTE", "POLARSTERN"]], codeNow = () => CODES[level][stage];
+const form = document.getElementById("f"), codeBox = document.getElementById("q"), codeHint = document.getElementById("h"); let codeAt = -99;
+function askCode() { for (const k in keys) keys[k] = false; form.hidden = false; codeBox.value = ""; codeHint.textContent = "Er steht nach jedem Kampf auf dem Bildschirm."; codeBox.focus(); }
+const closeCode = () => { form.hidden = true; codeBox.blur(); };
+form.addEventListener("submit", e => {
+  e.preventDefault(); const s = codeBox.value.toUpperCase().replace(/[^A-Z]/g, ""), l = CODES.findIndex(c => c.includes(s)); if (l < 0) { codeHint.textContent = "Diesen Code gibt es nicht."; codeBox.select(); return; }
+  setLevel(l); stage = CODES[l].indexOf(s); save("stage", stage); codeAt = time; closeCode();
+});
+document.getElementById("x").addEventListener("click", closeCode);
 const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 cv.addEventListener("pointerdown", e => {
   e.preventDefault(); wakeAudio(); const r = cv.getBoundingClientRect(), p = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; if (e.pointerType === "touch") touchMode = true;
-  if (state === "title") { LEVEL_BTN.forEach((b, i) => { if (inside(p, b)) setLevel(i); }); if (stage && inside(p, BTN.zero)) { stage = 0; save("stage", 0); } if (inside(p, BTN.one)) startMatch(1); else if (inside(p, BTN.two)) { if (e.pointerType === "touch") needKeys = true; else startMatch(2); } return; }
+  if (!form.hidden) { closeCode(); return; }
+  if (state === "title") { if (inside(p, BTN.code)) { askCode(); return; } LEVEL_BTN.forEach((b, i) => { if (inside(p, b)) setLevel(i); }); if (stage && inside(p, BTN.zero)) { stage = 0; save("stage", 0); } if (inside(p, BTN.one)) startMatch(1); else if (inside(p, BTN.two)) { if (e.pointerType === "touch") needKeys = true; else startMatch(2); } return; }
   if (state !== "fight") { if (inside(p, BTN.menu)) demo(); else next(); return; }
   if (p.y < 90 && Math.abs(p.x - W / 2) < 70) { togglePause(); return; } if (skipReplay()) return;
   if (touchMode && players === 1) for (const k in PAD) if (inside(p, PAD[k])) { if (MOVES[k]) press(fighters[0], k); else touches.set(e.pointerId, k); }
@@ -308,7 +328,7 @@ for (const n of ["pointerup", "pointercancel"]) addEventListener(n, e => touches
 
 /* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
 const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
-if (!gl) { document.body.textContent = "This game needs WebGL 2. Please try a current browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
 const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
 const FOG = [0.30, 0.36, 0.58];
 function program(vs, fs) {
@@ -406,8 +426,8 @@ const beltMesh = (c, col) => c.mesh.belts[col] || (c.mesh.belts[col] = make(m =>
 /* ---------- the skeleton ---------- */
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], plus = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = v => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const basis = (o, x, y, z, s, sy = s) => [x[0] * s, x[1] * s, x[2] * s, 0, y[0] * sy, y[1] * sy, y[2] * sy, 0, z[0] * s, z[1] * s, z[2] * s, 0, o[0], o[1], o[2], 1];
-function joint(a, b, l1, l2, pole) { // where the knee or elbow goes, and the reachable end
-  let d = sub(b, a), l = Math.hypot(...d), u = unit(d); const most = (l1 + l2) * 1.16; if (l > most) { l = most; b = plus(a, u, l); }
+function joint(a, b, l1, l2, pole, leg) { // where the knee or elbow goes, and the reachable end
+  let d = sub(b, a), l = Math.hypot(...d), u = unit(d); if (leg) { pole = [-u[1], u[0], leg * 0.3]; if (l < 7) { l = 7; b = plus(a, u, l); } } // a knee turns with its leg: in front of a standing leg, on top of a raised one const most = (l1 + l2) * 1.16; if (l > most) { l = most; b = plus(a, u, l); }
   if (l >= l1 + l2) return [plus(a, u, l * l1 / (l1 + l2)), b];
   const q = (l * l + l1 * l1 - l2 * l2) / (2 * l || 1), h = Math.sqrt(Math.max(0, l1 * l1 - q * q)), side = unit(plus(pole, u, -dot3(pole, u))); return [plus(plus(a, u, q), side, h), b];
 }
@@ -421,7 +441,7 @@ function rig(c, p, X, Z, dir, belt, corner, face = 0.35) { // dir 1 looks right,
   const hip = [p[0], p[1], 0], [f, u, r] = frame(p[2], p[3]), body = [f, u, r]; show(M.body, hip, body); if (corner >= 0) show(M.guard[corner], hip, body); if (belt) show(beltMesh(c, belt), hip, body);
   const neck = plus(hip, u, 15.5); show(M.head, neck, frame(p[2] * Math.min(1, 0.35 + Math.abs(p[2]) * 0.45), face));
   [-1, 1].forEach((q, i) => {
-    const h = plus(plus(hip, r, q * 3.4), u, -1.5), [knee, foot] = joint(h, p.slice(5 + i * 3, 8 + i * 3), 11, 10.5, [1, 0.25, q * 0.35]); bone(M.leg1, h, knee); bone(M.leg2, knee, foot); spot(M.knee, knee); spot(M.hip, h);
+    const h = plus(plus(hip, r, q * 3.4), u, -1.5), [knee, foot] = joint(h, p.slice(5 + i * 3, 8 + i * 3), 11, 10.5, null, q); bone(M.leg1, h, knee); bone(M.leg2, knee, foot); spot(M.knee, knee); spot(M.hip, h);
     const k = clamp((foot[1] - 3) / 6, 0, 1), up = unit(plus([0, 1 - k, 0], unit(sub(knee, foot)), k)), fw = unit(plus([1, 0.001, 0], up, -dot3([1, 0.001, 0], up))), flat = Math.abs(up[0]) > 0.97 ? unit(plus([0, 1, 0], up, -up[1])) : fw; show(M.foot, foot, [k > 0.5 && up[0] < -0.6 ? unit(plus([0, 1, 0], up, -up[1])) : flat, up]);
     const sh = plus(plus(hip, u, 12.6), r, q * (c.chest - 0.6)), [el, hand] = joint(sh, p.slice(11 + i * 3, 14 + i * 3), 7.8, 7.4, [-0.5, -1, q * 0.6]); bone(M.arm1, sh, el); bone(M.arm2, el, hand); spot(M.elbow, el); spot(M.elbow, sh); spot(M.hand, hand);
   });
@@ -530,8 +550,8 @@ function outlined(s, x, y, size, c = "#fff") { g.font = `bold ${size}px ${FONT}`
 function button(b, s, c, size = 19) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + size * 0.36, size, "#fff"); }
 function belt(x, y, w, c, dark) { rr(x, y, w, 12, 4, dark ? "#9fb0d6" : INK); rr(x + 1.5, y + 1.5, w - 3, 9, 3, c); }
 const CAPS = [ // keys, short name and use for two players, long ones for one
-  ["left right", "Move", "twice: dash", "Move", "Tap twice to dash"], ["guard", "Guard", "stops low", "Guard", "Stops low attacks"], ["duck", "Duck", "dodges high", "Duck", "Dodges high kicks"], ["punch", "Punch", "1, fast", "Punch", "1 point, very fast"],
-  ["body", "Body", "2 points", "Body kick", "2 points, long reach"], ["head", "Head", "3, no guard", "Head kick", "3 points, beats guard"], ["spin", "Spin", "5, slow", "Spinning kick", "5 points, but slow"], ["star", "Jingle", "6, gold bar", "Jingle Kick", "6 points, full gold bar"]
+  ["left right", "Laufen", "2x: Sprint", "Laufen", "Zweimal: Sprint"], ["guard", "Block", "gegen tief", "Block", "Stoppt tiefe Angriffe"], ["duck", "Ducken", "gegen hoch", "Ducken", "Gegen hohe Tritte"], ["punch", "Faust", "1, schnell", "Faustschlag", "1 Punkt, sehr schnell"],
+  ["body", "Körper", "2 Punkte", "Körpertritt", "2 Punkte, weit"], ["head", "Kopf", "3 Punkte", "Kopftritt", "3, trotz Block"], ["spin", "Drehung", "5, langsam", "Drehtritt", "5 Punkte, langsam"], ["star", "Jingle", "6, bei Gold", "Jingle Kick", "6, bei voller Leiste"]
 ];
 const USE = {}; for (const [ks, , s] of CAPS) for (const k of ks.split(" ")) USE[k] = s;
 const keyName = c => ({ ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓" })[c] || c.slice(3);
@@ -548,38 +568,39 @@ function hud() {
     text(f.name, x + s * 92, 40, 21, "#fff", al); for (let k = 0; k < 2; k++) { g.beginPath(); g.arc(x + s * (420 - k * 26), 33, 9, 0, TAU); g.fillStyle = k < f.rounds ? "#ffd166" : "rgba(255,255,255,.18)"; g.fill(); }
     const w = 340, ex = i ? W - 24 - 92 - w : 116; rr(ex, 56, w, 14, 6, "rgba(255,255,255,.16)"); const e = Math.max(12, w * f.energy / 100); rr(i ? ex + w - e : ex, 56, e, 14, 6, f.energy < 22 ? "#ff7a5c" : "#7ee0a1");
     const full = f.star >= 100, u = w * f.star / 100, c = full && Math.sin(time * 9) > 0 ? "#fff" : "#ffd166"; rr(ex, 74, w, 7, 3, "rgba(255,255,255,.16)"); if (u > 6) rr(i ? ex + w - u : ex, 74, u, 7, 3, c);
-    if (full && f.human && state === "fight" && phase === "go") { const m = i ? W - 137 : 137; rr(m - 125, 92, 250, 30, 8, "rgba(36,48,79,.88)"); text(touchMode ? "Jingle Kick is ready!" : padMode && pads[i] ? "RB: Jingle Kick!" : `${players === 1 ? "Q or U" : i ? "U" : "Q"}: Jingle Kick!`, m, 113, 18, c); }
+    if (full && f.human && state === "fight" && phase === "go") { const m = i ? W - 137 : 137; rr(m - 125, 92, 250, 30, 8, "rgba(36,48,79,.88)"); text(touchMode ? "Jingle Kick ist bereit!" : padMode && pads[i] ? "RB: Jingle Kick!" : `${players === 1 ? "Q oder U" : i ? "U" : "Q"}: Jingle Kick!`, m, 113, 18, c); }
   });
-  rr(W / 2 - 62, 12, 124, 74, 12, INK); text(golden ? "GOLD" : String(Math.ceil(clock)), W / 2, 58, golden ? 34 : 44, clock < 10 || golden ? "#ffd166" : "#fff"); text(`Round ${round}`, W / 2, 78, 14, "#9fb0d6");
-  rr(W / 2 - 122, 90, 244, 22, 8, "rgba(36,48,79,.8)"); text(`Pause: P   ${muted ? "Sound on" : "Mute"}: M   Music ${musicOn ? "off" : "on"}: N`, W / 2, 105, 13, "#dfe7fa", "center", "normal");
+  rr(W / 2 - 62, 12, 124, 74, 12, INK); text(golden ? "GOLD" : String(Math.ceil(clock)), W / 2, 58, golden ? 34 : 44, clock < 10 || golden ? "#ffd166" : "#fff"); text(`Runde ${round}`, W / 2, 78, 14, "#9fb0d6");
+  rr(W / 2 - 122, 90, 244, 22, 8, "rgba(36,48,79,.8)"); text(`Pause: P   ${muted ? "Ton an" : "Ton aus"}: M   Musik ${musicOn ? "aus" : "an"}: N`, W / 2, 105, 13, "#dfe7fa", "center", "normal");
   if (touchMode && players === 1) { g.globalAlpha = 0.62; for (const k in PAD) if (k !== "star" || fighters[0].star >= 100) { button(PAD[k], PAD[k].s, k === "star" ? "#b8860b" : MOVES[k] ? "#c42f3a" : INK, 20); text(keyName(SETS[0][k]), PAD[k].x + 48, PAD[k].y + 88, 18, "#ffe9a8"); text(USE[k], PAD[k].x + 48, PAD[k].y + 71, 13, "#fff", "center", "normal"); } g.globalAlpha = 1; }
   else { // the keys stay in view for the whole match
     if (players === 2) { keyCaps(0, 10, 584, "rgba(38,84,160,.92)"); keyCaps(1, W - 594, 584, "rgba(168,36,48,.92)"); } else keyCaps(0, 30, W - 60, "rgba(36,48,79,.92)");
-    if (padMode) { rr(W / 2 - 450, H - 142, 900, 28, 8, "rgba(36,48,79,.86)"); text("Gamepad:   LB guard    Down duck    X punch    A body kick    B head kick    Y spinning kick    RB Jingle Kick", W / 2, H - 123, 14, "#fff"); }
+    if (padMode) { rr(W / 2 - 450, H - 142, 900, 28, 8, "rgba(36,48,79,.86)"); text("Gamepad:   LB Block    Unten ducken    X Faustschlag    A Körpertritt    B Kopftritt    Y Drehtritt    RB Jingle Kick", W / 2, H - 123, 14, "#fff"); }
   }
 }
 function ui(vp) {
   if (state === "title") {
-    rr(36, 40, 478, 706, 16, "#fffaf0"); text("Jingle Kick 3D", 275, 110, 56, "#b3202e"); text("A Christmas taekwondo tournament", 275, 142, 19, INK, "center", "italic");
-    ["Points: punch 1, body 2, head 3, spin 5, Jingle Kick 6", "Guard stops punches and body kicks. Duck under the rest.", "Strike right after a block or a miss: 1 extra point.", "Combos and blocks fill the gold bar for a Jingle Kick.", "Best of 3 rounds, 12 points ahead ends one. Stay on the mat!"].forEach((s, i) => text(s, 275, 172 + i * 23, 16, INK, "center", "normal"));
-    [["", "Move", "Guard", "Duck", "Punch", "Body", "Head", "Spin", "Jingle"], ["Blue", "A D", "W", "S", "R", "F", "T", "G", "Q"], ["Red", "← →", "↑", "↓", "I", "K", "O", "L", "U"]].forEach((r, j) => { if (j) rr(56, 278 + j * 32, 438, 28, 6, j === 1 ? "#dfe9fb" : "#fbe0e0"); r.forEach((s, i) => text(s, i ? 76 + i * 49 : 64, 298 + j * 32, i && j ? 17 : 13, j ? CORNER[j - 1] : "#5a678c", i ? "center" : "left")); });
-    text("Tap left or right twice to dash.", 275, 392, 14, INK); text("One player can use both sets of keys. Gamepads work too.", 275, 411, 14, "#5a678c", "center", "normal");
-    text(stage > 4 ? "You wear the black belt! Start again from white?" : `Your belt: ${BELTS[stage][0]}.  Next rival: ${RIVALS[stage].name}`, 275, 438, 17); BELTS.forEach((b, i) => { g.globalAlpha = i <= stage ? 1 : 0.25; belt(62 + i * 72, 456, 64, b[1]); }); g.globalAlpha = 1;
-    button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b"); LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? INK : "#e6e2d8"); text(LEVELS[i], b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
-    text(needKeys ? "Two players need a keyboard. Press 2 to start." : "Press 1 or 2 to start, left or right for the level, or tap", 275, 650, 15, needKeys ? "#b3202e" : "#5a678c", "center", "normal"); if (stage) { rr(BTN.zero.x, BTN.zero.y, BTN.zero.w, BTN.zero.h, 7, "#e6e2d8"); text("0: back to white belt", 275, 692, 14, "#5a678c"); } text("P: pause   M: mute all   N: music on/off", 275, 728, 14, "#5a678c", "center", "normal"); return;
+    rr(36, 40, 478, 706, 16, "#fffaf0"); text("Jingle Kick 3D", 275, 110, 56, "#b3202e"); text("Ein weihnachtliches Taekwondo-Turnier", 275, 142, 19, INK, "center", "italic");
+    ["Punkte: Faust 1, Körper 2, Kopf 3, Drehtritt 5, Jingle 6", "Ein Block stoppt Faust und Körpertritt. Sonst: ducken!", "Triff gleich nach Block oder Fehlschlag: 1 Punkt extra.", "Combos und Blocks füllen Gold für den Jingle Kick.", "12 Punkte Vorsprung beenden die Runde, 2 Siege den Kampf.", "Bleib auf der Matte, sonst gibt es 1 Punkt für die anderen."].forEach((s, i) => text(s, 275, 168 + i * 20, 15.5, INK, "center", "normal"));
+    [["", "Laufen", "Block", "Ducken", "Faust", "Körper", "Kopf", "Drehung", "Jingle"], ["Blau", "A D", "W", "S", "R", "F", "T", "G", "Q"], ["Rot", "← →", "↑", "↓", "I", "K", "O", "L", "U"]].forEach((r, j) => { if (j) rr(56, 278 + j * 32, 438, 28, 6, j === 1 ? "#dfe9fb" : "#fbe0e0"); r.forEach((s, i) => text(s, i ? 76 + i * 49 : 64, 298 + j * 32, i && j ? 17 : j ? 13 : 11.5, j ? CORNER[j - 1] : "#5a678c", i ? "center" : "left")); });
+    text("Sprint: zweimal links oder rechts tippen.", 275, 392, 14, INK); text("Allein kannst du beide Tastenreihen nutzen. Gamepads gehen auch.", 275, 411, 14, "#5a678c", "center", "normal");
+    text(stage > 4 ? "Du trägst den schwarzen Gürtel! Nochmal ab Weiß?" : `Gürtel: ${BELTS[stage][0]}.  Nächster Gegner: ${RIVALS[stage].name}`, 275, 438, 17); BELTS.forEach((b, i) => { g.globalAlpha = i <= stage ? 1 : 0.25; belt(62 + i * 72, 456, 64, b[1]); }); g.globalAlpha = 1;
+    button(BTN.one, "1 Person", "#c42f3a"); button(BTN.two, "2 Personen", "#23824b"); LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? INK : "#e6e2d8"); text(LEVELS[i], b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
+    text(needKeys ? "Zu zweit braucht ihr eine Tastatur. Startet mit 2." : "Start: 1 oder 2, Stufe: links oder rechts, oder tippen", 275, 650, 15, needKeys ? "#b3202e" : "#5a678c", "center", "normal"); if (stage) { rr(BTN.zero.x, BTN.zero.y, BTN.zero.w, BTN.zero.h, 7, "#e6e2d8"); text("0: neu ab Weiß", 162, 692, 14, "#5a678c"); } rr(BTN.code.x, BTN.code.y, BTN.code.w, BTN.code.h, 7, "#e6e2d8"); text("C: Code eingeben", 387, 692, 14, "#5a678c"); { const fresh = time - codeAt < 4; text(fresh ? `Code ${codeNow()} angenommen!` : `Dein Code: ${codeNow()}`, 275, 497, 15, fresh ? "#23824b" : "#5a678c"); } text("P: Pause   M: Ton   N: Musik", 275, 728, 14, "#5a678c", "center", "normal"); return;
   }
   for (const p of pops) { const v = [p.x, p.y, 0, 1], q = [0, 1, 3].map(r => v.reduce((s, c, k) => s + vp[k * 4 + r] * c, 0)); g.globalAlpha = clamp(p.t * 3, 0, 1); outlined(p.s, (q[0] / q[2] * 0.5 + 0.5) * W, Math.max(150, (0.5 - q[1] / q[2] * 0.5) * H), p.z, p.c === CORNER[0] ? "#8ec0ff" : p.c === CORNER[1] ? "#ff9a9a" : p.c); } g.globalAlpha = 1;
   hud();
-  if (replaying()) { rr(W / 2 - 80, 150, 160, 44, 10, "#b3202e"); text("REPLAY", W / 2, 181, 26, "#fff"); outlined(touchMode ? "Tap to skip" : "Space to skip", W / 2, H - 156, 18, "#dfe7fa"); }
+  if (replaying()) { rr(W / 2 - 125, 150, 250, 44, 10, "#b3202e"); text("WIEDERHOLUNG", W / 2, 181, 26, "#fff"); outlined(touchMode ? "Überspringen: tippen" : "Überspringen: Leertaste", W / 2, H - 156, 18, "#dfe7fa"); }
   else if (banner && state === "fight") { g.globalAlpha = clamp(banner.t * 5, 0, 1); outlined(banner.s, W / 2, 205, 66); if (banner.sub) outlined(banner.sub, W / 2, 245, 24); g.globalAlpha = 1; }
-  if (state === "fight" && players === 1 && phase === "intro" && round === 1 && phaseT < 1.9) outlined(`${RIVALS[stage].name}: "${RIVALS[stage].say}"`, W / 2, H - 156, 24, "#ffe9a8");
-  if (state === "pause") { g.fillStyle = "rgba(24,34,70,.5)"; g.fillRect(0, 0, W, H); rr(380, 250, 440, 380, 16, "#fffaf0"); text("Paused", W / 2, 340, 44, "#b3202e"); text(padMode ? "A to continue, B for the menu" : "Space or tap to continue", W / 2, 395, 18, "#5a678c", "center", "normal"); }
+  if (state === "fight" && players === 1 && phase === "intro" && round === 1 && phaseT < 1.9) outlined(`${RIVALS[stage].name}: „${RIVALS[stage].say}“`, W / 2, H - 156, 24, "#ffe9a8");
+  if (state === "pause") { g.fillStyle = "rgba(24,34,70,.5)"; g.fillRect(0, 0, W, H); rr(380, 250, 440, 380, 16, "#fffaf0"); text("Pause", W / 2, 340, 44, "#b3202e"); text(padMode ? "Weiter: A, zum Menü: B" : "Weiter: Leertaste oder tippen", W / 2, 395, 18, "#5a678c", "center", "normal"); }
   if (state === "over" && overT > 0.8) {
-    const { w, belt: b } = result; rr(340, 376, 520, 260, 16, "rgba(255,250,240,.96)"); const tally = f => `${f.stats.hits} hits, ${f.stats.blocks} blocks, ${f.stats.counters} counters, best combo ${f.stats.combo}`;
-    text(players === 2 ? `${w.name} wins the match!` : b === 5 ? "Black belt! Champion!" : b ? `${BELTS[b][0]} belt earned!` : `${w.name} wins`, W / 2, 428, 36, "#b3202e"); if (b) belt(W / 2 - 70, 443, 140, BELTS[b][1]);
-    text(players === 2 ? `Next guest: ${RIVALS[guest % 5].name}` : b === 5 ? "Santa has beaten every rival. Merry Christmas!" : b ? `Next rival: ${RIVALS[stage].name}` : "Bow, breathe and try again.", W / 2, 482, 18); text(players === 2 ? fighters.map(f => `${f.name}: ${tally(f)}`).join("   ") : `You: ${tally(fighters[0])}`, W / 2, 509, players === 2 ? 13 : 16, INK, "center", "normal"); text(b === 5 ? "Space or tap to start again from the white belt" : "Space or tap for the next fight", W / 2, 536, 16, "#5a678c", "center", "normal");
+    const { w, belt: b } = result, u = players === 1 ? 44 : 0; rr(340, 376 - u, 520, 260 + u, 16, "rgba(255,250,240,.96)"); const tally = f => `${f.stats.hits} Treffer, ${f.stats.blocks} Blocks, ${f.stats.counters} Konter, beste Combo ${f.stats.combo}`;
+    text(players === 2 ? `Sieg für ${w.name}!` : b === 5 ? "Schwarzer Gürtel! Meister!" : b ? `${BELTS[b][0]}er Gürtel geschafft!` : `${w.name} gewinnt`, W / 2, 428 - u, 36, "#b3202e"); if (b) belt(W / 2 - 70, 443 - u, 140, BELTS[b][1]);
+    text(players === 2 ? `Nächster Gast: ${RIVALS[guest % 5].name}` : b === 5 ? "Alle Gegner besiegt. Frohe Weihnachten!" : b ? `Nächster Gegner: ${RIVALS[stage].name}` : "Verbeugen, durchatmen, nochmal versuchen.", W / 2, 482 - u, 18); if (players === 2) fighters.forEach((f, i) => text(`${f.name}: ${tally(f)}`, W / 2, 501 + i * 16, 13, INK, "center", "normal")); else text(`Du: ${tally(fighters[0])}`, W / 2, 509 - u, 16, INK, "center", "normal"); text(b === 5 ? "Nochmal ab dem weißen Gürtel: Leertaste oder tippen" : "Nächster Kampf: Leertaste oder tippen", W / 2, 536, 16, "#5a678c", "center", "normal");
+    if (u) { rr(430, 480, 340, 34, 8, "#ffeccb"); text(`Dein Code: ${codeNow()}`, W / 2, 504, 21, "#8a3b12"); }
   }
-  if (state === "pause" || (state === "over" && overT > 0.8)) { button(BTN.menu, "Menu", INK); text("Esc for the menu", W / 2, 622, 14, "#5a678c", "center", "normal"); }
+  if (state === "pause" || (state === "over" && overT > 0.8)) { button(BTN.menu, "Menü", INK); text("Zum Menü: Esc", W / 2, 622, 14, "#5a678c", "center", "normal"); }
 }
 let lastDraw = performance.now(), last = performance.now();
 function draw() { const now = performance.now(), dt = Math.min(0.05, (now - lastDraw) / 1000); lastDraw = now; g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H); ui(scene(shot || look(dt))); }
