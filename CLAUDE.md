@@ -15,6 +15,7 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 | `rolandspurt-3d.html` | Rolandspurt 3D, a Stendal version cloned from Hafenspurt 3D, with magic gates to two more roads: `PARK` through the Tierpark and `DUNGEON` past a dragon |
 | `jingle-kick-3d.html` | Jingle Kick 3D, a Christmas taekwondo tournament in WebGL 2 for 1 or 2 players |
 | `vier-gewinnt-3d.html` | Vier Gewinnt 3D, four in a row with slices of Baumkuchen on the market square of Stendal, for 1 or 2 players. Renderer, buildings, music and voices come from Rolandspurt 3D |
+| `brasswreck.html` | Brasswreck, a 2D dungeon crawler with random rooms: a brass diver with a rivet gun in a sunken ship |
 
 The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
 https://winstonsmith77.github.io/Slop-Games/
