@@ -12,7 +12,7 @@
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Brasswreck, a dungeon crawler in a sunken ship. W A S D swim, arrow keys or mouse fire, space drops a depth charge, P pauses, N toggles music, M mutes."></canvas>
+<canvas id="c" aria-label="Brasswreck, a dungeon crawler in a sunken ship. W A S D swim, arrow keys or mouse fire, space drops a depth charge, P pauses, N toggles music, M mutes, D on the title page shows a demo."></canvas>
 <script>
 "use strict";
 const W = 960, H = 600, C = 48, NX = 15, NY = 9, X0 = 120, Y0 = 112;
@@ -40,6 +40,7 @@ function resize() {
 let record = { deck: 0, wins: 0, time: 0 };
 try { record = Object.assign(record, JSON.parse(localStorage.getItem("brasswreck.record"))); } catch (e) {}
 function saveRecord(won) {
+  if (demo) return;
   record.deck = Math.max(record.deck, deck);
   if (won) { record.wins++; if (!record.time || runTime < record.time) record.time = runTime; }
   try { localStorage.setItem("brasswreck.record", JSON.stringify(record)); } catch (e) {}
@@ -190,7 +191,7 @@ function newGame() {
     multi: 1, homing: false, bounce: 0, pierce: false, chain: false, ice: false, plates: 0, ink: false,
     purse: false, blast: 1, pets: 0, trail: [] };
   pool = Object.keys(ITEMS); found = []; kills = 0; runTime = 0; deck = 1;
-  state = "play";
+  state = "play"; endT = 0;
   newDeck();
 }
 function takeFromPool() {
@@ -566,23 +567,27 @@ function dropCharge() {
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
-  wakeAudio();
+  wakeAudio(); idle = 0;
   if (e.repeat) return;
   keys[e.code] = true;
   if (e.code === "KeyM") setMuted(!muted);
   else if (e.code === "KeyN") setMusic(!musicOn);
+  else if (demo) endDemo();
+  else if (state === "title" && e.code === "KeyD") startDemo();
   else if (e.code === "KeyP" || e.code === "Escape") { if (state === "play") state = "pause"; else if (state === "pause") state = "play"; }
   else if (state !== "play") { if (e.code === "Enter" || e.code === "Space") start(); }
   else if (e.code === "Space" || e.code === "KeyE") dropCharge();
 });
 addEventListener("keyup", e => { keys[e.code] = false; });
-addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.down = false; sticks.move = sticks.fire = null; if (state === "play") state = "pause"; });
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; mouse.down = false; sticks.move = sticks.fire = null; if (state === "play" && !demo) state = "pause"; });
 addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("pointerdown", e => {
-  wakeAudio();
+  wakeAudio(); idle = 0;
   const p = toGame(e);
+  if (e.pointerType !== "mouse") touchUsed = true;
+  if (demo) { endDemo(); return; }
+  if (state === "title" && Math.abs(p.x - DEMO_BTN.x) < DEMO_BTN.w / 2 && Math.abs(p.y - DEMO_BTN.y) < DEMO_BTN.h / 2) { startDemo(); return; }
   if (e.pointerType === "mouse") { mouse.x = p.x; mouse.y = p.y; if (state !== "play") start(); else if (e.button === 2) dropCharge(); else mouse.down = true; return; }
-  touchUsed = true;
   if (state !== "play") { start(); return; }
   if (dist(p, BOMB_BTN) < BOMB_BTN.r + 12) { dropCharge(); return; }
   if (dist(p, PAUSE_BTN) < PAUSE_BTN.r + 10) { state = "pause"; return; }
@@ -603,6 +608,68 @@ const release = e => {
 };
 addEventListener("pointerup", release); addEventListener("pointercancel", release);
 
+/* ---------- demo: the game plays itself ---------- */
+let demo = false, idle = 0;
+const auto = { move: null, fire: null, room: null, t: 0, calm: 0, hp: 0 };
+const DEMO_BTN = { x: W / 2, y: 452, w: 250, h: 38 };
+function startDemo() { demo = true; auto.room = null; newGame(); }
+function endDemo() { demo = false; idle = 0; auto.move = auto.fire = null; banner = null; state = "title"; }
+function stepTo(goal) { // direction of the next step on the shortest dry path to a point
+  const cell = o => { const c = cellOf(o.x, o.y); return [clamp(c[0], 0, NX - 1), clamp(c[1], 0, NY - 1)]; };
+  const [gx, gy] = cell(goal), [px, py] = cell(player), far = new Map([[gx + "," + gy, 0]]), q = [[gx, gy]];
+  for (const [x, y] of q) for (const [dx, dy] of Object.values(DIRS)) {
+    const k = (x + dx) + "," + (y + dy);
+    if (cellAt(x + dx, y + dy) === "." && !far.has(k)) { far.set(k, far.get(x + "," + y) + 1); q.push([x + dx, y + dy]); }
+  }
+  let best = far.has(px + "," + py) ? far.get(px + "," + py) : 99, t = goal;
+  if (best > 0) for (const [dx, dy] of Object.values(DIRS)) {
+    const n = far.get((px + dx) + "," + (py + dy));
+    if (n < best) { best = n; t = { x: X0 + (px + dx + 0.5) * C, y: Y0 + (py + dy + 0.5) * C }; }
+  }
+  const x = t.x - player.x, y = t.y - player.y, d = Math.max(4, Math.hypot(x, y));
+  return { x: x / d, y: y / d };
+}
+function demoGoal() { // in a cleared room: take what is there, then go to the nearest unseen room, the boss last
+  const p = player, things = room.pickups.filter(q => canTake(q) && (!q.price || (p.pearls >= q.price && q.kind !== "charge")));
+  const thing = things.find(q => q.kind === "item") || things.find(q => q.kind !== "hatch") || things[0];
+  if (thing) return thing;
+  const bossNow = [...rooms.values()].every(r => r.visited || r.type === "boss"), first = new Map([[room, null]]), q = [room];
+  for (const r of q) for (const d in r.doors) {
+    const o = r.doors[d];
+    if (first.has(o) || (o.type === "boss" && !bossNow)) continue;
+    first.set(o, first.get(r) || d); q.push(o);
+    if (!o.cleared || !o.visited) { const k = first.get(o); return { x: DOOR[k].x + DIRS[k][0] * 30, y: DOOR[k].y + DIRS[k][1] * 30 }; }
+  }
+  return null;
+}
+function playDemo(dt) {
+  const p = player, a = auto;
+  if (a.room !== room) { a.room = room; a.t = a.calm = 0; }
+  a.t += dt; a.move = a.fire = null;
+  if (a.t > 120) { startDemo(); return; }
+  if (room.cleared) { const g = demoGoal(); if (g) a.move = stepTo(g); return; }
+  const hp = enemies.reduce((n, e) => n + e.hp, 0);
+  a.calm = hp === a.hp ? a.calm + dt : 0; a.hp = hp; // seconds without a hit
+  let x = (MX - p.x) / 500, y = (MY - p.y) / 350;
+  const away = (o, reach, force) => { const d = dist(o, p) || 1; if (d < reach) { const w = (reach - d) / reach * force / d; x += (p.x - o.x) * w; y += (p.y - o.y) * w; } };
+  const bold = a.calm > 4;
+  for (const e of enemies) for (const q of parts(e)) away(q, q.r + (bold ? 45 : 120), 2);
+  for (const d of darts) away(d, d.r + 70, 2);
+  for (const h of hazards) away(h, h.r + 60, 2.5);
+  for (const b of bombs) away(b, 88 * p.blast + 40, 4);
+  for (let cy = 0; cy < NY; cy++) for (let cx = 0; cx < NX; cx++) if (room.grid[cy][cx] === "*") away({ x: X0 + (cx + 0.5) * C, y: Y0 + (cy + 0.5) * C }, 55, 4);
+  const open = e => e.kind !== "clam" || e.mode, prey = [...enemies].sort((m, n) => open(n) - open(m) || dist(m, p) - dist(n, p))[0];
+  if (prey) {
+    const k = aimAt(p, prey), ox = -Math.sin(k) * 9, oy = Math.cos(k) * 9; // the rivet needs some room on both sides
+    const see = [-1, 1].every(s => clearLine({ x: p.x + ox * s, y: p.y + oy * s }, { x: prey.x + ox * s, y: prey.y + oy * s }));
+    if (see && open(prey)) a.fire = { x: Math.cos(k), y: Math.sin(k) };
+    if ((!see || dist(prey, p) > 290 || (bold && dist(prey, p) > 100)) && (bold || Math.hypot(x, y) < 0.6)) { const s = stepTo(prey); x = x * 0.4 + s.x; y = y * 0.4 + s.y; }
+    if (p.charges > 0 && !bombs.length && (enemies.filter(e => dist(e, p) < 110).length > 2 || (a.calm > 9 && dist(prey, p) < 100))) dropCharge();
+  }
+  const m = Math.hypot(x, y);
+  if (m > 0.15) a.move = { x: x / Math.max(1, m), y: y / Math.max(1, m) };
+}
+
 /* ---------- one step of the game ---------- */
 function fire(a, x, y, dmg) {
   const p = player;
@@ -615,7 +682,8 @@ function fire(a, x, y, dmg) {
 function updatePlayer(dt) {
   const p = player;
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), my = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
-  if (sticks.move) { mx = sticks.move.x; my = sticks.move.y; }
+  const { move, fire: shoot } = demo ? auto : sticks;
+  if (move) { mx = move.x; my = move.y; }
   const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
   const k = 1 - Math.exp(-11 * dt);
   p.vx += (mx * p.speed - p.vx) * k; p.vy += (my * p.speed - p.vy) * k;
@@ -641,7 +709,7 @@ function updatePlayer(dt) {
   let a = null;
   const ax = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), ay = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
   if (ax || ay) a = Math.atan2(ay, ax);
-  else if (sticks.fire && Math.hypot(sticks.fire.x, sticks.fire.y) > 0.3) a = Math.atan2(sticks.fire.y, sticks.fire.x);
+  else if (shoot && Math.hypot(shoot.x, shoot.y) > 0.3) a = Math.atan2(shoot.y, shoot.x);
   else if (mouse.down) a = aimAt(p, mouse);
   if (a !== null) {
     p.aim = a;
@@ -665,10 +733,13 @@ function update(dt) {
   for (const t of texts) { t.t -= dt; t.y -= 26 * dt; } texts = texts.filter(t => t.t > 0);
   for (const a of arcs) a.t -= dt; arcs = arcs.filter(a => a.t > 0);
   if (state === "over" || state === "win") endT += dt;
+  if (state === "title" && (idle += dt) > 25) startDemo();
+  if (demo && endT > 6 && state !== "play") startDemo();
   if (state !== "play") return;
   runTime += dt;
   const wantDark = enemies.some(e => e.kind === "maw") ? 0.86 : 0.34; dark += (wantDark - dark) * 2 * dt;
   if (trans) { trans.t += dt / 0.32; if (trans.t >= 1) trans = null; return; }
+  if (demo) playDemo(dt);
   updatePlayer(dt);
   if (trans || state !== "play") return;
   if ((flowT -= dt) < 0) { flowT = 0.2; findPaths(); }
@@ -1076,7 +1147,7 @@ function drawHud() {
   if (boss) { g.fillStyle = "#26090c"; g.fillRect(MX - 160, 38, 320, 11); g.fillStyle = "#e0483e"; g.fillRect(MX - 158, 40, 316 * Math.max(0, boss.hp / boss.max), 7); }
   else found.forEach((id, i) => drawItem(id, MX + (i - (found.length - 1) / 2) * 23, 44, 0.62));
   if (muted) label("muted (M)", 14, 590, 13, "#8aa", "left");
-  if (touchUsed) {
+  if (touchUsed && !demo) {
     g.globalAlpha = 0.6; g.strokeStyle = "#c9a45a"; g.lineWidth = 3;
     g.beginPath(); g.arc(BOMB_BTN.x, BOMB_BTN.y, BOMB_BTN.r, 0, TAU); g.stroke(); drawCharge(BOMB_BTN.x, BOMB_BTN.y, 1.5);
     g.beginPath(); g.arc(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.r, 0, TAU); g.stroke(); g.fillStyle = "#c9a45a"; g.fillRect(PAUSE_BTN.x - 9, PAUSE_BTN.y - 10, 6, 20); g.fillRect(PAUSE_BTN.x + 3, PAUSE_BTN.y - 10, 6, 20);
@@ -1103,6 +1174,8 @@ function drawTitle() {
   const how = touchUsed ? [["Left thumb", "swim"], ["Right thumb", "fire"], ["Round button", "drop a depth charge"]] : [["W A S D", "swim"], ["Arrow keys or mouse", "fire"], ["Space", "drop a depth charge"], ["P  N  M", "pause, music, mute"]];
   how.forEach((h, i) => { label(h[0], 470, 243 + i * 34, 19, "#f0c468", "right"); label(h[1], 490, 243 + i * 34, 19, "#fff", "left"); });
   g.globalAlpha = 0.75 + Math.sin(time * 3) * 0.25; label(go("dive"), W / 2, 408, 27, "#fff", "center", "bold"); g.globalAlpha = 1;
+  g.fillStyle = "rgba(3,16,26,.72)"; g.strokeStyle = "#c9a45a"; g.lineWidth = 2; g.beginPath(); g.roundRect(DEMO_BTN.x - DEMO_BTN.w / 2, DEMO_BTN.y - DEMO_BTN.h / 2, DEMO_BTN.w, DEMO_BTN.h, 10); g.fill(); g.stroke();
+  label(touchUsed ? "Watch a demo" : "D: watch a demo", DEMO_BTN.x, DEMO_BTN.y + 1, 19, "#f0c468");
   if (record.deck) label(record.wins ? "Kraken beaten: " + record.wins + "    Fastest dive: " + clock(record.time) : "Deepest so far: " + DECKS[record.deck - 1].name, W / 2, 574, 17, "#a9c4cc");
 }
 function draw() {
@@ -1136,8 +1209,13 @@ function draw() {
     label(state === "win" ? "The Boiler Kraken sinks for good." : "Lost on the " + DECKS[deck - 1].name + ".", W / 2, 250, 23, "#e6f4f8");
     label("Time " + clock(runTime) + "     Creatures " + kills, W / 2, 300, 21, "#cfe0e6");
     found.forEach((id, i) => drawItem(id, W / 2 + (i - (found.length - 1) / 2) * 38, 360, 1));
-    if (endT > 1) label(go("dive again"), W / 2, 440, 25, "#fff", "center", "bold");
+    if (endT > 1 && !demo) label(go("dive again"), W / 2, 440, 25, "#fff", "center", "bold");
     g.globalAlpha = 1;
+  }
+  if (demo) {
+    g.fillStyle = "rgba(3,14,24,.85)"; g.beginPath(); g.roundRect(W - 326, H - 38, 316, 30, 8); g.fill();
+    if (time % 1.4 < 1) disc(W - 310, H - 23, 5, "#e0483e");
+    label("DEMO   " + (touchUsed ? "tap" : "any key or click") + " to stop", W - 296, H - 22, 16, "#f0c468", "left", "bold");
   }
 }
 
