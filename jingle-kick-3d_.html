@@ -435,7 +435,7 @@ function writing(m, s, x, y, z, h, c, e = 0.8) { // letters made of boxes, read 
 }
 function billboard(m, x, z) { // stands behind the crowd, so it can be read during a fight
   for (const s of [-1, 1]) { m.tube(x + s * 34, 0, z - 2, 1.8, 1.5, 43, 8, "#8b94b3"); m.beam([x + s * 34, 19, z - 2], [x + s * 24, 42, z - 2], 1.2, "#8b94b3"); }
-  m.box(x, 40, z - 1, 92, 35, 2.4, "#ffc94a", 0.3, SNOW); m.box(x, 41.4, z + 0.4, 89, 32.2, 1, "#8c1c28", 0.35); writing(m, "Meister Amir", x, 57, z + 1.2, 16, "#ffe08a", 1); writing(m, "is der beste!", x, 42.4, z + 1.2, 16, "#fff", 1);
+  m.box(x, 40, z - 1, 92, 35, 2.4, "#ffc94a", 0.3, SNOW); m.box(x, 41.4, z + 0.4, 89, 32.2, 1, "#8c1c28", 0.35); writing(m, "Meister Sultani", x, 58.1, z + 1.2, 13.7, "#ffe08a", 1); writing(m, "is der beste!", x, 42.4, z + 1.2, 16, "#fff", 1);
   for (let i = 0; i < 12; i++) for (const y of [40.6, 74.4]) bulb(x - 44 + i * 8, y, z + 2, LIGHTS[i % 4], 11);
 }
 function pine(m, x, z, s, lit) {
