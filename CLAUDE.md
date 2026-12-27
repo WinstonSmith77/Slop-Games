@@ -28,7 +28,7 @@ https://winstonsmith77.github.io/Slop-Games/
 - The four 3D sled games share most of their code but are separate files. When you fix a shared bug in one, check the others too.
 - In the 3D games, world x and z are the map's x and y, and y is up. `CTRL` defines the track. New scenery must keep clear of the road; check it with `clearOf(x, z, distance)`.
 - If a track changes, change its best lap key in `localStorage` too, because old times no longer compare.
-- Music starts on in Hafenspurt 3D, Rheinspurt 3D, Rolandspurt 3D, Vier Gewinnt 3D and Skat 3D, and off in Domspurt 3D and Jingle Kick 3D. N toggles the music and M mutes everything.
+- Music starts on in Hafenspurt 3D, Rheinspurt 3D, Rolandspurt 3D and Vier Gewinnt 3D, and off in Domspurt 3D, Jingle Kick 3D and Skat 3D. N toggles the music and M mutes everything.
 
 ## Testing
 
