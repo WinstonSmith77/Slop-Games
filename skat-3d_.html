@@ -14,7 +14,7 @@
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Skat 3D auf dem Marktplatz von Stendal gegen Roland und Nikolaus, mit Assistent. Zum Starten Enter drücken."></canvas>
-<small>v1.0</small>
+<small>v1.1</small>
 <script>
 "use strict";
 const TAU = Math.PI * 2;
@@ -606,19 +606,21 @@ function card3(c, x, y, z, yaw, lean, roll, w, shade = 1) { // c: -1 for the bac
   const at = (a, b) => { const p = a * w / 2, q = b * h / 2, U = p * kr + q * sr, v = q * kr - p * sr; return [x + U * ky - v * kl * sy, y + v * sl, z - U * sy - v * kl * ky, (cx + (a + 1) / 2) / 8, (cy + (1 - b) / 2) / 5, shade]; };
   const A = at(-1, -1), B = at(1, -1), C = at(1, 1), D = at(-1, 1); quads.push(...A, ...B, ...C, ...A, ...C, ...D);
 }
-const SEAT = [[0, 62, 96], [-70, 66, -38], [70, 66, -38]], SLOT = [[0, 15], [-17, -5], [17, -5]], PILE = [[44, 30], [-50, 6], [50, 6]], FACE = [0, 1.05, -1.05]; // where the players hold, lay down and collect their cards
+const SEAT = [[0, 62, 96], [-70, 66, -38], [70, 66, -38]], SLOT = [[0, 27], [-20, -6], [20, -6]], PILE = [[44, 30], [-50, 6], [50, 6]], FACE = [0, 1.05, -1.05]; // where the players hold, lay down and collect their cards
 const ease = t => t * t * (3 - 2 * t), blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 function tableCards() {
-  quads = []; const flat = TOP + 2.6;
-  if (state === "title") { [31, 30, 29, 23, 14].forEach((c, i) => card3(c, -24 + i * 12, TOP + 15 + (2 - Math.abs(i - 2)) * 1.5, 14, 0, 1.15, (i - 2) * 0.17, 22)); }
+  quads = []; const flat = TOP + 2.6; let held = 0;
+  if (state === "title") { [31, 30, 29, 23, 14].forEach((c, i) => card3(c, -24 + i * 12, TOP + 18 + (2 - Math.abs(i - 2)) * 1.5, 14, 0, 1.15, (i - 2) * 0.17, 22)); }
   else {
+    for (const p of [1, 2]) { const n = heldNow(p), [x, y, z] = SEAT[p]; for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 0.13, f = FACE[p]; card3(-1, x + Math.sin(a) * 13 * Math.cos(f), y - 14 + Math.cos(a) * 13, z - Math.sin(a) * 13 * Math.sin(f) + i * 0.12, f * 0.55, 1.35, a, 13); } }
+    held = quads.length / 6;
     if (phase === "deal") for (const q of PACKS) { const t = clamp((phaseT - q.t) / 0.3, 0, 1); if (t <= 0 || t >= 1 && q.n > 0) continue; const to = q.n < 0 ? [0, flat, -4] : SEAT[(dealer + 1 + (q.i > 3 ? q.i - 1 : q.i)) % 3], from = SEAT[dealer], [x, y, z] = blend(from, to, ease(t)); for (let k = 0; k < Math.abs(q.n); k++) card3(-1, x + k * 3 * (q.n < 0 ? 2 : 1), y + k * 0.15 + Math.sin(t * Math.PI) * 12, z, 0, 0.1, t * 6.28, 20); }
     if (skat && (phase === "bid" || phase === "take" || phase === "passed")) for (const k of [0, 1]) card3(-1, k * 6, flat + k * 0.15, -4, 0, 0.1, 0, 20);
-    for (const p of [1, 2]) { const n = heldNow(p), [x, y, z] = SEAT[p]; for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 0.13, f = FACE[p]; card3(-1, x + Math.sin(a) * 13 * Math.cos(f), y - 14 + Math.cos(a) * 13, z - Math.sin(a) * 13 * Math.sin(f) + i * 0.12, f * 0.55, 1.35, a, 13); } }
     if (R && phase !== "over") for (let p = 0; p < 3; p++) for (let i = 0; i < piles[p] + (p === R.decl && R.g >= 0 ? 1 : 0); i++) card3(-1, PILE[p][0] + i % 2, TOP + 1.2 + i * 0.7, PILE[p][1], (i * 7 % 5 - 2) * 0.05, 0, 0, 13, 0.9);
-    for (const q of table) { const s = SLOT[q.p], from = SEAT[q.p], t = ease(q.t); let [x, y, z] = blend(from, [s[0], TOP + 7 + q.z * 0.9, s[1]], t), w = 15 + 12 * t; y += Math.sin(t * Math.PI) * 8; if (sweep) { const u = ease(sweep.t), e = PILE[sweep.to]; [x, y, z] = blend([x, y, z], [e[0], TOP + 6, e[1]], u); w = 27 - 14 * u; } card3(q.c, x, y, z, 0, 0.42, q.tilt * t + (q.p === 1 ? -0.12 : q.p === 2 ? 0.12 : 0), w); }
+    for (const q of table) { const s = SLOT[q.p], from = SEAT[q.p], t = ease(q.t); let [x, y, z] = blend(from, [s[0], TOP + 10 + q.z * 0.9, s[1]], t), w = 15 + 12 * t; y += Math.sin(t * Math.PI) * 8; if (sweep) { const u = ease(sweep.t), e = PILE[sweep.to]; [x, y, z] = blend([x, y, z], [e[0], TOP + 6, e[1]], u); w = 27 - 14 * u; } card3(q.c, x, y, z, 0, 0.42, q.tilt * t + (q.p === 1 ? -0.12 : q.p === 2 ? 0.12 : 0), w); }
   }
-  gl.useProgram(paper.p); gl.uniformMatrix4fv(paper.vp, false, shownVP); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(paper.img, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(cvao); gl.bindBuffer(gl.ARRAY_BUFFER, cbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quads), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, quads.length / 6); gl.disable(gl.BLEND);
+  gl.useProgram(paper.p); gl.uniformMatrix4fv(paper.vp, false, shownVP); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(paper.img, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(cvao); gl.bindBuffer(gl.ARRAY_BUFFER, cbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quads), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, held);
+  gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.TRIANGLES, held, quads.length / 6 - held); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); // cards on the table lie on top of everything, the last one uppermost, so neither the cloth nor another card cuts into them
 }
 
 /* ---------- the market square of Stendal. The table stands in the middle, the picture is taken from +z ---------- */
