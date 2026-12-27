@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
 <title>Brasswreck</title>
 <style>
   html,body{margin:0;height:100%;background:#04090e;overflow:hidden;touch-action:none;
@@ -16,8 +16,8 @@
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Brasswreck, a dungeon crawler in a sunken ship. W A S D swim, arrow keys or mouse fire, space drops a depth charge, P pauses, N toggles music, M mutes, D on the title page shows a demo, V switches to the isometric 3D view."></canvas>
-<a id="home" href="launcher.html">All games</a>
+<canvas id="c" aria-label="Brasswreck, ein Abenteuer in einem gesunkenen Schiff. W A S D schwimmt, Pfeiltasten oder Maus schießen, Leertaste wirft eine Wasserbombe, P macht Pause, N schaltet die Musik, M den Ton, D im Menü zeigt eine Vorführung, V wechselt zur 3D-Ansicht."></canvas>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const W = 960, H = 600, C = 48, NX = 15, NY = 9, X0 = 120, Y0 = 112;
@@ -175,10 +175,10 @@ function setMusic(v) { musicOn = v; if (ac) musicBus.gain.setTargetAtTime(v ? 1 
 
 /* ---------- the ship ---------- */
 const DECKS = [
-  { name: "Promenade Deck", floor: "#5a4a35", floor2: "#4e402e", wall: "#24505a", trim: "#b98b3e", light: "#ffe2a0" },
-  { name: "Cabin Deck",     floor: "#4d3346", floor2: "#432c3e", wall: "#39305c", trim: "#a98a5a", light: "#ffc9d8" },
-  { name: "Cargo Hold",     floor: "#3c4a42", floor2: "#33403a", wall: "#3e4a35", trim: "#8f8a55", light: "#d8ffc0" },
-  { name: "Boiler Room",    floor: "#40393a", floor2: "#362f31", wall: "#592c24", trim: "#c0693a", light: "#ffb080" }
+  { name: "Promenadendeck", floor: "#5a4a35", floor2: "#4e402e", wall: "#24505a", trim: "#b98b3e", light: "#ffe2a0" },
+  { name: "Kabinendeck",     floor: "#4d3346", floor2: "#432c3e", wall: "#39305c", trim: "#a98a5a", light: "#ffc9d8" },
+  { name: "Frachtraum",     floor: "#3c4a42", floor2: "#33403a", wall: "#3e4a35", trim: "#8f8a55", light: "#d8ffc0" },
+  { name: "Kesselraum",    floor: "#40393a", floor2: "#362f31", wall: "#592c24", trim: "#c0693a", light: "#ffb080" }
 ];
 // # = crates (a depth charge breaks them), O = hole in the deck (rivets fly over it), * = spiky coral
 const LAYOUTS = [
@@ -199,22 +199,22 @@ const DOOR = { n: { x: MX, y: Y0 }, s: { x: MX, y: Y1 }, w: { x: X0, y: MY }, e:
 
 /* ---------- things to find ---------- */
 const ITEMS = {
-  heavy:   { name: "Heavy Rivets", text: "Hits harder", col: "#9aa7b0", get: p => p.dmg += 4 },
-  steam:   { name: "Steam Valve", text: "Fires faster", col: "#e06a4a", get: p => p.rate *= 0.78 },
-  fins:    { name: "Swim Fins", text: "Faster diver", col: "#4fc48a", get: p => p.speed += 35 },
-  barrel:  { name: "Long Barrel", text: "Rivets fly further, and a little harder", col: "#c99a4a", get: p => { p.range *= 1.45; p.shotV *= 1.15; p.dmg += 1.5; } },
-  tank:    { name: "Spare Tank", text: "More air", col: "#6fd0e8", get: p => { p.maxAir += 2; p.air = Math.min(p.maxAir, p.air + 4); } },
-  twin:    { name: "Twin Nozzle", text: "Two rivets at once, each a bit lighter", col: "#d9b45a", get: p => { p.multi++; p.dmg *= 0.75; } },
-  magnet:  { name: "Magnet Core", text: "Rivets bend towards creatures", col: "#d8485a", get: p => p.homing = true },
-  rubber:  { name: "Rubber Rivets", text: "They bounce", col: "#e58ad0", get: p => p.bounce += 2 },
-  drill:   { name: "Drill Tips", text: "They go right through", col: "#b8c4d8", get: p => p.pierce = true },
-  spark:   { name: "Spark Coil", text: "Hits jump to a neighbour", col: "#fff27a", get: p => p.chain = true },
-  ice:     { name: "Arctic Rivets", text: "Hits slow creatures down", col: "#a8e6ff", get: p => p.ice = true },
-  plate:   { name: "Orbiting Hatch", text: "Circles you and stops shots", col: "#b98b3e", get: p => p.plates++ },
-  ink:     { name: "Ink Flask", text: "Getting hurt slows the whole room", col: "#7a5ad0", get: p => p.ink = true },
-  purse:   { name: "Oyster Purse", text: "Pearls now, and more pearls later", col: "#f3e6ee", get: p => { p.pearls += 8; p.purse = true; } },
-  blast:   { name: "Blasting Kit", text: "Five charges with a bigger bang", col: "#ff8a3a", get: p => { p.charges += 5; p.blast *= 1.4; } },
-  horse:   { name: "Clockwork Seahorse", text: "It fires along with you", col: "#5ad0b8", get: p => p.pets++ }
+  heavy:   { name: "Schwere Nieten", text: "Trifft härter", col: "#9aa7b0", get: p => p.dmg += 4 },
+  steam:   { name: "Dampfventil", text: "Schießt schneller", col: "#e06a4a", get: p => p.rate *= 0.78 },
+  fins:    { name: "Schwimmflossen", text: "Du schwimmst schneller", col: "#4fc48a", get: p => p.speed += 35 },
+  barrel:  { name: "Langer Lauf", text: "Nieten fliegen weiter und etwas härter", col: "#c99a4a", get: p => { p.range *= 1.45; p.shotV *= 1.15; p.dmg += 1.5; } },
+  tank:    { name: "Zusatzflasche", text: "Mehr Luft", col: "#6fd0e8", get: p => { p.maxAir += 2; p.air = Math.min(p.maxAir, p.air + 4); } },
+  twin:    { name: "Doppeldüse", text: "Zwei Nieten auf einmal, etwas leichter", col: "#d9b45a", get: p => { p.multi++; p.dmg *= 0.75; } },
+  magnet:  { name: "Magnetkern", text: "Nieten fliegen auf Tiere zu", col: "#d8485a", get: p => p.homing = true },
+  rubber:  { name: "Gumminieten", text: "Sie prallen ab", col: "#e58ad0", get: p => p.bounce += 2 },
+  drill:   { name: "Bohrspitzen", text: "Sie gehen glatt durch", col: "#b8c4d8", get: p => p.pierce = true },
+  spark:   { name: "Funkenspule", text: "Treffer springen auf Nachbarn über", col: "#fff27a", get: p => p.chain = true },
+  ice:     { name: "Eisnieten", text: "Treffer machen Tiere langsamer", col: "#a8e6ff", get: p => p.ice = true },
+  plate:   { name: "Kreisende Luke", text: "Umkreist dich und fängt Schüsse ab", col: "#b98b3e", get: p => p.plates++ },
+  ink:     { name: "Tintenflasche", text: "Wirst du verletzt, wird alles langsamer", col: "#7a5ad0", get: p => p.ink = true },
+  purse:   { name: "Austernbeutel", text: "Perlen sofort und später noch mehr", col: "#f3e6ee", get: p => { p.pearls += 8; p.purse = true; } },
+  blast:   { name: "Sprengkasten", text: "Fünf Wasserbomben mit mehr Wumms", col: "#ff8a3a", get: p => { p.charges += 5; p.blast *= 1.4; } },
+  horse:   { name: "Aufzieh-Seepferd", text: "Es schießt mit dir", col: "#5ad0b8", get: p => p.pets++ }
 };
 
 /* ---------- state ---------- */
@@ -276,7 +276,7 @@ function newDeck() {
   player.x = MX; player.y = MY;
   trans = null;
   enterRoom(at(0, 0), null);
-  banner = { title: DECKS[deck - 1].name, text: "Deck " + deck + " of " + DECKS.length, t: 3 };
+  banner = { title: DECKS[deck - 1].name, text: "Deck " + deck + " von " + DECKS.length, t: 3 };
 }
 
 const cellOf = (x, y) => [Math.floor((x - X0) / C), Math.floor((y - Y0) / C)];
@@ -410,10 +410,10 @@ const FOES = {
   eel:    { hp: 34, r: 13, cost: 3, from: 2, walks: true },
   clam:   { hp: 40, r: 19, cost: 3, from: 2, still: true },
   urchin: { hp: 45, r: 15, cost: 3, from: 3, walks: true },
-  pincer: { hp: 420,  r: 42, boss: true, name: "Old Pincer" },
-  maw:    { hp: 620,  r: 40, boss: true, name: "Lantern Maw" },
-  moray:  { hp: 850,  r: 24, boss: true, name: "The Long Moray" },
-  kraken: { hp: 1250, r: 52, boss: true, name: "The Boiler Kraken", still: true }
+  pincer: { hp: 420,  r: 42, boss: true, name: "Alte Schere" },
+  maw:    { hp: 620,  r: 40, boss: true, name: "Laternenmaul" },
+  moray:  { hp: 850,  r: 24, boss: true, name: "Die lange Muräne" },
+  kraken: { hp: 1250, r: 52, boss: true, name: "Der Kesselkrake", still: true }
 };
 function spawn(kind, x, y) {
   const f = FOES[kind], hp = f.hp * (f.boss ? 1 : 1 + (deck - 1) * 0.35);
@@ -873,7 +873,7 @@ function update(dt) {
     if (q.kind === "hatch") { deck++; sfx.door(); newDeck(); return; }
     if (q.near || !canTake(q)) continue;
     q.near = true;
-    if (q.price) { if (player.pearls < q.price) { sfx.no(); say(q.x, q.y - 40, "Not enough pearls", "#ffb0b0"); continue; } player.pearls -= q.price; }
+    if (q.price) { if (player.pearls < q.price) { sfx.no(); say(q.x, q.y - 40, "Zu wenig Perlen", "#ffb0b0"); continue; } player.pearls -= q.price; }
     q.gone = true; take(q);
   }
   room.pickups = room.pickups.filter(q => !q.gone);
@@ -882,8 +882,8 @@ const canTake = q => q.kind !== "air" || player.air < player.maxAir;
 function take(q) {
   const p = player;
   if (q.kind === "pearl") { p.pearls++; sfx.pearl(); }
-  if (q.kind === "air") { p.air = Math.min(p.maxAir, p.air + 2); sfx.air(); say(q.x, q.y - 20, "+ air", "#9ff0ff"); }
-  if (q.kind === "charge") { p.charges++; sfx.clink(); say(q.x, q.y - 20, "+ charge", "#ffc08a"); }
+  if (q.kind === "air") { p.air = Math.min(p.maxAir, p.air + 2); sfx.air(); say(q.x, q.y - 20, "+ Luft", "#9ff0ff"); }
+  if (q.kind === "charge") { p.charges++; sfx.clink(); say(q.x, q.y - 20, "+ Bombe", "#ffc08a"); }
   if (q.kind === "item") { const it = ITEMS[q.id]; it.get(p); found.push(q.id); sfx.item(); banner = { title: it.name, text: it.text, t: 3 }; burst(q.x, q.y, 24, it.col, 160); }
 }
 
@@ -937,9 +937,9 @@ function paintFloor(r, D, rnd) {
     g.fillStyle = "#6b2f3a"; g.fillRect(MX - 210, MY - 20, 420, 100); g.strokeStyle = "#d9b45a"; g.lineWidth = 3; g.strokeRect(MX - 203, MY - 13, 406, 86);
   }
   if (r.type === "start" && deck === 1) {
-    const t = touchUsed ? ["Left thumb: swim", "Right thumb: fire"] : ["W A S D: swim", "Arrow keys or mouse: fire"], col = "rgba(255,240,205,.62)";
+    const t = touchUsed ? ["Linker Daumen: schwimmen", "Rechter Daumen: schießen"] : ["W A S D: schwimmen", "Pfeile oder Maus: schießen"], col = "rgba(255,240,205,.62)";
     label(t[0], MX - 185, MY - 70, 21, col); label(t[1], MX + 185, MY - 70, 21, col);
-    label(touchUsed ? "Round button: depth charge" : "Space: depth charge, breaks crates", MX, MY + 105, 21, col);
+    label(touchUsed ? "Runder Knopf: Wasserbombe" : "Leertaste: Wasserbombe, sprengt Kisten", MX, MY + 105, 21, col);
   }
   // things in the room
   for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
@@ -1249,7 +1249,7 @@ function drawHud() {
   const boss = enemies.find(e => e.boss);
   if (boss) { g.fillStyle = "#26090c"; g.fillRect(MX - 160, 38, 320, 11); g.fillStyle = "#e0483e"; g.fillRect(MX - 158, 40, 316 * Math.max(0, boss.hp / boss.max), 7); }
   else found.forEach((id, i) => drawItem(id, MX + (i - (found.length - 1) / 2) * 23, 44, 0.62));
-  if (muted) label("muted (M)", 14, 590, 13, "#8aa", "left");
+  if (muted) label("Ton aus (M)", 14, 590, 13, "#8aa", "left");
   if (touchUsed && !demo) {
     g.globalAlpha = 0.6; g.strokeStyle = "#c9a45a"; g.lineWidth = 3;
     g.beginPath(); g.arc(BOMB_BTN.x, BOMB_BTN.y, BOMB_BTN.r, 0, TAU); g.stroke(); drawCharge(BOMB_BTN.x, BOMB_BTN.y, 1.5);
@@ -1260,7 +1260,7 @@ function drawHud() {
   }
 }
 function veil(a) { g.fillStyle = "rgba(3,12,20," + a + ")"; g.fillRect(0, 0, W, H); }
-const go = s => touchUsed ? "Tap to " + s : "Enter or click to " + s;
+const go = s => s + (touchUsed ? ": tippen" : ": Enter oder Klick");
 function drawTitle() {
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#1b6078"); gr.addColorStop(0.55, "#0c3246"); gr.addColorStop(1, "#04121c"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 5; i++) { g.fillStyle = "rgba(190,240,255,.05)"; const x = 130 + i * 180 + Math.sin(time * 0.3 + i) * 20; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 50, 0); g.lineTo(x - 70, H); g.lineTo(x - 210, H); g.fill(); }
@@ -1273,16 +1273,16 @@ function drawTitle() {
   for (let i = 0; i < 34; i++) { const y = H - ((time * (18 + i * 7 % 30) + i * 71) % (H + 40)); g.strokeStyle = "rgba(200,245,255,.3)"; g.lineWidth = 1.5; g.beginPath(); g.arc((i * 137) % W + Math.sin(time + i) * 8, y, 2 + i % 5, 0, TAU); g.stroke(); }
   g.save(); g.translate(150, 330 + Math.sin(time * 1.2) * 9); g.scale(3.2, 3.2); drawDiver({ x: 0, y: 0, aim: 0.35, walk: time * 2, recoil: 0, safe: 0 }, true); g.restore();
   label("BRASSWRECK", W / 2 + 3, 113, 84, "rgba(0,0,0,.4)", "center", "bold"); label("BRASSWRECK", W / 2, 110, 84, "#f0c468", "center", "bold");
-  label("Four flooded decks. One brass diver. Never the same ship twice.", W / 2, 176, 21, "#d8eef4");
+  label("Vier geflutete Decks. Ein Messingtaucher. Jedes Mal ein anderes Schiff.", W / 2, 176, 21, "#d8eef4");
   g.fillStyle = "rgba(3,16,26,.72)"; g.beginPath(); g.roundRect(230, 215, 520, 158, 12); g.fill();
-  const how = touchUsed ? [["Left thumb", "swim"], ["Right thumb", "fire"], ["Round button", "drop a depth charge"]] : [["W A S D", "swim"], ["Arrow keys or mouse", "fire"], ["Space", "drop a depth charge"], ["P  V  N  M", "pause, 3D view, music, mute"]];
+  const how = touchUsed ? [["Linker Daumen", "schwimmen"], ["Rechter Daumen", "schießen"], ["Runder Knopf", "Wasserbombe werfen"]] : [["W A S D", "schwimmen"], ["Pfeiltasten oder Maus", "schießen"], ["Leertaste", "Wasserbombe werfen"], ["P  V  N  M", "Pause, 3D, Musik, Ton"]];
   how.forEach((h, i) => { label(h[0], 470, 243 + i * 34, 19, "#f0c468", "right"); label(h[1], 490, 243 + i * 34, 19, "#fff", "left"); });
-  g.globalAlpha = 0.75 + Math.sin(time * 3) * 0.25; label(go("dive"), W / 2, 408, 27, "#fff", "center", "bold"); g.globalAlpha = 1;
-  for (const [b, s] of [[DEMO_BTN, touchUsed ? "Watch a demo" : "D: watch a demo"], [VIEW_BTN, (touchUsed ? "" : "V: ") + "3D view is " + (iso ? "on" : "off")]]) {
+  g.globalAlpha = 0.75 + Math.sin(time * 3) * 0.25; label(go("Abtauchen"), W / 2, 408, 27, "#fff", "center", "bold"); g.globalAlpha = 1;
+  for (const [b, s] of [[DEMO_BTN, touchUsed ? "Vorführung" : "D: Vorführung"], [VIEW_BTN, (touchUsed ? "" : "V: ") + "3D-Ansicht: " + (iso ? "an" : "aus")]]) {
     g.fillStyle = "rgba(3,16,26,.72)"; g.strokeStyle = "#c9a45a"; g.lineWidth = 2; g.beginPath(); g.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 10); g.fill(); g.stroke();
     label(s, b.x, b.y + 1, 19, "#f0c468");
   }
-  if (record.deck) label(record.wins ? "Kraken beaten: " + record.wins + "    Fastest dive: " + clock(record.time) : "Deepest so far: " + DECKS[record.deck - 1].name, W / 2, 574, 17, "#a9c4cc");
+  if (record.deck) label(record.wins ? "Krake besiegt: " + record.wins + "    Schnellster Tauchgang: " + clock(record.time) : "Am tiefsten bisher: " + DECKS[record.deck - 1].name, W / 2, 574, 17, "#a9c4cc");
 }
 function draw() {
   homeLink.hidden = state !== "title" && state !== "pause";
@@ -1306,24 +1306,24 @@ function draw() {
     label(banner.title, W / 2, 158, 33, "#f0c468", "center", "bold"); if (banner.text) label(banner.text, W / 2, 190, 19, "#e6f4f8"); g.globalAlpha = 1;
   }
   if (state === "pause") {
-    veil(0.78); label("Paused", W / 2, 130, 50, "#f0c468", "center", "bold");
-    if (!found.length) label("Nothing salvaged yet", W / 2, 260, 20, "#cfe0e6");
+    veil(0.78); label("Pause", W / 2, 130, 50, "#f0c468", "center", "bold");
+    if (!found.length) label("Noch nichts geborgen", W / 2, 260, 20, "#cfe0e6");
     found.forEach((id, i) => { const x = i % 2 ? 510 : 100, y = 200 + (i >> 1) * 38; drawItem(id, x, y, 0.85); label(ITEMS[id].name, x + 24, y - 7, 17, "#fff", "left"); label(ITEMS[id].text, x + 24, y + 11, 14, "#a9c4cc", "left"); });
-    label(go("go on").replace("Enter", "P, Enter"), W / 2, 550, 21, "#fff");
+    label(go("Weiter").replace("Enter", "P, Enter"), W / 2, 550, 21, "#fff");
   }
   if (state === "over" || state === "win") {
     veil(Math.min(0.8, endT)); g.globalAlpha = clamp(endT - 0.4, 0, 1);
-    label(state === "win" ? "The ship is yours" : "Out of air", W / 2, 190, 60, "#f0c468", "center", "bold");
-    label(state === "win" ? "The Boiler Kraken sinks for good." : "Lost on the " + DECKS[deck - 1].name + ".", W / 2, 250, 23, "#e6f4f8");
-    label("Time " + clock(runTime) + "     Creatures " + kills, W / 2, 300, 21, "#cfe0e6");
+    label(state === "win" ? "Das Schiff ist dein" : "Keine Luft mehr", W / 2, 190, 60, "#f0c468", "center", "bold");
+    label(state === "win" ? "Der Kesselkrake versinkt für immer." : "Verschollen: " + DECKS[deck - 1].name, W / 2, 250, 23, "#e6f4f8");
+    label("Zeit " + clock(runTime) + "     Tiere " + kills, W / 2, 300, 21, "#cfe0e6");
     found.forEach((id, i) => drawItem(id, W / 2 + (i - (found.length - 1) / 2) * 38, 360, 1));
-    if (endT > 1 && !demo) label(go("dive again"), W / 2, 440, 25, "#fff", "center", "bold");
+    if (endT > 1 && !demo) label(go("Nochmal tauchen"), W / 2, 440, 25, "#fff", "center", "bold");
     g.globalAlpha = 1;
   }
   if (demo) {
     g.fillStyle = "rgba(3,14,24,.85)"; g.beginPath(); g.roundRect(W - 326, H - 38, 316, 30, 8); g.fill();
     if (time % 1.4 < 1) disc(W - 310, H - 23, 5, "#e0483e");
-    label("DEMO   " + (touchUsed ? "tap" : "any key or click") + " to stop", W - 296, H - 22, 16, "#f0c468", "left", "bold");
+    label("DEMO   Ende: " + (touchUsed ? "tippen" : "Taste oder Klick"), W - 296, H - 22, 16, "#f0c468", "left", "bold");
   }
 }
 

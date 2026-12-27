@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
 <title>Santa Selfie Diorama</title>
 <style>
   html,body{margin:0;height:100%;background:#b9c4d4;overflow:hidden;font-family:'Trebuchet MS','Segoe UI',sans-serif}
@@ -34,13 +34,13 @@
 </style>
 </head>
 <body>
-<canvas id="v" aria-label="A 3D snow globe with five friends in Santa suits taking a selfie in the snow"></canvas>
-<p>Drag to turn, scroll or pinch to zoom, tap a Santa to make him hop</p>
-<button id="arrow" aria-label="Press the bobber" hidden><svg viewBox="0 0 92 92" aria-hidden="true"><path d="M89 89V41L73 57 21 5 5 21 57 73 41 89Z" fill="#ffd23c" stroke="#8c1c28" stroke-width="4" stroke-linejoin="round"/></svg></button>
+<canvas id="v" aria-label="Eine Schneekugel in 3D: Fünf Freunde im Weihnachtsmannkostüm machen ein Selfie im Schnee"></canvas>
+<p>Ziehen dreht, Scrollen oder zwei Finger zoomen. Tippe einen Weihnachtsmann an, dann hüpft er.</p>
+<button id="arrow" aria-label="Drück den Schwimmer" hidden><svg viewBox="0 0 92 92" aria-hidden="true"><path d="M89 89V41L73 57 21 5 5 21 57 73 41 89Z" fill="#ffd23c" stroke="#8c1c28" stroke-width="4" stroke-linejoin="round"/></svg></button>
 <div id="cry" role="alert" hidden><span>Revenge motherfuckers</span></div>
-<nav><button id="shake">Shake</button><button id="photo" aria-pressed="false">Selfie view</button><button id="eve" aria-pressed="false">Evening</button><button id="spin" aria-pressed="false">Turntable</button></nav>
-<small>v1.9</small>
-<a id="home" href="launcher.html">All games</a>
+<nav><button id="shake">Schütteln</button><button id="photo" aria-pressed="false">Selfie-Blick</button><button id="eve" aria-pressed="false">Abend</button><button id="spin" aria-pressed="false">Drehteller</button></nav>
+<small>v1.10</small>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -51,7 +51,7 @@ const hex = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2
 
 /* ---------- renderer ---------- */
 const cv = document.getElementById("v"), gl = cv.getContext("webgl2", { antialias: true, alpha: false });
-if (!gl) { document.body.textContent = "This diorama needs WebGL 2. Please try a current browser."; throw new Error("WebGL 2 unavailable"); }
+if (!gl) { document.body.textContent = "Dieses Diorama braucht WebGL 2. Bitte nimm einen aktuellen Browser."; throw new Error("WebGL 2 unavailable"); }
 function program(vs, fs) {
   const p = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float;precision highp sampler2DShadow;\n" + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); }

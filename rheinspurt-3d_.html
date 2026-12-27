@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
 <title>Rheinspurt 3D</title>
 <style>
   html,body{margin:0;height:100%;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -16,8 +16,8 @@
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
-<canvas id="c" aria-label="Rheinspurt 3D, a sled race through Christmas Bonn for one or two players. Press 1 or 2 to start."></canvas>
-<a id="home" href="launcher.html">All games</a>
+<canvas id="c" aria-label="Rheinspurt 3D, ein Schlittenrennen durch das weihnachtliche Bonn für eine oder zwei Personen. Zum Starten 1 oder 2 drücken."></canvas>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const W = 1200, BAR = 46, MH = 740, H = BAR + MH, TAU = Math.PI * 2, LAPS = 5;
@@ -26,6 +26,7 @@ const homeLink = document.getElementById("home"); for (const k of ["pointerdown"
 let g = cv.getContext("2d");
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+const num = (v, d) => v.toFixed(d).replace(".", ",");
 const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
 
 /* ---------- track: a closed spline, sampled at even spacing ---------- */
@@ -130,8 +131,8 @@ function playMusic() {
 
 /* ---------- race state ---------- */
 const TEAMS = [
-  { name: "Red", main: "#e23d3d", dark: "#8b1f2b" }, { name: "Green", main: "#2fae63", dark: "#14613a" },
-  { name: "Gold", main: "#f0b429", dark: "#94640c" }, { name: "Violet", main: "#9a6be0", dark: "#52318c" }
+  { name: "Rot", main: "#e23d3d", dark: "#8b1f2b" }, { name: "Grün", main: "#2fae63", dark: "#14613a" },
+  { name: "Gold", main: "#f0b429", dark: "#94640c" }, { name: "Violett", main: "#9a6be0", dark: "#52318c" }
 ];
 const HEARTS = Array.from({ length: 14 }, (_, i) => [28 + i * 32, [-14, 12, -12, 14, -10, 10][i % 6]]); // place along the lap in 480ths, then sideways
 const ICE = [[88, 4], [150, -8], [205, 6], [268, -6], [385, 8], [450, -4]];
@@ -148,14 +149,14 @@ function fly(c, dt) {
   c.air = true; c.vh -= 420 * dt; c.h += c.vh * dt;
   if (f !== null && c.h <= f && c.h > f - 7) { c.air = false; c.h = f; c.vh = 0; spray(c, 10); if (c.human) sfx.bump(); }
   else if (c.h < -17) { // in the Rhine: fished out on the far side after a moment
-    c.wet = 1.8; c.vx = c.vy = 0; c.boost = 0; spray(c, 40); if (c.human) { sfx.splash(); c.msg = { s: "Platsch!", sub: "Too slow for the gap", at: clock }; }
+    c.wet = 1.8; c.vx = c.vy = 0; c.boost = 0; spray(c, 40); if (c.human) { sfx.splash(); c.msg = { s: "Platsch!", sub: "Zu langsam für die Lücke", at: clock }; }
   }
 }
 function rescue(c) {
   for (let k = 0; k < 40 && at(c.idx).x > 752; k++) { c.idx = (c.idx + 1) % N; c.total += GAP; }
   const p = at(c.idx); Object.assign(c, { x: p.x, y: p.y, a: p.a, vx: 0, vy: 0, off: 0, h: 0, vh: 0, air: false, wet: 0 }); c.trail.push(null);
 }
-const LEVELS = [{ name: "Easy", pace: 0.88, boost: 0.2 }, { name: "Normal", pace: 1, boost: 0.5 }, { name: "Hard", pace: 1.09, boost: 1.2 }]; // how strong the computer racers are
+const LEVELS = [{ name: "Leicht", pace: 0.88, boost: 0.2 }, { name: "Normal", pace: 1, boost: 0.5 }, { name: "Schwer", pace: 1.09, boost: 1.2 }]; // how strong the computer racers are
 let level = 1;
 try { const l = localStorage.getItem("rheinspurt3d.level"); if (l !== null && LEVELS[l]) level = +l; } catch (e) {}
 function setLevel(l) { level = clamp(l, 0, 2); try { localStorage.setItem("rheinspurt3d.level", level); } catch (e) {} }
@@ -285,7 +286,7 @@ function moveSled(c, dt) {
     c.lap++;
     if (c.human) {
       const top = !best || c.lapT < best;
-      c.msg = { s: c.lap === LAPS - 1 ? "Last lap!" : `Lap ${c.lap + 1}`, sub: c.lapT.toFixed(2) + " s" + (top ? ", best lap!" : ""), at: clock };
+      c.msg = { s: c.lap === LAPS - 1 ? "Letzte Runde!" : `Runde ${c.lap + 1}`, sub: num(c.lapT, 2) + " s" + (top ? ", Bestzeit!" : ""), at: clock };
       if (top) { best = c.lapT; record = true; try { localStorage.setItem("rheinspurt3d.bestlap.long", best); } catch (e) {} }
       if (c.lap < LAPS) sfx.lap();
     }
@@ -351,7 +352,7 @@ const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
 
 /* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
 const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
-if (!gl) { document.body.textContent = "This game needs WebGL 2. Please try a current browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
 const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
 const FOG = [0.30, 0.36, 0.58];
 function program(vs, fs) {
@@ -796,10 +797,10 @@ function draw() {
     buildTrails();
     vs.forEach((v, i) => {
       const cam = follow(sleds[i], dt), vp = scene(v, cam); signs(v, vp, cam.eye);
-      if (sleds[i].wrong > 0.6 && state === "race") { rr(v.x + v.w / 2 - 90, 190, 180, 44, 10, "#fff"); text("Wrong way", v.x + v.w / 2, 220, 24, "#b3202e"); }
+      if (sleds[i].wrong > 0.6 && state === "race") { rr(v.x + v.w / 2 - 125, 190, 250, 44, 10, "#fff"); text("Falsche Richtung", v.x + v.w / 2, 220, 24, "#b3202e"); }
       const msg = sleds[i].msg, age = msg ? clock - msg.at : 9;
       if (age < 2.2 && !sleds[i].done && state === "race") { g.globalAlpha = clamp((2.2 - age) * 2, 0, 1); outlined(msg.s, v.x + v.w / 2, 130, 50); outlined(msg.sub, v.x + v.w / 2, 164, 24); g.globalAlpha = 1; }
-      if (players === 2 && sleds[i].done && state === "race") { rr(v.x + v.w / 2 - 90, 250, 180, 44, 10, "#fff"); text("Finished!", v.x + v.w / 2, 280, 24, "#23824b"); }
+      if (players === 2 && sleds[i].done && state === "race") { rr(v.x + v.w / 2 - 90, 250, 180, 44, 10, "#fff"); text("Im Ziel!", v.x + v.w / 2, 280, 24, "#23824b"); }
     });
     if (players === 2) { box(W / 2 - 3, BAR, 6, MH, "#24304f"); minimap(W / 2 - 107, H - 126, 0.13); } else minimap(W - 232, BAR + 6, 0.13);
   }
@@ -811,14 +812,14 @@ function hud() {
   box(0, 0, W, BAR, "#24304f");
   const rk = ranking();
   const side = (c, x, al, dir) => {
-    text(`${c.name}   Lap ${Math.min(LAPS, c.lap + 1)}/${LAPS}   Place ${rk.indexOf(c) + 1}`, x, 30, 20, "#fff", al);
+    text(`${c.name}   Runde ${Math.min(LAPS, c.lap + 1)}/${LAPS}   Platz ${rk.indexOf(c) + 1}`, x, 30, 20, "#fff", al);
     for (let i = 0; i < 3; i++) { g.globalAlpha = i < c.hearts ? 1 : 0.2; heart(x + dir * (278 + i * 25), 23, 0.85, c.bears[i]); } g.globalAlpha = 1;
     box(al === "left" ? 0 : W - 8, 0, 8, BAR, c.main);
   };
   side(sleds[0], 22, "left", 1);
   if (players === 2) side(sleds[1], W - 22, "right", -1);
-  else text(best ? `Lap ${sleds[0].lapT.toFixed(1)}   Best ${best.toFixed(2)}` : `Lap ${sleds[0].lapT.toFixed(1)}`, W - 22, 30, 18, "#cdd8f2", "right");
-  text(`Pause: P   ${muted ? "Sound on" : "Mute"}: M   Music ${musicOn ? "off" : "on"}: N`, W / 2, 29, 14, "#9fb0d6", "center", "normal");
+  else text(best ? `Runde ${num(sleds[0].lapT, 1)}   Bestzeit ${num(best, 2)}` : `Runde ${num(sleds[0].lapT, 1)}`, W - 22, 30, 18, "#cdd8f2", "right");
+  text(`Pause: P   ${muted ? "Ton an" : "Ton aus"}: M   Musik ${musicOn ? "aus" : "an"}: N`, W / 2, 29, 14, "#9fb0d6", "center", "normal");
 }
 function button(b, s, c) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + 7, 19, "#fff"); }
 function outlined(s, x, y, size) { g.font = `bold ${size}px ${FONT}`; g.textAlign = "center"; g.lineWidth = Math.max(5, size / 9); g.lineJoin = "round"; g.strokeStyle = "#24304f"; g.strokeText(s, x, y); text(s, x, y, size, "#fff"); }
@@ -826,27 +827,27 @@ const big = (s, y, size) => outlined(s, W / 2, y, size);
 function ui() {
   if (state === "title") {
     box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(330, 130, 540, 530, 16, "#fffaf0");
-    text("Rheinspurt 3D", W / 2, 208, 64, "#b3202e"); text("Tach! A Christmas sled race through Bonn", W / 2, 242, 19, "#24304f", "center", "italic");
-    [`Race ${LAPS} laps through the Koblenzer Tor and jump the broken bridge.`, "Grab gummy bears, then spend them for a boost.", "Deep snow slows you down. Ice makes you slide."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
-    text("1 player: WASD or arrow keys, Space to boost", W / 2, 385, 16); text("2 players, Red: WASD and Space", W / 2, 413, 16, TEAMS[0].dark); text("2 players, Green: arrow keys and Enter", W / 2, 438, 16, TEAMS[1].dark);
-    button(BTN.one, "1 player", "#c42f3a"); button(BTN.two, "2 players", "#23824b");
+    text("Rheinspurt 3D", W / 2, 208, 64, "#b3202e"); text("Tach! Ein weihnachtliches Schlittenrennen durch Bonn", W / 2, 242, 19, "#24304f", "center", "italic");
+    [`${LAPS} Runden durchs Koblenzer Tor und über die kaputte Brücke.`, "Sammle Gummibärchen und gib damit Schwung.", "Tiefschnee bremst dich. Auf Eis rutschst du."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
+    text("1 Person: WASD oder Pfeiltasten, Schwung: Leertaste", W / 2, 385, 16); text("2 Personen, Rot: WASD und Leertaste", W / 2, 413, 16, TEAMS[0].dark); text("2 Personen, Grün: Pfeiltasten und Eingabetaste", W / 2, 438, 16, TEAMS[1].dark);
+    button(BTN.one, "1 Person", "#c42f3a"); button(BTN.two, "2 Personen", "#23824b");
     LEVEL_BTN.forEach((b, i) => { const on = i === level; rr(b.x, b.y, b.w, b.h, 8, on ? "#24304f" : "#e6e2d8"); text(LEVELS[i].name, b.x + b.w / 2, b.y + 23, 16, on ? "#fff" : "#5a678c"); });
-    if (needKeys) text("Two players need a keyboard. Press 2 to start.", W / 2, 596, 15, "#b3202e"); else text("Press 1 or 2 to start, left or right for the level, or tap", W / 2, 596, 15, "#5a678c", "center", "normal"); text("P: pause   M: mute all   N: music on/off   Touch works for 1 player", W / 2, 620, 15, "#5a678c", "center", "normal");
-    if (best) text(`Best lap ${best.toFixed(2)} s`, W / 2, 645, 15, "#5a678c");
+    if (needKeys) text("Zu zweit braucht ihr eine Tastatur. Startet mit 2.", W / 2, 596, 15, "#b3202e"); else text("Start: 1 oder 2, Stufe: links oder rechts, oder tippen", W / 2, 596, 15, "#5a678c", "center", "normal"); text("P: Pause   M: Ton   N: Musik   Touch: nur für 1 Person", W / 2, 620, 15, "#5a678c", "center", "normal");
+    if (best) text(`Beste Runde ${num(best, 2)} s`, W / 2, 645, 15, "#5a678c");
     return;
   }
   hud();
-  if (touchMode && players === 1 && state === "race") { g.globalAlpha = 0.6; button(BTN.left, "Left", "#24304f"); button(BTN.right, "Right", "#24304f"); button(BTN.boost, "Boost", "#c42f3a"); g.globalAlpha = 1; }
+  if (touchMode && players === 1 && state === "race") { g.globalAlpha = 0.6; button(BTN.left, "Links", "#24304f"); button(BTN.right, "Rechts", "#24304f"); button(BTN.boost, "Schwung", "#c42f3a"); g.globalAlpha = 1; }
   if (state === "race" && count > 0.6) big(String(Math.ceil(count - 0.6)), 340, 110); else if (state === "race" && clock < 1) big("Auf geht's!", 340, 84);
   if (state === "pause" || (state === "over" && overT > 1)) {
     box(0, 0, W, H, "rgba(24,34,70,.5)"); rr(380, 200, 440, 430, 16, "#fffaf0");
-    if (state === "pause") { text("Paused", W / 2, 300, 44, "#b3202e"); text("Space or tap to continue", W / 2, 350, 18, "#5a678c", "center", "normal"); }
+    if (state === "pause") { text("Pause", W / 2, 300, 44, "#b3202e"); text("Weiter: Leertaste oder tippen", W / 2, 350, 18, "#5a678c", "center", "normal"); }
     else {
-      const rk = ranking(); text(players === 1 ? (rk[0].human ? "Jewonne!" : `You came ${["", "second", "third", "fourth"][rk.indexOf(sleds[0])]}`) : `${rk.find(c => c.human).name} beats ${rk.filter(c => c.human)[1].name}!`, W / 2, 262, 36, "#b3202e");
-      rk.forEach((c, i) => { const y = 312 + i * 36; rr(430, y - 21, 340, 30, 6, c.human ? "#ffeccb" : "#f3efe6"); dot(450, y - 6, 8, c.main); text(`${i + 1}. ${c.name}${c.human ? "" : " (computer)"}`, 468, y, 17, "#24304f", "left"); text(c.done ? c.done.toFixed(2) + " s" : "still racing", 758, y, 16, "#24304f", "right", "normal"); });
-      text(record ? `New best lap: ${best.toFixed(2)} s` : `Best lap: ${best.toFixed(2)} s`, W / 2, 478, 17, record ? "#23824b" : "#5a678c"); text("Space or tap to race again", W / 2, 520, 18, "#5a678c", "center", "normal");
+      const rk = ranking(); text(players === 1 ? (rk[0].human ? "Jewonne!" : `Du bist auf Platz ${rk.indexOf(sleds[0]) + 1}`) : `${rk.find(c => c.human).name} schlägt ${rk.filter(c => c.human)[1].name}!`, W / 2, 262, 36, "#b3202e");
+      rk.forEach((c, i) => { const y = 312 + i * 36; rr(430, y - 21, 340, 30, 6, c.human ? "#ffeccb" : "#f3efe6"); dot(450, y - 6, 8, c.main); text(`${i + 1}. ${c.name}${c.human ? "" : " (Computer)"}`, 468, y, 17, "#24304f", "left"); text(c.done ? num(c.done, 2) + " s" : "fährt noch", 758, y, 16, "#24304f", "right", "normal"); });
+      text(record ? `Neue beste Runde: ${num(best, 2)} s` : `Beste Runde: ${num(best, 2)} s`, W / 2, 478, 17, record ? "#23824b" : "#5a678c"); text("Nochmal: Leertaste oder tippen", W / 2, 520, 18, "#5a678c", "center", "normal");
     }
-    text("Esc for the menu", W / 2, 545, 14, "#5a678c", "center", "normal"); button(BTN.menu, "Menu", "#24304f");
+    text("Zum Menü: Esc", W / 2, 545, 14, "#5a678c", "center", "normal"); button(BTN.menu, "Menü", "#24304f");
   }
 }
 let last = performance.now();

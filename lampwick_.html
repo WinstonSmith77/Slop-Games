@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
 <title>Lampwick</title>
 <style>
   html,body{margin:0;height:100%;background:#0d1420;overflow:hidden;touch-action:none;
@@ -16,8 +16,8 @@
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Lampwick, an arcade shooter. Arrow keys move, space fires, X releases a flare, P pauses, M mutes."></canvas>
-<a id="home" href="launcher.html">All games</a>
+<canvas id="c" aria-label="Lampwick, ein Schießspiel. Pfeiltasten bewegen, Leertaste schießt, X zündet eine Leuchtkugel, P macht Pause, M schaltet den Ton aus."></canvas>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const W = 480, H = 640, GROUND = 604, FENCE = 545;
@@ -431,8 +431,8 @@ function drawBug(b) {
 }
 function drawHud() {
   text(String(score), 16, 30, 22, "#f4e9d0", "left");
-  text("Best " + Math.max(best, score), W - 16, 28, 15, "#b9c3d6", "right");
-  text(state === "play" ? "Night " + wave + (muted ? " (muted)" : "") : "", W / 2, 28, 15, "#b9c3d6");
+  text("Rekord " + Math.max(best, score), W - 16, 28, 15, "#b9c3d6", "right");
+  text(state === "play" ? "Nacht " + wave + (muted ? " (Ton aus)" : "") : "", W / 2, 28, 15, "#b9c3d6");
   for (let i = 0; i < 3; i++) {
     g.globalAlpha = i < lives ? 1 : 0.25;
     g.fillStyle = "#f59a3c"; ell(22 + i * 20, H - 15, 5, 8);
@@ -442,7 +442,7 @@ function drawHud() {
   for (let i = 0; i < 5; i++) {
     g.fillStyle = i < flare ? "#ffe08a" : "#2d4336"; ell(W - 20 - i * 15, H - 15, 5, 5);
   }
-  if (flare >= 5) text("Flare ready", W - 98, H - 10, 14, Math.sin(time * 8) > 0 ? "#ffe08a" : "#f59a3c", "right");
+  if (flare >= 5) text("Leuchtkugel bereit", W - 98, H - 10, 14, Math.sin(time * 8) > 0 ? "#ffe08a" : "#f59a3c", "right");
   const q = bugs.find(b => b.kind === "queen");
   if (q && state === "play") {
     g.fillStyle = "#1b293c"; g.fillRect(120, 42, 240, 6);
@@ -459,17 +459,17 @@ function draw() {
     drawGround();
     drawLantern(W / 2, GROUND);
     text("Lampwick", W / 2, 150, 64);
-    text("Keep the last lantern burning until morning.", W / 2, 184, 17, "#b9c3d6", "center", "italic");
-    [["moth", "Moth, 10"], ["beetle", "Beetle, 25 (two hits)"], ["hornet", "Hornet, 40 (dives)"]].forEach(([kind, s], i) => {
+    text("Lass die letzte Laterne bis zum Morgen brennen.", W / 2, 184, 17, "#b9c3d6", "center", "italic");
+    [["moth", "Motte, 10"], ["beetle", "Käfer, 25 (zwei Treffer)"], ["hornet", "Hornisse, 40 (stürzt herab)"]].forEach(([kind, s], i) => {
       drawBug({ kind, x: 160, y: 240 + i * 42, ph: i, hit: 0, hp: 2, max: 2 });
       text(s, 192, 246 + i * 42, 17, "#f4e9d0", "left");
     });
-    text("Diving bugs are worth double.", W / 2, 372, 15, "#b9c3d6");
-    text("Catch 5 pollen to charge a flare.", W / 2, 394, 15, "#b9c3d6");
-    text("Arrows or A/D: move    Space: fire    X: flare", W / 2, 434, 15);
-    text("P: pause    M: mute    Touch: drag to move and fire", W / 2, 456, 15);
-    text("Press Space or tap to start", W / 2, 510, 21, "#ffe08a");
-    if (best) text("Best " + best, W - 16, 28, 15, "#b9c3d6", "right");
+    text("Im Sturzflug zählen sie doppelt.", W / 2, 372, 15, "#b9c3d6");
+    text("5 Pollen fangen lädt eine Leuchtkugel.", W / 2, 394, 15, "#b9c3d6");
+    text("Pfeile oder A/D: bewegen   Leertaste: Schuss   X: Leuchtkugel", W / 2, 434, 15);
+    text("P: Pause   M: Ton   Touch: ziehen bewegt und schießt", W / 2, 456, 15);
+    text("Start: Leertaste oder tippen", W / 2, 510, 21, "#ffe08a");
+    if (best) text("Rekord " + best, W - 16, 28, 15, "#b9c3d6", "right");
     return;
   }
   caps.forEach(drawMushroom);
@@ -486,17 +486,17 @@ function draw() {
   drawHud();
   if (state === "play" && banner > 0) {
     g.globalAlpha = Math.min(1, banner * 1.5);
-    text(wave % 5 === 0 ? "The Moth Queen" : "Night " + wave, W / 2, 370, 38);
+    text(wave % 5 === 0 ? "Die Mottenkönigin" : "Nacht " + wave, W / 2, 370, 38);
     g.globalAlpha = 1;
   }
-  if (state === "play" && clearT > 0.3) text("Garden safe", W / 2, 300, 32);
-  if (state === "pause") { veil(0.65); text("Paused", W / 2, 300, 44); text("Press P or tap to continue", W / 2, 336, 17, "#ffe08a"); }
+  if (state === "play" && clearT > 0.3) text("Garten gerettet", W / 2, 300, 32);
+  if (state === "pause") { veil(0.65); text("Pause", W / 2, 300, 44); text("Weiter: P oder tippen", W / 2, 336, 17, "#ffe08a"); }
   if (state === "over") {
     veil(Math.min(0.72, overT));
-    text("The lantern went out", W / 2, 260, 38);
-    text(`You scored ${score} and reached night ${wave}`, W / 2, 300, 18, "#b9c3d6");
-    if (score && score === best) text("New best!", W / 2, 332, 20, "#f59a3c");
-    if (overT > 0.8) text("Press Space or tap to play again", W / 2, 384, 19, "#ffe08a");
+    text("Die Laterne ist aus", W / 2, 260, 38);
+    text(`${score} Punkte, gekommen bis Nacht ${wave}`, W / 2, 300, 18, "#b9c3d6");
+    if (score && score === best) text("Neuer Rekord!", W / 2, 332, 20, "#f59a3c");
+    if (overT > 0.8) text("Nochmal: Leertaste oder tippen", W / 2, 384, 19, "#ffe08a");
   }
 }
 

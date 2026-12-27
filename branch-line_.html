@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
 <title>Branch Line</title>
 <style>
   html,body{margin:0;height:100%;background:#3f6b4f;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -15,8 +15,8 @@
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Branch Line, a train game for one or two players. Press 1 or 2 to start. Player one steers with W A S D, player two with the arrow keys."></canvas>
-<a id="home" href="launcher.html">All games</a>
+<canvas id="c" aria-label="Branch Line, ein Zugspiel für eine oder zwei Personen. Zum Starten 1 oder 2 drücken. Person eins steuert mit W A S D, Person zwei mit den Pfeiltasten."></canvas>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const COLS = 24, ROWS = 16, S = 32, TOP = 56, W = COLS * S, H = ROWS * S + TOP;
@@ -27,8 +27,8 @@ const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // right, down, left, up
 const MIN_LOAD = 3, ROUND_POINTS = 40, ROUNDS_TO_WIN = 3;
 const LIVERY = [
-  { name: "Red",  main: "#d6453d", dark: "#8f2a2a", light: "#f3a08f" },
-  { name: "Blue", main: "#2f6fc4", dark: "#1d4379", light: "#9cc4ef" }
+  { name: "Rot",  main: "#d6453d", dark: "#8f2a2a", light: "#f3a08f" },
+  { name: "Blau", main: "#2f6fc4", dark: "#1d4379", light: "#9cc4ef" }
 ];
 
 let scale = 1;
@@ -138,7 +138,7 @@ function endRound() {
   trains.forEach(t => { if (t.crashed) smoke(t.prev[0], 30, "#6b6b6b"); });
   if (trains.some(t => t.crashed)) sfx.crash(); else sfx.whistle();
   if (mode === 1) {
-    result = "Derailed!";
+    result = "Entgleist!";
     if (trains[0].score > best) { best = trains[0].score; newBest = true; try { localStorage.setItem("branchline.best", best); } catch (e) {} }
     return;
   }
@@ -146,10 +146,10 @@ function endRound() {
   let w = -1;
   if (a.crashed !== b.crashed) w = a.crashed ? 1 : 0;
   else if (!a.crashed && a.score !== b.score) w = a.score > b.score ? 0 : 1;
-  if (w < 0) result = "Drawn round";
+  if (w < 0) result = "Unentschieden";
   else {
     wins[w]++;
-    result = LIVERY[w].name + (wins[w] >= ROUNDS_TO_WIN ? " wins the match!" : " takes the round");
+    result = LIVERY[w].name + (wins[w] >= ROUNDS_TO_WIN ? " gewinnt das Spiel!" : " gewinnt die Runde");
   }
 }
 const matchDone = () => mode === 1 || wins.some(w => w >= ROUNDS_TO_WIN);
@@ -301,18 +301,18 @@ function drawBar() {
   g.fillStyle = "#fdf6e3"; g.fillRect(0, 0, W, TOP); g.fillStyle = "#d9c9a3"; g.fillRect(0, TOP - 4, W, 4);
   const side = (t, x, al) => {
     const load = t.body.length - 1, sum = load * (load + 1) / 2;
-    text(mode === 1 ? "Score " + t.score : `${LIVERY[t.id].name} ${t.score}/${ROUND_POINTS}`, x, 25, 19, LIVERY[t.id].dark, al);
-    text(load >= MIN_LOAD ? `Load ${load}, worth ${sum}` : `Load ${load}, depot needs ${MIN_LOAD}`, x, 43, 13, "#5d6a5f", al, "normal");
+    text(mode === 1 ? "Punkte " + t.score : `${LIVERY[t.id].name} ${t.score}/${ROUND_POINTS}`, x, 25, 19, LIVERY[t.id].dark, al);
+    text(load >= MIN_LOAD ? `Ladung ${load}, bringt ${sum}` : `Ladung ${load}, Depot ab ${MIN_LOAD}`, x, 43, 13, "#5d6a5f", al, "normal");
   };
   side(trains[0], 16, "left");
-  if (mode === 1) text("Best " + Math.max(best, trains[0].score), W - 16, 32, 17, "#5d6a5f", "right");
+  if (mode === 1) text("Rekord " + Math.max(best, trains[0].score), W - 16, 32, 17, "#5d6a5f", "right");
   else {
     side(trains[1], W - 16, "right");
     for (let p = 0; p < 2; p++) for (let i = 0; i < ROUNDS_TO_WIN; i++) {
       g.fillStyle = i < wins[p] ? LIVERY[p].main : "#ddd0b0"; dot(W / 2 + (p ? 1 : -1) * (16 + i * 18), 20, 6);
     }
   }
-  text(muted ? "Pause: P (muted)" : "Pause: P", W / 2, 43, 12, "#8a8570", "center", "normal");
+  text(muted ? "Pause: P (Ton aus)" : "Pause: P", W / 2, 43, 12, "#8a8570", "center", "normal");
 }
 function panel(x, y, w, h) { g.fillStyle = "rgba(35,55,42,.45)"; g.fillRect(0, 0, W, H); g.fillStyle = "#fdf6e3"; rr(x, y, w, h, 14); g.fill(); }
 function button(b, s, color) { g.fillStyle = color; rr(b.x, b.y, b.w, b.h, 9); g.fill(); text(s, b.x + b.w / 2, b.y + b.h / 2 + 6, 18, "#fff"); }
@@ -323,14 +323,14 @@ function draw() {
     g.fillStyle = "#a9cf86"; g.fillRect(0, 0, W, TOP); drawField();
     panel(W / 2 - 270, 70, 540, 440);
     text("Branch Line", W / 2, 140, 54, "#8f2a2a");
-    const rows = ["Collect parcels. Each one adds a wagon to your train.", "Reach the depot with 3 or more to unload and score.", "Bigger loads pay far more: 3 wagons pay 6, 10 pay 55.", "Don't hit the edges, trees or any train."];
+    const rows = ["Sammle Pakete. Jedes hängt einen Wagen an deinen Zug.", "Ab 3 Paketen bringst du sie zum Depot, das gibt Punkte.", "Viel Ladung lohnt sich: 3 Wagen geben 6, 10 geben 55.", "Meide den Rand, die Bäume und alle Züge."];
     rows.forEach((s, i) => text(s, W / 2, 182 + i * 25, 17, "#2c3a33", "center", "normal"));
-    text("One player: WASD or arrow keys, dodge a growing forest", W / 2, 292, 15, "#5d6a5f", "center", "normal");
-    text(`Two players: ${ROUND_POINTS} points or a rival's crash wins a round, first to ${ROUNDS_TO_WIN}`, W / 2, 315, 15, "#5d6a5f", "center", "normal");
-    button(BUTTONS[0], "1 player", LIVERY[0].main); button(BUTTONS[1], "2 players", LIVERY[1].main);
-    text("Press 1 or 2, or tap a button", W / 2, 426, 15, "#5d6a5f", "center", "normal");
-    text("Red: WASD     Blue: arrow keys", W / 2, 452, 16);
-    text("On touch, swipe to steer (two players: one half each)", W / 2, 478, 14, "#5d6a5f", "center", "normal");
+    text("Allein: WASD oder Pfeiltasten, der Wald wächst immer weiter", W / 2, 292, 15, "#5d6a5f", "center", "normal");
+    text(`Zu zweit: Runde ab ${ROUND_POINTS} Punkten oder Unfall des Gegners, bis ${ROUNDS_TO_WIN} Siege`, W / 2, 315, 15, "#5d6a5f", "center", "normal");
+    button(BUTTONS[0], "1 Person", LIVERY[0].main); button(BUTTONS[1], "2 Personen", LIVERY[1].main);
+    text("Drücke 1 oder 2, oder tippe auf einen Knopf", W / 2, 426, 15, "#5d6a5f", "center", "normal");
+    text("Rot: WASD     Blau: Pfeiltasten", W / 2, 452, 16);
+    text("Touch: zum Lenken wischen (zu zweit: jeder auf seiner Hälfte)", W / 2, 478, 14, "#5d6a5f", "center", "normal");
     return;
   }
   drawField();
@@ -340,16 +340,16 @@ function draw() {
   texts.forEach(t => { g.lineWidth = 5; g.strokeStyle = "#fdf6e3"; g.font = `bold 24px ${FONT}`; g.textAlign = "center"; g.strokeText(t.s, t.x, t.y); text(t.s, t.x, t.y, 24, "#b5541c"); });
   drawBar();
   if (state === "play" && count > 0) {
-    const s = count > 0.6 ? String(Math.ceil((count - 0.6) / 0.6)) : "Go!";
+    const s = count > 0.6 ? String(Math.ceil((count - 0.6) / 0.6)) : "Los!";
     g.lineWidth = 10; g.strokeStyle = "#fdf6e3"; g.font = `bold 72px ${FONT}`; g.textAlign = "center"; g.strokeText(s, W / 2, 230); text(s, W / 2, 230, 72, "#8f2a2a");
   }
   if (state === "pause" || (state === "over" && overT > 0.7)) {
     panel(W / 2 - 220, 190, 440, 260);
-    text(state === "pause" ? "Paused" : result, W / 2, 246, 34, "#8f2a2a");
-    if (state === "over") text(mode === 1 ? `You scored ${trains[0].score}${newBest ? ", a new best!" : ""}` : `Rounds: Red ${wins[0]}, Blue ${wins[1]}`, W / 2, 288, 19);
-    text(state === "pause" ? "Space or tap to continue" : matchDone() ? "Space or tap to play again" : "Space or tap for the next round", W / 2, 334, 17, "#5d6a5f", "center", "normal");
-    text("Esc for the menu", W / 2, 360, 15, "#5d6a5f", "center", "normal");
-    button(MENU, "Menu", LIVERY[1].main);
+    text(state === "pause" ? "Pause" : result, W / 2, 246, 34, "#8f2a2a");
+    if (state === "over") text(mode === 1 ? `${trains[0].score} Punkte${newBest ? ", neuer Rekord!" : ""}` : `Runden: Rot ${wins[0]}, Blau ${wins[1]}`, W / 2, 288, 19);
+    text(state === "pause" ? "Weiter: Leertaste oder tippen" : matchDone() ? "Nochmal: Leertaste oder tippen" : "Nächste Runde: Leertaste oder tippen", W / 2, 334, 17, "#5d6a5f", "center", "normal");
+    text("Zum Menü: Esc", W / 2, 360, 15, "#5d6a5f", "center", "normal");
+    button(MENU, "Menü", LIVERY[1].main);
   }
 }
 let last = performance.now();
