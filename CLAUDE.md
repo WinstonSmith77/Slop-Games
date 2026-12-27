@@ -23,6 +23,7 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 | `schach-3d.html` | Schach 3D, cloned from Blackjack 3D: chess against Nikolaus (three levels) or for 2 players. The function `chess()` holds the rules and the search; a copy of it runs in a worker, so it must not use anything from outside. A tutorial (A) teaches the moves with small positions (`TUT`), the assistant (H) is saved per player |
 | `budenzauber-3d.html` | Budenzauber 3D, built on Schach 3D: an original trading board game on the Christmas market of Stendal for 1 to 4 players, people or computers. Buy streets, build stalls, swap. Keep its own name, board and card texts: well-known games of this kind are trademarks. A tutorial (A, `TUT`) and an assistant (H, saved per player) |
 | `santa-diorama.html` | Santa Selfie Diorama, a small Christmas scene in WebGL 2 to look at, turn and tap. Not a game: no score, no players |
+| `dampfhopser.html` | Dampfhopser, an original 2D jump-and-run: the teapot Tilda hovers on steam, which also drives pests away, through a kitchen, a garden and an attic. Levels are short texts in `LEVELS`; after a change, check that the goal and all golden spoons can still be reached. Keep its own hero, enemies and look: well-known games of this kind are protected |
 | `brasswreck.html` | Brasswreck, a 2D dungeon crawler with random rooms: a brass diver with a rivet gun in a sunken ship |
 
 The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
