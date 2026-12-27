@@ -15,7 +15,7 @@
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Dampfhopser, ein Hüpfspiel mit der Teekanne Tilda. Pfeiltasten laufen, Leertaste springt, in der Luft gehalten schwebt Tilda auf Dampf. P macht Pause, M schaltet den Ton aus, N die Musik an."></canvas>
+<canvas id="c" aria-label="Dampfhopser, ein Hüpfspiel mit der Teekanne Tilda. Pfeiltasten laufen, Leertaste springt, in der Luft gehalten schwebt Tilda auf Dampf. V wechselt die Ansicht, P macht Pause, M schaltet den Ton aus, N die Musik an."></canvas>
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
@@ -36,6 +36,10 @@ let saved = { open: 1, best: [0, 0, 0], spoons: [0, 0, 0] }; // spoons: one bit 
 try { const q = JSON.parse(localStorage.getItem("dampfhopser.save")); if (q && q.best && q.spoons) saved = q; } catch (e) {}
 const save = () => { try { localStorage.setItem("dampfhopser.save", JSON.stringify(saved)); } catch (e) {} };
 const bitsOf = n => [0, 1, 2].filter(i => n >> i & 1).length;
+
+let iso = true; // the view from above at an angle, V changes to the view from the side
+try { iso = localStorage.getItem("dampfhopser.view") !== "side"; } catch (e) {}
+function turnView() { iso = !iso; aim(9); sfx.tick(); try { localStorage.setItem("dampfhopser.view", iso ? "iso" : "side"); } catch (e) {} }
 
 /* ---------- sound ---------- */
 let ac = null, muted = false, musicOn = false, bus = null, beat = 0, nextBeat = 0; // the music starts off, N turns it on
@@ -150,7 +154,7 @@ function confirmKey() {
 }
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault(); wakeAudio(); if (e.repeat) return; touchMode = false;
-  if (e.code === "KeyM") { muted = !muted; return; } if (e.code === "KeyN") { musicOn = !musicOn; return; } if (e.code === "KeyP") { togglePause(); return; }
+  if (e.code === "KeyM") { muted = !muted; return; } if (e.code === "KeyN") { musicOn = !musicOn; return; } if (e.code === "KeyP") { togglePause(); return; } if (e.code === "KeyV") { turnView(); return; }
   if (e.code === "Escape") { if (state === "play") togglePause(); else if (state !== "title") menu(); return; }
   if (state === "title") { if (e.code === "ArrowLeft" || e.code === "KeyA") pick(-1); if (e.code === "ArrowRight" || e.code === "KeyD") pick(1); if (/^Digit[1-3]$/.test(e.code) && +e.key <= saved.open) startLevel(e.key - 1); }
   if (e.code === "Space" || e.code === "Enter" || e.code === "NumpadEnter") { if (state !== "play") { confirmKey(); return; } }
@@ -304,7 +308,7 @@ function cup(x, y, full) { g.globalAlpha = full ? 1 : 0.28; g.strokeStyle = full
 function hud() {
   rr(12, 10, 334, 44, 12, "rgba(30,38,70,.72)"); for (let i = 0; i < 3; i++) cup(36 + i * 36, 33, i < p.hearts); drawItem({ x: 160, y: 32, spoon: -1 }); text(String(sugar), 178, 39, 20, WHITE, "left"); drawItem({ x: 242, y: 32, spoon: 0 }, false); text(`${bitsOf(found)}/3`, 262, 39, 20, GOLD, "left");
   rr(W / 2 - 70, 14, 140, 30, 10, "rgba(30,38,70,.6)"); text(num(run), W / 2, 36, 20, WHITE); button("II", W - 60, 10, 48, 44, "rgba(30,38,70,.72)", togglePause, 20);
-  if (p.steam < STEAM) { const w = 46, x = p.x - camX - w / 2, y = p.y - 62; rr(x - 2, y - 2, w + 4, 10, 5, "rgba(30,38,70,.75)"); rr(x, y, Math.max(3, w * p.steam / STEAM), 6, 3, p.steam < 0.3 ? CORAL : "#bfe9f2"); }
+  if (p.steam < STEAM) { const w = 46, q = onScreen(p.x, p.y), x = q[0] - w / 2, y = q[1] - 62; rr(x - 2, y - 2, w + 4, 10, 5, "rgba(30,38,70,.75)"); rr(x, y, Math.max(3, w * p.steam / STEAM), 6, 3, p.steam < 0.3 ? CORAL : "#bfe9f2"); }
   if (touchMode) for (const [k, [x, y, r]] of Object.entries(PADS)) { g.globalAlpha = held(k) ? 0.7 : 0.38; g.fillStyle = INK; ell(x, y, r); g.globalAlpha = 0.9; if (k === "jump") poly(WHITE, x - 20, y + 10, x, y - 20, x + 20, y + 10); else { const s = k === "left" ? -1 : 1; poly(WHITE, x - s * 11, y - 19, x + s * 19, y, x - s * 11, y + 19); } g.globalAlpha = 1; }
   if (level === 0 && stateT < 6 && p.x < 700 && run < 14) { rr(W / 2 - 290, 74, 580, 40, 12, "rgba(255,250,240,.92)"); text(touchMode ? "Rechts tippen: springen. In der Luft halten: auf Dampf schweben." : "Leertaste: springen. In der Luft halten: auf Dampf schweben.", W / 2, 100, 18); }
 }
@@ -319,7 +323,7 @@ function titlePanel() {
   });
   text(touchMode ? "Links: laufen   Rechts: springen, halten zum Schweben" : "Pfeile oder A/D: laufen   Leertaste: springen, halten zum Schweben", W / 2, 298, 17);
   text("Schwebe über Ameisen und Motten: Der heiße Dampf vertreibt sie.", W / 2, 324, 17, INK, "center", "normal"); text("Nadelkissen musst du überspringen. Herdplatten schleudern dich hoch.", W / 2, 348, 17, INK, "center", "normal"); text("25 Zuckerstücke kleben einen Sprung. In jeder Welt stecken 3 Goldlöffel.", W / 2, 372, 17, INK, "center", "normal");
-  button(touchMode ? "Los!" : "Los! (Leertaste)", W / 2 - 130, 392, 260, 50, CORAL, () => startLevel(level), 23); text(innerHeight > innerWidth ? "Tipp: Dreh dein Handy quer." : "P: Pause   M: Ton   N: Musik", W / 2, 474, 15, FAINT, "center", "normal");
+  button(touchMode ? "Los!" : "Los! (Leertaste)", W / 2 - 130, 392, 260, 50, CORAL, () => startLevel(level), 23); text(innerHeight > innerWidth ? "Tipp: Dreh dein Handy quer." : "P: Pause   M: Ton   N: Musik   V: Ansicht", W / 2, 474, 15, FAINT, "center", "normal");
 }
 function donePanel() {
   veil(Math.min(0.45, stateT)); if (stateT < 0.8) return; const x = 230, w = 500; rr(x, 90, w, 340, 22, CREAM); drawTilda(x + 70, 178, 1.5, { happy: true, step: time * 60 }); text(level < 2 ? "Schön warm!" : "Tilda ist zu Hause!", W / 2 + 40, 146, 36, TEAL); text(`${LEVELS[level].name} geschafft`, W / 2 + 40, 178, 19, FAINT);
@@ -327,22 +331,90 @@ function donePanel() {
   button(level < 2 ? "Weiter" : "Zum Menü", W / 2 - 215, 340, 205, 52, CORAL, () => confirmKey(), 22); button("Nochmal", W / 2 + 10, 340, 205, 52, INK, () => startLevel(level), 22);
 }
 function draw() {
-  homeLink.hidden = state !== "title" && state !== "pause"; buttons = []; g.setTransform(scale, 0, 0, scale, 0, 0); backdrop(); g.save(); g.translate(-camX + (shake > 0 ? rand(-6, 6) * shake * 2 : 0), shake > 0 ? rand(-6, 6) * shake * 2 : 0);
-  const near = q => q.x > camX - 80 && q.x < camX + W + 80; trays.forEach(drawTray); tiles(); candles.filter(near).forEach(drawCandle); drawGoal(); items.filter(q => !q.got && near(q)).forEach(q => drawItem(q)); bugs.filter(near).forEach(drawBug);
-  if (p && state !== "broken" && (p.safe <= 0 || state === "done" || Math.sin(time * 30) > -0.3)) drawTilda(p.x, p.y, 1, { face: p.face, squash: p.squash, step: p.step, air: !p.ground && state !== "done", vy: p.vy, hearts: p.hearts, happy: state === "done" });
+  homeLink.hidden = state !== "title" && state !== "pause"; buttons = []; g.setTransform(scale, 0, 0, scale, 0, 0); if (!iso) backdrop(); const sx = shake > 0 ? rand(-6, 6) * shake * 2 : 0, sy = shake > 0 ? rand(-6, 6) * shake * 2 : 0; g.save();
+  if (iso) { g.translate(sx - eye[0], sy - eye[1]); floor(); props(); course(); }
+  else {
+    g.translate(sx - camX, sy); const near = q => q.x > camX - 80 && q.x < camX + W + 80; trays.forEach(drawTray); tiles(); candles.filter(near).forEach(drawCandle); drawGoal(); items.filter(q => !q.got && near(q)).forEach(q => drawItem(q)); bugs.filter(near).forEach(drawBug); if (visible()) hero();
+  }
   if (state !== "title") steamAndBits(); g.restore();
   if (state === "title") { titlePanel(); g.save(); g.translate(-camX, 0); g.beginPath(); steamAndBits(); g.restore(); }
   else if (state === "done") donePanel(); else if (p) { hud(); if (state === "broken") text("Klirr!", W / 2, 230, 54, WHITE); }
-  if (state === "pause") { veil(0.5); rr(W / 2 - 180, 130, 360, 250, 22, CREAM); text("Pause", W / 2, 190, 42, TEAL); button("Weiter", W / 2 - 130, 220, 260, 52, CORAL, togglePause, 22); button("Zum Menü", W / 2 - 130, 288, 260, 52, INK, menu, 22); text("Weiter: P   Menü: Esc", W / 2, 366, 14, FAINT, "center", "normal"); }
+  if (state === "pause") { veil(0.5); rr(W / 2 - 180, 96, 360, 318, 22, CREAM); text("Pause", W / 2, 156, 42, TEAL); button("Weiter", W / 2 - 130, 186, 260, 52, CORAL, togglePause, 22); button(iso ? "Ansicht: von schräg oben" : "Ansicht: von der Seite", W / 2 - 130, 254, 260, 52, TEAL, turnView, 18); button("Zum Menü", W / 2 - 130, 322, 260, 52, INK, menu, 22); text("Weiter: P   Ansicht: V   Menü: Esc", W / 2, 400, 14, FAINT, "center", "normal"); }
 }
+/* ---------- the isometric view ---------- */
+// x runs up to the right, z comes towards the player down to the right, y is still down. Everything happens at z = 0
+const SX = 0.866, FLOOR = (ROWS + 2) * T, DEEPZ = 38, flat = (x, y, z = 0) => [(x + z) * SX, y + (z - x) * 0.5];
+let eye = [0, 0];
+function aim(dt) { // the camera goes after Tilda, in the menu it travels along the course
+  const [x, y] = p ? flat(p.x + p.face * 55, Math.min(p.y, H - 40)) : flat(camX + W * 0.42, 420), k = 1 - Math.exp(-5 * dt); eye[0] += (x - W * 0.4 - eye[0]) * k; eye[1] += (y - H * 0.64 - eye[1]) * k;
+}
+const onScreen = (x, y) => { if (!iso) return [x - camX, y]; const q = flat(x, y); return [q[0] - eye[0], q[1] - eye[1]]; };
+function side(c, ...q) { poly(c, ...q); g.strokeStyle = c; g.lineWidth = 0.8; g.lineJoin = "round"; g.closePath(); g.stroke(); } // the thin line closes the seams
+function crate(x, y, z, w, h, d, top, front, left) { // y is the upper side, h goes down
+  const a = flat(x, y, z), b = flat(x + w, y, z), c = flat(x + w, y, z + d), e = flat(x, y, z + d);
+  if (left) side(left, ...a, ...e, e[0], e[1] + h, a[0], a[1] + h); if (front) side(front, ...e, ...c, c[0], c[1] + h, e[0], e[1] + h); if (top) side(top, ...a, ...b, ...c, ...e);
+}
+const patch = (x, y, r, c) => { const q = flat(x, y); g.fillStyle = c; ell(q[0], q[1], r * 1.22, r * 0.7); };
+const stand = (f, q) => { const [x, y] = flat(q.x, q.y); g.save(); g.translate(x - q.x, y - q.y); f(q); g.restore(); }; // an upright figure
+const ROOM = [ // floor in two colours, light on the top sides
+  { a: "#c98f62", b: "#dba878", tops: "#f6dfae", blocks: "#ee8374" }, { a: "#3f7550", b: "#4a8259", tops: "#7cc66c", blocks: "#e39a72" }, { a: "#2c2746", b: "#332d50", tops: "#c4a9ad", blocks: "#d6b07c" }
+];
+function floor() {
+  const R = ROOM[level], S = 2 * T; g.fillStyle = R.a; g.fillRect(eye[0] - 20, eye[1] - 20, W + 40, H + 40); g.fillStyle = R.b;
+  const u0 = (eye[0] - 20) / SX, u1 = (eye[0] + W + 20) / SX, v0 = 2 * (eye[1] - 20 - FLOOR), v1 = 2 * (eye[1] + H + 20 - FLOOR); // u = x + z, v = z - x
+  for (let i = Math.floor((u0 - v1) / 2 / S); i <= (u1 - v0) / 2 / S; i++) for (let k = Math.floor((u0 + v0) / 2 / S); k <= (u1 + v1) / 2 / S; k++) {
+    const m = (i + k + 1) * S, n = (k - i) * S; if (m < u0 - S || m > u1 + S || n < v0 - S || n > v1 + S) continue;
+    if (level === 2 ? k & 1 : i + k & 1) poly(R.b, ...flat(i * S, FLOOR, k * S), ...flat((i + 1) * S, FLOOR, k * S), ...flat((i + 1) * S, FLOOR, (k + 1) * S), ...flat(i * S, FLOOR, (k + 1) * S));
+    if (level === 1 && (i * 7 + k * 13) % 5 === 0) { const q = flat((i + 0.5) * S, FLOOR, (k + 0.5) * S); g.fillStyle = ["#f3e6a0", "#e6a3b8", "#dfe9ff"][((i + k) % 3 + 3) % 3]; for (let j = 0; j < 3; j++) ell(q[0] + j * 11 - 11, q[1] + (j % 2) * 7, 3, 2.4); g.fillStyle = R.b; }
+  }
+}
+function jar(x, z, r, h, c, lid) { const [a, b] = flat(x, FLOOR, z); g.fillStyle = "rgba(20,20,40,.18)"; ell(a + 8, b + 3, r * 1.2, r * 0.7); g.fillStyle = c; ell(a, b, r, r * 0.56); g.fillRect(a - r, b - h, r * 2, h); g.fillStyle = "rgba(0,0,0,.13)"; g.fillRect(a + r * 0.25, b - h, r * 0.75, h); g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(a - r * 0.75, b - h, r * 0.22, h); g.fillStyle = lid; ell(a, b - h, r, r * 0.56); return [a, b - h]; }
+function props() { // big things behind the course
+  const from = Math.floor((eye[0] - 200) / SX / 280), to = Math.ceil((eye[0] + W + 700) / SX / 280);
+  for (let i = to; i >= from; i--) {
+    const x = i * 280, k = ((i % 4) + 4) % 4, z = -230 - k * 26;
+    if (level === 0) { if (k === 0) { jar(x, z, 44, 120, "#8fa9c9", "#8f6a4c"); jar(x + 30, z + 80, 32, 80, "#d9a05a", "#8f6a4c"); } else if (k === 1) { crate(x, FLOOR - 170, z, 90, 170, 70, "#f0d9a4", "#d9b070", "#b98d52"); crate(x, FLOOR - 120, z, 90, 46, 70, null, CREAM, "#e8dcc4"); } else if (k === 2) { const [a, b] = jar(x, z, 58, 74, "#e7e9ef", "#b7bccb"); g.fillStyle = "#7d8396"; ell(a, b, 48, 26); line("#7d6a62", 13, a + 58, b + 10, a + 130, b - 30); } else { crate(x, FLOOR - 60, z, 120, 60, 90, "#c98a5a", "#a86c42", "#8a5433"); jar(x + 20, z + 130, 26, 66, "#7fb08a", "#8f6a4c"); } }
+    else if (level === 1) { const [a, b] = k & 1 ? jar(x, z, 46, 70, "#c9764f", "#5c3b2a") : flat(x, FLOOR, z); if (k & 1) { line("#4c8a4a", 9, a, b, a + 4, b - 130); for (let j = 0; j < 12; j++) { g.fillStyle = GOLD; ell(a + 4 + Math.cos(j / 12 * TAU) * 34, b - 140 + Math.sin(j / 12 * TAU) * 34, 13); } g.fillStyle = "#7a4a2b"; ell(a + 4, b - 140, 24); } else { g.fillStyle = "#2f6244"; ell(a, b - 40, 92, 58); g.fillStyle = "#3d7a53"; ell(a - 24, b - 62, 58, 44); g.fillStyle = "#4a8c60"; ell(a + 26, b - 74, 46, 34); for (let j = 0; j < 6; j++) { g.fillStyle = "#f0b7c6"; ell(a - 50 + j * 21, b - 50 - (j * 37) % 40, 5); } } }
+    else if (k === 0) { crate(x, FLOOR - 90, z, 150, 90, 90, "#6a588f", "#54457a", "#3f345f"); crate(x + 62, FLOOR - 78, z + 90, 26, 26, 2, null, "#c79a3c", null); } else if (k === 1) { crate(x, FLOOR - 74, z, 90, 74, 90, "#7a689c", "#5d4d80", "#453861"); crate(x + 14, FLOOR - 134, z + 12, 62, 60, 62, "#8a78ad", "#6a588f", "#4d3f6c"); } else if (k === 2) { const [a, b] = flat(x, FLOOR, z); line("#453861", 13, a, b, a, b - 90); g.fillStyle = "#54457a"; ell(a, b, 34, 15); g.fillStyle = "#6a588f"; ell(a, b - 130, 42, 56); g.fillStyle = "#7a689c"; ell(a - 10, b - 140, 20, 34); g.fillStyle = "#54457a"; ell(a, b - 194, 15); } else { jar(x, z, 40, 90, "#5d6a9c", "#3f4872"); const [a, b] = flat(x, FLOOR - 90, z); line("#c79a3c", 5, a, b, a, b - 34); g.fillStyle = "rgba(255,214,130,.18)"; ell(a, b - 60, 110, 80); poly("#e8c07a", a - 34, b - 32, a + 34, b - 32, a + 19, b - 84, a - 19, b - 84); }
+  }
+}
+function cell(c, r) { // one piece of the course
+  const L = LOOK[level], R = ROOM[level], v = map[c][r], x = c * T, y = r * T, open = !solid(tile(c, r - 1)), left = !solid(tile(c - 1, r));
+  if (v === THIN) { crate(x, y, -DEEPZ, T, 9, DEEPZ * 2, R.tops, L.thin, tile(c - 1, r) === THIN ? null : L.dark); return; }
+  if (v === BLOCK) { crate(x, y, -DEEPZ, T, T, DEEPZ * 2, open ? R.blocks : null, L.block, left ? L.edge : null); const a = flat(x, y, DEEPZ), b = flat(x + T, y, DEEPZ); g.globalAlpha = 0.5; line(L.edge, 1.5, ...a, ...b, b[0], b[1] + T, a[0], a[1] + T, ...a); g.globalAlpha = 1; return; }
+  const deep = r === ROWS - 1 ? FLOOR - y : T; crate(x, y, -DEEPZ, T, deep, DEEPZ * 2, open ? R.tops : null, L.ground, left ? L.dark : null);
+  if (open) { crate(x, y, -DEEPZ, T, 9, DEEPZ * 2, null, L.top, left ? L.thin : null); if (level === 1) for (let k = 0; k < 3; k++) { const q = flat(x + 6 + k * 13, y, DEEPZ); poly(R.tops, q[0] - 5, q[1] + 3, q[0], q[1] - 6 - (c + k) % 3 * 2, q[0] + 5, q[1]); } }
+  else if ((c * 5 + r * 3) % 4 === 0) { const q = flat(x + 8, y + 18, DEEPZ), n = flat(x + 28, y + 18, DEEPZ); line(L.dark, 3, ...q, ...n); }
+  if (v === PLATE) { crate(x + 2, y - 5, -22, T - 4, 5, 44, "#4a4452", "#3a3440", "#2a2530"); patch(x + T / 2, y - 5, 13, "#ff6a3c"); patch(x + T / 2, y - 5, 7, "#ffb27a"); g.globalAlpha = 0.18 + 0.08 * Math.sin(time * 5); patch(x + T / 2, y - 12, 26, "#ff8a4c"); g.globalAlpha = 1; if (state === "play" && Math.random() < 0.05) puff(x + rand(8, 32), y - 4, 0, -50, 4, 0.8); }
+}
+function shadow(q, r) { // on the first firm thing below, helps to judge the jumps
+  const c = Math.floor(q.x / T); let y = FLOOR; for (let k = Math.max(0, Math.floor((q.y + 1) / T)); k < ROWS; k++) if (tile(c, k)) { y = k * T; break; } for (const t of trays) if (q.x > t.x && q.x < t.x + t.w && t.y >= q.y - 4 && t.y < y) y = t.y;
+  const n = clamp(1 - (y - q.y) / 420, 0.3, 1); return { c, y: y - 0.5, f: () => patch(q.x, y - 1, r * n, `rgba(20,20,45,${0.34 * n})`) };
+}
+function course() { // far things first: columns from right to left, in each one from the bottom up
+  const things = [], c0 = Math.floor((eye[0] - 80) / SX / T) - 1, c1 = Math.ceil((eye[0] + W + 80) / SX / T) + 1, add = (x, y, f) => { const c = Math.floor(x / T); if (c >= c0 && c <= c1) things.push({ c, y, f }); };
+  for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) for (let r = 0; r < ROWS; r++) if (map[c][r]) things.push({ c, y: map[c][r] === THIN ? r * T + 9 : (r + 1) * T, f: () => cell(c, r) });
+  for (const t of trays) add(t.x + t.w, t.y + 7, () => { crate(t.x, t.y, -30, t.w, 7, 60, "#dfe6f2", "#9aa6bd", "#7d89a3"); crate(t.x + 10, t.y - 0.5, -21, t.w - 20, 0, 42, "#c5cfe0", null, null); });
+  for (const q of candles) add(q.x - 14, q.y, () => stand(drawCandle, q)); add(goal.x - 34, goal.y, () => stand(drawGoal, goal));
+  for (const q of items) if (!q.got) add(q.x - 12, q.y + 14, () => stand(drawItem, q));
+  for (const b of bugs) if (!b.dead || b.dead < 0.6) { add(b.x - 18, b.y, () => stand(drawBug, b)); if (!b.dead) things.push(shadow(b, 15)); }
+  if (visible()) { things.push(shadow(p, 17)); add(p.x - HW, p.y, () => stand(hero, p)); }
+  things.sort((a, b) => b.c - a.c || b.y - a.y); for (const q of things) q.f();
+  const c = Math.floor((p ? p.x - HW : 0) / T), r = p ? Math.floor((p.y - 2) / T) : 0;
+  if (visible() && [1, 2].some(k => c >= k && [0, 1].some(i => solid(tile(c - k, r - i))))) { g.globalAlpha = 0.45; stand(hero, p); g.globalAlpha = 1; } // shines through a wall in front of her
+}
+const visible = () => p && state !== "broken" && (p.safe <= 0 || state === "done" || Math.sin(time * 30) > -0.3);
+const hero = () => drawTilda(p.x, p.y, 1, { face: p.face, squash: p.squash, step: p.step, air: !p.ground && state !== "done", vy: p.vy, hearts: p.hearts, happy: state === "done" });
 function steamAndBits() {
+  if (iso && state !== "title") for (const l of [puffs, bitsFly, floats]) for (const q of l) { q.wx = q.x; q.wy = q.y; [q.x, q.y] = flat(q.x, q.y); } // drawn at the place seen from above
   for (const q of puffs) { g.globalAlpha = 0.55 * q.t / q.t0; g.fillStyle = state === "title" ? "#b9c9d6" : WHITE; ell(q.x, q.y, q.r); } g.globalAlpha = 1;
   for (const q of bitsFly) { g.save(); g.translate(q.x, q.y); g.rotate(q.a); g.globalAlpha = Math.min(1, q.t * 3); poly(q.c, -q.r, q.r * 0.6, 0, -q.r, q.r, q.r * 0.7); g.restore(); }
   for (const q of floats) { g.globalAlpha = Math.min(1, q.t * 2); g.lineWidth = 4; g.strokeStyle = INK; g.font = "bold 19px 'Trebuchet MS', 'Segoe UI', sans-serif"; g.textAlign = "center"; g.strokeText(q.s, q.x, q.y); text(q.s, q.x, q.y, 19, GOLD); } g.globalAlpha = 1;
+  if (iso && state !== "title") for (const l of [puffs, bitsFly, floats]) for (const q of l) { q.x = q.wx; q.y = q.wy; }
 }
 level = clamp(saved.open - 1, 0, 2); build(level);
-let last = performance.now();
-function frame(now) { const dt = clamp((now - last) / 1000, 0, 0.033); last = now; update(dt); playMusic(); draw(); requestAnimationFrame(frame); }
+aim(9); let last = performance.now();
+function frame(now) { const dt = clamp((now - last) / 1000, 0, 0.033); last = now; update(dt); if (state !== "pause") aim(dt); playMusic(); draw(); requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 </script>
 </body>
