@@ -9,16 +9,22 @@
   body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
   canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
   small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Vier Gewinnt 3D auf dem Marktplatz von Stendal für eine oder zwei Personen. Zum Starten 1 oder 2 drücken."></canvas>
-<small>v1.3</small>
+<small>v1.4</small>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const TAU = Math.PI * 2;
 const cv = document.getElementById("c");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 let g = cv.getContext("2d");
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
@@ -163,7 +169,7 @@ function advice() { // the best moves in words
 function settle() {
   const f = falling; falling = null;
   if (f.won) {
-    const l = LINES.filter((l, k) => count[f.p][k] === 4), row = l[0].map(i => [i % COLS, Math.floor(i / COLS)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const l = LINES.filter((_, k) => count[f.p][k] === 4), row = l[0].map(i => [i % COLS, Math.floor(i / COLS)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     result = { p: f.p, row, all: new Set(l.flat()) }; wins[f.p]++; state = "over";
   } else if (filled === COLS * ROWS) { result = { p: -1, row: [], all: new Set() }; draws++; state = "over"; sfx.draw(); }
   else turn = 1 - turn;
@@ -231,7 +237,7 @@ function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font
 
 const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
 const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
-const WHEEL = { r: 62, y: 80, a: 0.75 };
+const WHEEL = { r: 62, y: 80 };
 
 /* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
 const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
@@ -455,7 +461,7 @@ const sliceMesh = [0, 1].map(p => [0, 1].map(glow => make(m => { // Baumkuchen: 
   for (let i = 0; i < n; i++) { m.quad(at(8.4, i, -T), at(8.4, i + 1, -T), at(8.4, i + 1, T), at(8.4, i, T), R[0][1], e); if (p) m.quad(at(2, i, -T), at(2, i + 1, -T), at(2, i + 1, T), at(2, i, T), "#8a5a33", e); for (const f of [-T, T]) for (let k = 0; k < R.length - 1; k++) m.quad(at(R[k][0], i, f), at(R[k][0], i + 1, f), at(R[k + 1][0], i + 1, f), at(R[k + 1][0], i, f), glow && k ? p ? k % 2 ? "#fff0a8" : "#ffc02e" : "#ff5964" : R[k][1], e); }
   if (!p) for (const f of [-1, 1]) for (let i = 0; i < 10; i++) { const q = k => { const a = k / 10 * TAU + Math.PI / 2, r = k % 2 ? 2 : 4.9; return [Math.cos(a) * r, Math.sin(a) * r, f * (T + 0.25)]; }; m.tri([0, 0, f * (T + 0.25)], q(i), q(i + 1), "#fff6e6", Math.max(e, 0.6)); }
 })));
-const FLOCK = GEESE.map((q, i) => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+const FLOCK = GEESE.map(q => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
 
 function scene(cam) {
   gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -486,7 +492,9 @@ function look() {
   const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.75, want = state === "title" ? { eye: [Math.cos(a) * 285, 105, Math.sin(a) * 285], to: [0, 74, -20], fov: 0.95 } : { eye: [Math.sin(time * 0.3) * 6, 86, 240], to: [0, look3.mid, 0], fov: 2 * Math.atan(look3.view / 480) }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
   if (!cam || moved) cam = want; moved = false; const k = state === "title" ? 1 - Math.exp(-dt * 2) : 1 - Math.exp(-dt * 4), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov) }; return cam;
 }
-function draw() { gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H); scene(look()); ui(); }
+function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
+  gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H); scene(look()); ui(); }
 
 /* ---------- menus and head-up display ---------- */
 const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = "#c42f3a", coarse = matchMedia("(pointer: coarse)");

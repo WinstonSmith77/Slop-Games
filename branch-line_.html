@@ -8,14 +8,20 @@
   html,body{margin:0;height:100%;background:#3f6b4f;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   body{display:flex;align-items:center;justify-content:center}
   canvas{display:block}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Branch Line, a train game for one or two players. Press 1 or 2 to start. Player one steers with W A S D, player two with the arrow keys."></canvas>
+<a id="home" href="launcher.html">All games</a>
 <script>
 "use strict";
 const COLS = 24, ROWS = 16, S = 32, TOP = 56, W = COLS * S, H = ROWS * S + TOP;
 const cv = document.getElementById("c"), g = cv.getContext("2d");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 const TAU = Math.PI * 2, rnd = n => Math.floor(Math.random() * n), rand = (a, b) => a + Math.random() * (b - a);
 const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // right, down, left, up
@@ -311,6 +317,7 @@ function drawBar() {
 function panel(x, y, w, h) { g.fillStyle = "rgba(35,55,42,.45)"; g.fillRect(0, 0, W, H); g.fillStyle = "#fdf6e3"; rr(x, y, w, h, 14); g.fill(); }
 function button(b, s, color) { g.fillStyle = color; rr(b.x, b.y, b.w, b.h, 9); g.fill(); text(s, b.x + b.w / 2, b.y + b.h / 2 + 6, 18, "#fff"); }
 function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
   g.setTransform(scale, 0, 0, scale, 0, 0);
   if (state === "title") {
     g.fillStyle = "#a9cf86"; g.fillRect(0, 0, W, TOP); drawField();

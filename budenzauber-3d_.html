@@ -9,16 +9,22 @@
   body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
   canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
   small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Budenzauber 3D auf dem Marktplatz von Stendal für 1 bis 4 Spieler: kaufen, bauen und tauschen, mit Anleitung und Assistent. Zum Starten Enter drücken."></canvas>
-<small>v1.0</small>
+<small>v1.1</small>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const TAU = Math.PI * 2;
 const cv = document.getElementById("c");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 let g = cv.getContext("2d");
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
@@ -110,8 +116,8 @@ function wantsBuy(S, p, i, L) { // [yes or no, reason]
   const q = SPACES[i], left = S.P[p].money - q.price, m = mate(i), mine = q.t === "s" ? S.own[m] === p : halts(S, p) > 0, block = q.t === "s" && S.own[m] >= 0 && S.own[m] !== p, d = danger(S, p); if (left < 0) return [false, "poor"]; const keep = L > 1 ? (mine || block ? 0 : Math.min(150, d.high)) : L ? 60 : 200;
   return left >= keep ? [true, mine ? q.t === "s" ? "whole" : "halt" : block ? "block" : "first"] : [false, "risk"];
 }
-const extra = (S, p, i) => (rentOf(S, i, S.lvl[i] + 1) - rentOf(S, i)) * VISITS[i] * (alive(S).length - 1) / SPACES[i].cost; // more rent per turn for each Taler
-function bestBuild(S, p, L) { const keep = L > 1 ? Math.max(60, danger(S, p).high) : L ? 200 : 450, l = owns(S, p).filter(i => canBuild(S, p, i) && S.P[p].money - SPACES[i].cost >= keep); return l.sort((a, b) => extra(S, p, b) - extra(S, p, a))[0]; }
+const extra = (S, i) => (rentOf(S, i, S.lvl[i] + 1) - rentOf(S, i)) * VISITS[i] * (alive(S).length - 1) / SPACES[i].cost; // more rent per turn for each Taler
+function bestBuild(S, p, L) { const keep = L > 1 ? Math.max(60, danger(S, p).high) : L ? 200 : 450, l = owns(S, p).filter(i => canBuild(S, p, i) && S.P[p].money - SPACES[i].cost >= keep); return l.sort((a, b) => extra(S, b) - extra(S, a))[0]; }
 function weakest(S, p) { // what is best given up when money is needed: [action, space]
   const o = owns(S, p), l = o.filter(i => canPawn(S, p, i)), a = l.filter(i => !whole(S, i)).sort((x, y) => SPACES[x].price - SPACES[y].price)[0]; if (a !== undefined) return ["pawn", a];
   const b = o.filter(i => canSell(S, p, i)).sort((x, y) => (rentOf(S, x) - rentOf(S, x, S.lvl[x] - 1)) * VISITS[x] / SPACES[x].cost - (rentOf(S, y) - rentOf(S, y, S.lvl[y] - 1)) * VISITS[y] / SPACES[y].cost)[0], c = l.sort((x, y) => SPACES[x].price - SPACES[y].price)[0]; return c !== undefined ? ["pawn", c] : b !== undefined ? ["sell", b] : null;
@@ -215,7 +221,7 @@ function actions() {
 function act(a) { // every button of the player goes through here, so the tutorial can wait for the right one
   if (a === "quick") { toggleQuick(); return; } const l = actions().find(q => q[2] === a); if (!l || !l[4]) { sfx.no(); return; } const p = actor(), i = look1; if (tut) { if (step().w !== a) { if (a === "close") look1 = -1; sfx.no(); nudge = 0.7; return; } if (a === "next" && !step().play) { nextLesson(); return; } tut.wait = true; }
   if (a === "roll") roll(); else if (a === "bail") { q0(p); cash(p, -BAIL); sfx.pay(); setPhase("roll"); } else if (a === "free") { q0(p); S.P[p].free--; sfx.go(); setPhase("roll"); } else if (a === "buy") buyIt(); else if (a === "pass") { sfx.pass(); setPhase("end"); } else if (a === "card") useCard(); else if (a === "next") passOn();
-  else if (a === "plan") { look1 = advised() ?? buildable().sort((x, y) => extra(S, p, y) - extra(S, p, x))[0]; sfx.tick(); } else if (a === "close") { look1 = -1; sfx.tick(); } else if (a === "build") { const c = SPACES[i].cost; build(S, p, i); S.P[p].money += c; cash(p, -c); sfx.build(); tell(p, `${verbOf(p, "baust", "baut")} auf ${SPACES[i].n}`); if (tut) look1 = -1; else if (!canBuild(S, p, i) && canBuild(S, p, mate(i))) look1 = mate(i); }
+  else if (a === "plan") { look1 = advised() ?? buildable().sort((x, y) => extra(S, y) - extra(S, x))[0]; sfx.tick(); } else if (a === "close") { look1 = -1; sfx.tick(); } else if (a === "build") { const c = SPACES[i].cost; build(S, p, i); S.P[p].money += c; cash(p, -c); sfx.build(); tell(p, `${verbOf(p, "baust", "baut")} auf ${SPACES[i].n}`); if (tut) look1 = -1; else if (!canBuild(S, p, i) && canBuild(S, p, mate(i))) look1 = mate(i); }
   else if (a === "sell") { sell(S, p, i); sfx.chip(); } else if (a === "pawn") { pawn(S, p, i); sfx.chip(); } else if (a === "redeem") { redeem(S, p, i); sfx.pay(); } else if (a === "settle") settle(); else if (a === "auto") { while (S.P[p].money < debt.n) { const w = weakest(S, p); if (!w) break; (w[0] === "pawn" ? pawn : sell)(S, p, w[1]); } sfx.chip(); if (S.P[p].money >= debt.n) settle(); } else if (a === "quit") giveUp();
   else if (a === "yes") { const d = offer; offer = null; makeDeal(d); lastPhase(); } else if (a === "no") { S.no[dealKey(offer)] = S.round; speak(offer.a, "Schade!"); offer = null; sfx.pass(); lastPhase(); } else if (a === "deal") { deal = { a: p, b: alive(S).find(k => k !== p), give: [], get: [], cash: 0, from: phase }; sfx.tick(); setPhase("deal"); }
 }
@@ -287,7 +293,7 @@ function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font
 
 const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
 const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
-const WHEEL = { r: 62, y: 80, a: 0.75 };
+const WHEEL = { r: 62, y: 80 };
 /* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
 const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
 if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
@@ -513,7 +519,7 @@ let tokens = [];
 function board() {
   put(trayMesh, ID); gl.useProgram(paper.p); gl.uniformMatrix4fv(paper.vp, false, shownVP); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(paper.img, 0); gl.bindVertexArray(pageVao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.useProgram(solid.p);
   const live = state !== "title"; gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); for (const i of ALL) if (S.mort[i]) lay(GREY, i, 0.05, 0.55); if (live && ready() && ["roll", "end"].includes(phase) && (!tut || step().w === "plan")) for (const i of buildable()) lay(CAN, i, 0.1, 0.45 + 0.35 * Math.sin(time * 4)); if (live && look1 >= 0) lay(PICK, look1, 0.14, 0.95); if (live && ["buy", "card"].includes(phase) && look1 < 0) lay(PICK, me().pos, 0.14, 0.95);
-  tokens = S.P.map((q, p) => { const [x, z] = tokenAt(p), o = tokens[p], k = o && live ? 0.3 : 1; return o ? [o[0] + (x - o[0]) * k, o[1] + (z - o[1]) * k] : [x, z]; }); S.P.forEach((q, p) => { if (q.out) return; gl.uniform1f(solid.alpha, 0.3); put(shadowMesh, model(tokens[p][0] + 0.6, FLOOR + 0.08, tokens[p][1] - 0.4)); }); gl.uniform1f(solid.alpha, 1); gl.disable(gl.BLEND); gl.depthMask(true);
+  tokens = S.P.map((_, p) => { const [x, z] = tokenAt(p), o = tokens[p], k = o && live ? 0.3 : 1; return o ? [o[0] + (x - o[0]) * k, o[1] + (z - o[1]) * k] : [x, z]; }); S.P.forEach((q, p) => { if (q.out) return; gl.uniform1f(solid.alpha, 0.3); put(shadowMesh, model(tokens[p][0] + 0.6, FLOOR + 0.08, tokens[p][1] - 0.4)); }); gl.uniform1f(solid.alpha, 1); gl.disable(gl.BLEND); gl.depthMask(true);
   for (const i of ALL) { const o = S.own[i]; if (o < 0) continue; const [x, z, w, d] = CELL[i], [u, v] = inward(i); put(flagMesh[figure(o)][u ? 1 : 0], model(x - u * (w / 2 + 0.2), FLOOR - 0.2, z - v * (d / 2 + 0.2))); const n = S.lvl[i], a = x + u * (w / 2 - 1.75), b = z + v * (d / 2 - 1.75); if (n > 4) put(treeMesh, model(a, FLOOR, b)); else for (let k = 0; k < n; k++) put(stallMesh, model(a + (u ? 0 : (k - 1.5) * 2.4), FLOOR, b + (u ? (k - 1.5) * 2.4 : 0), u ? 0.0001 : 0, 0, u ? 0.92 : 1)); }
   S.P.forEach((q, p) => { if (q.out) return; const now = live && phase !== "over" && p === actor(), h = Math.sin(Math.PI * hops[p]) * 3 + (now && ready() ? Math.abs(Math.sin(time * 4)) * 0.8 : 0); put(FIGURE[figure(p)], model(tokens[p][0], FLOOR + 0.1 + h, tokens[p][1], 0, 0, now ? 1.12 : 1)); });
   const t = 1 - (1 - spin) ** 3, k = 1 - t; dice.forEach((n, i) => { const s = i ? 1 : -1; put(dieMesh[n - 1], tumble(s * (5.5 + k * 10), FLOOR + 3.1 + Math.abs(Math.sin(spin * Math.PI * 3)) * k * 16, 5 + k * 24, k * 11, 0.3 * s + k * 7, k * 9 * s)); });
@@ -551,7 +557,7 @@ const square = make(m => {
   for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
   for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
 });
-const FLOCK = GEESE.map((q, i) => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+const FLOCK = GEESE.map(q => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
 
 function scene(cam) {
   gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -574,7 +580,9 @@ function look() {
   const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.6, want = state === "title" ? { eye: [Math.cos(a) * 250, 112, Math.sin(a) * 250], to: [0, 70, -20], fov: 0.95, up: 0 } : { eye: [0, 216, 118], to: [0, 46, -1], fov: 2 * Math.atan(look3.view / 416), up: look3.mid }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
   if (!cam || moved) cam = want; moved = false; const k = 1 - Math.exp(-dt * (state === "title" ? 2 : 4)), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov), up: mix(cam.up, want.up) }; return cam;
 }
-function draw() { gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
+function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
+  gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
 
 /* ---------- menus and head-up display ---------- */
 const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = "#c42f3a", GOLD = "#ffc93c", coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();

@@ -9,15 +9,21 @@
     user-select:none;-webkit-user-select:none}
   body{display:flex;align-items:center;justify-content:center}
   canvas{display:block}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Brasswreck, a dungeon crawler in a sunken ship. W A S D swim, arrow keys or mouse fire, space drops a depth charge, P pauses, N toggles music, M mutes, D on the title page shows a demo, V switches to the isometric 3D view."></canvas>
+<a id="home" href="launcher.html">All games</a>
 <script>
 "use strict";
 const W = 960, H = 600, C = 48, NX = 15, NY = 9, X0 = 120, Y0 = 112;
 const X1 = X0 + NX * C, Y1 = Y0 + NY * C, MX = (X0 + X1) / 2, MY = (Y0 + Y1) / 2;
 const cv = document.getElementById("c"), screen2d = cv.getContext("2d");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 let g = screen2d;
 const TAU = Math.PI * 2, FONT = "Georgia, 'Times New Roman', serif";
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -424,7 +430,7 @@ const aimAt = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const turn = (a, b, m) => { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + clamp(d, -m, m); };
 
 const AI = {
-  crab(e, dt, d) {
+  crab(e, dt) {
     e.wait -= dt;
     if (e.wait < 0) { e.mode = 1 - e.mode; e.wait = e.mode ? rand(1.4, 2.4) : rand(0.3, 0.7); }
     if (e.mode) walkTowards(e, 88 + deck * 8, dt);
@@ -1279,6 +1285,7 @@ function drawTitle() {
   if (record.deck) label(record.wins ? "Kraken beaten: " + record.wins + "    Fastest dive: " + clock(record.time) : "Deepest so far: " + DECKS[record.deck - 1].name, W / 2, 574, 17, "#a9c4cc");
 }
 function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
   g.setTransform(scale, 0, 0, scale, 0, 0);
   if (state === "title") { drawTitle(); return; }
   g.fillStyle = "#050b10"; g.fillRect(0, 0, W, H);

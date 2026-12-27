@@ -9,14 +9,20 @@
     user-select:none;-webkit-user-select:none}
   body{display:flex;align-items:center;justify-content:center}
   canvas{display:block;border-radius:6px}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Lampwick, an arcade shooter. Arrow keys move, space fires, X releases a flare, P pauses, M mutes."></canvas>
+<a id="home" href="launcher.html">All games</a>
 <script>
 "use strict";
 const W = 480, H = 640, GROUND = 604, FENCE = 545;
 const cv = document.getElementById("c"), g = cv.getContext("2d");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -445,6 +451,7 @@ function drawHud() {
 }
 function veil(a) { g.fillStyle = `rgba(13,20,32,${a})`; g.fillRect(-20, -20, W + 40, H + 40); }
 function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
   g.setTransform(scale, 0, 0, scale, 0, 0);
   if (shake > 0) g.translate(rand(-5, 5) * shake, rand(-5, 5) * shake);
   drawScene();

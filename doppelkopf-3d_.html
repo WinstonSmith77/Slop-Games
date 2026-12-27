@@ -9,16 +9,22 @@
   body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
   canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
   small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Doppelkopf 3D auf dem Marktplatz von Stendal mit Roland, Ruprecht und Nikolaus, mit Assistent. Zum Starten Enter drücken."></canvas>
-<small>v1.0</small>
+<small>v1.1</small>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const TAU = Math.PI * 2;
 const cv = document.getElementById("c");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 let g = cv.getContext("2d");
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
@@ -169,7 +175,7 @@ const nextCall = (R, p) => { // what p may still announce: 0 Re or Kontra, 1 kei
 const LEVELS = [{ name: "Leicht", worlds: 0, slip: 0.12, bar: 0.92 }, { name: "Normal", worlds: 10, slip: 0, bar: 0.85 }, { name: "Schwer", worlds: 60, slip: 0, bar: 0.78 }]; // how many deals the computer imagines, how often it is careless, how sure it must be of a solo
 const worthCall = (k, q) => k === 0 ? q.p >= 0.85 : k === 1 ? q.low90 >= 0.92 : k === 2 && q.low60 >= 0.95; // is an announcement a good idea?
 function* pickCard(R, me, L) {
-  if (!L.worlds) { const l = cardsOf(allowed(R.g, R.a[me], R.trick[0] ?? -1)); if (Math.random() < L.slip) return { c: l[Math.floor(Math.random() * l.length)] }; const h = [0, 1, 2, 3].map(p => p === me ? [R.a[me], R.b[me]] : [0, 0]), k = knownTo(R, me); resume(R, { h, re: 0, solo: R.open ? R.solo : -1 }); return { c: habit((p, q) => k[me] >= 0 && k[q] === k[me]) }; }
+  if (!L.worlds) { const l = cardsOf(allowed(R.g, R.a[me], R.trick[0] ?? -1)); if (Math.random() < L.slip) return { c: l[Math.floor(Math.random() * l.length)] }; const h = [0, 1, 2, 3].map(p => p === me ? [R.a[me], R.b[me]] : [0, 0]), k = knownTo(R, me); resume(R, { h, re: 0, solo: R.open ? R.solo : -1 }); return { c: habit((_, q) => k[me] >= 0 && k[q] === k[me]) }; }
   const r = yield* weigh(R, me, L.worlds), k = nextCall(R, me); return { c: r.top.c, call: k >= 0 && L.worlds > 5 && worthCall(k, r.top) };
 }
 /* ---------- a round: the same steps for the picture, the computers and the tests ---------- */
@@ -316,7 +322,7 @@ function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font
 
 const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
 const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
-const WHEEL = { r: 62, y: 80, a: 0.75 };
+const WHEEL = { r: 62, y: 80 };
 /* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
 const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
 if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
@@ -505,7 +511,7 @@ function symbol(q, s, x, y, r, d = deck) { // suit signs of both decks
   q.restore();
 }
 function figure(q, s, r) { // Bube, Dame and König: half a figure, drawn twice
-  const ink = DECKS[deck].ink[s], coat = ["#e8973a", "#c4202f", "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
+  const coat = ["#e8973a", "#c4202f", "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
   P(coat, [-46, 0], [-42, -22], [-15, -34], [15, -34], [42, -22], [46, 0]); P("#ffd98a", [-6, 0], [-9, -34], [9, -34], [6, 0]); for (const x of [-30, 30]) symbol(q, s, x, -11, 7); if (r === 4) P("#fff", [-26, -30], [0, -42], [26, -30], [0, -20]);
   if (r === 3) { C("#a8641f", 0, -52, 21, 23); q.fillStyle = "#a8641f"; q.fillRect(-21, -52, 42, 24); } C("#ffdcbc", 0, -52, 14.5, 17); C("#20283f", -5, -54, 1.7); C("#20283f", 5, -54, 1.7);
   if (r === 4) { C("#7a6a5c", 0, -41, 12, 10); C("#ffdcbc", 0, -47, 7, 4); C("#b3202e", 0, -43, 4, 1.6); } else { C("#c4202f", 0, -44, 3.8, 1.7); if (r === 3) { C("#f2a39a", -9, -48, 2.6); C("#f2a39a", 9, -48, 2.6); } }
@@ -583,7 +589,7 @@ const square = make(m => {
   for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
   for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
 });
-const FLOCK = GEESE.map((q, i) => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+const FLOCK = GEESE.map(q => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
 
 function scene(cam) {
   gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -606,7 +612,9 @@ function look() {
   const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.6, want = state === "title" ? { eye: [Math.cos(a) * 250, 112, Math.sin(a) * 250], to: [0, 70, -20], fov: 0.95, up: 0 } : { eye: [Math.sin(time * 0.3) * 4, 178, 186], to: [0, 47, -14], fov: 2 * Math.atan(look3.view / 466), up: look3.mid }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
   if (!cam || moved) cam = want; moved = false; const k = 1 - Math.exp(-dt * (state === "title" ? 2 : 4)), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov), up: mix(cam.up, want.up) }; return cam;
 }
-function draw() { if (atlasOld) paintCards(); gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
+function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
+  if (atlasOld) paintCards(); gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
 
 /* ---------- menus and head-up display ---------- */
 const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = "#c42f3a", GOLD = "#ffc93c", coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
@@ -645,7 +653,7 @@ function title() {
   let q = y + (tall ? 146 : flat ? 104 : 140); const old = cardName(OLD); q = lines(`Wer eine ${old} hat, spielt Re und braucht 121\u00a0Augen. Die anderen beiden spielen Kontra. Wer zusammengehört, zeigt sich erst im Spiel.`.replace("eine Eichel-Ober", "einen Eichel-Ober"), m, q, in3, tall ? 21 : 17, tall ? 27 : flat ? 21 : 23, INK, "center", "normal");
   const sets = [["Stufe der anderen", LEVELS.map(l => l.name), level, setLevel], ["Blatt", ["48 Karten", "40, ohne Neunen"], nines ? 0 : 1, setNines], ["Kartenbild", DECKS.map(d => d.name), deck, setDeck], ["Assistent", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }]];
   const row = ([name, names, on, act], a, b, wide2, bh, size, gap) => { text(name, a, b + 4, tall ? 20 : 16, FAINT, "left", "normal"); const bw = (wide2 - gap * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, a + i * (bw + gap), b + 13, bw, bh, on === i ? INK : "#e6e2d8", () => act(i), size, on === i ? "#fff" : FAINT)); };
-  if (flat) { const k = (w - 80) / 2; sets.forEach((s, i) => row(s, x + 30 + i % 2 * (k + 20), q + 4 + (i >> 1) * 82, k, 50, 19, 8)); button("Spielen", x + 30, y + h - 78, in3, 62, RED, startGame, 30); return; }
+  if (flat) { const k = (w - 80) / 2; sets.forEach((s, i) => row(s, x + 30 + i % 2 * (k + 20), q + 4 + (i >> 1) * 82, k, 50, 19, 8)); button("Spielen", x + 30, y + h - 78, in3, 62, RED, startGame, 30, "#fff", "enter"); return; }
   const bh = tall ? 62 : 38; q += tall ? 10 : 4; for (const s of sets) { row(s, x + 30, q, in3, bh, big, 10); q += bh + (tall ? 42 : 37); }
   button(tagged("Spielen", "Enter"), x + 30, q - (tall ? 8 : 8), in3, tall ? 86 : 54, RED, startGame, tall ? 36 : 24, "#fff", "enter"); if (keyed()) text("Pfeile: Karte wählen   Leertaste: legen   H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 16, 14, FAINT, "center", "normal");
 }
@@ -681,7 +689,7 @@ function talk(x, y, w, room) { // the words of the assistant, as large as the bo
 }
 function ui() {
   buttons = []; if (state === "title") { title(); return; }
-  const { kind, top, bottom, side, handTop } = look3, wide = kind === "wide", tall = kind === "tall", my = mine(), sees = help && my && phase !== "over", tipsC = help ? GREEN : INK, small = facts(), game3 = contract(), k3 = canCall(), adviseCall = myCall() >= 0;
+  const { kind, top, side, handTop } = look3, wide = kind === "wide", tall = kind === "tall", my = mine(), sees = help && my && phase !== "over", tipsC = help ? GREEN : INK, small = facts(), game3 = contract(), k3 = canCall(), adviseCall = myCall() >= 0;
   for (const p of [2, 1, 3, 0]) { const b = bubbles[p]; if (!b || phase === "over") continue; const at = p ? project(SEAT[p][0] * 1.28, p === 2 ? 92 : 104, p === 2 ? -98 : -30) : { x: W / 2, y: handTop - (help ? tall ? 190 : 118 : 70) }, s = wide ? 25 : tall ? 27 : 21; g.font = `bold ${s}px ${FONT}`; const w = Math.min(g.measureText(b.s).width + 30, 330), lo = kind === "flat" ? side + 210 : 8, off = p === 2 ? w / 2 + (tall ? 44 : 50) : kind === "flat" && p ? (p === 1 ? -1 : 1) * (w / 2 - 20) : 0, x = clamp(at.x + off - w / 2, lo, W - lo - w), y = Math.max(tall ? top + 190 : kind === "flat" ? 46 : 114, at.y - 46), z = Math.min(1, b.age * 8); g.globalAlpha = z * Math.min(1, (b.t - b.age) * 4); if (p) { g.fillStyle = "#fff"; g.beginPath(); if (p === 2) { g.moveTo(x + 4, y + 14); g.lineTo(x + 4, y + 32); g.lineTo(x - 14, y + 26); } else { const c = clamp(at.x, x + 20, x + w - 20); g.moveTo(c - 9, y + 40); g.lineTo(c + 9, y + 40); g.lineTo(c, y + 58); } g.fill(); } rr(x, y, w, 46, 14, "#fff"); text(b.s, x + w / 2, y + 32, s, TINT[p]); g.globalAlpha = 1; }
   if (phase !== "over") hand();
   const asking = my && phase === "ask", solo3 = my && phase === "choose", three = (x, y, w, h, s) => { const l = [...(bothOld(0) ? [[tagged("Hochzeit", "J"), GREEN, () => reply({ wed: true }), "j"], [tagged("Allein, still", "G"), INK, () => reply(null), "g"]] : [[tagged("Gesund", "J"), GREEN, () => reply(null), "j"]]), [tagged("Solo …", "X"), RED, () => { setPhase("choose"); }, "x"]], a = (w - 10 * (l.length - 1)) / l.length; l.forEach(([n, c, act, key], i) => button(n, x + i * (a + 10), y, a, h, c, act, s, "#fff", key)); };

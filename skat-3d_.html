@@ -9,16 +9,22 @@
   body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
   canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
   small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Skat 3D auf dem Marktplatz von Stendal gegen Roland und Nikolaus, mit Assistent. Zum Starten Enter drücken."></canvas>
-<small>v1.2</small>
+<small>v1.3</small>
+<a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
 const TAU = Math.PI * 2;
 const cv = document.getElementById("c");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 let g = cv.getContext("2d");
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
@@ -221,21 +227,20 @@ let deck = 0, level = 1, help = true; const store = (k, v) => { try { localStora
 deck = stored("deck") === "1" ? 1 : 0; level = clamp(Math.round(+(stored("level") ?? 1)) || 0, 0, 2); help = stored("help") !== "0"; // the assistant is on until it is switched off
 const setLevel = l => { level = clamp(l, 0, 2); store("level", level); }, setDeck = d => { deck = d; store("deck", d); atlasOld = true; }, toggleHelp = () => { help = !help; store("help", +help); };
 const suitName = s => DECKS[deck].suits[s], gameName = g => g === GRAND ? "Grand" : g === NULL ? "Null" : suitName(g), cardName = c => `${suitName(c >> 3)}-${DECKS[deck].words[c & 7]}`, percent = p => `${Math.round(p * 100)} %`, odds = p => p > 0.96 ? "über 95 %" : p < 0.04 ? "unter 5 %" : `etwa ${percent(p)}`; // from random deals, so never quite certain
-const kindName = (g, k) => k === 4 ? "Trumpf" : suitName(k);
 
 /* ---------- the game. Phases: deal, bid, take (Skat or Hand), choose, call (the game is announced), trick, over ---------- */
-let state = "title", phase = "deal", time = 0, phaseT = 0, wait = 0, dealer = 2, H = [0, 0, 0], skat = 0, full = 0, limits = [], plans = [], bid = null, R = null, bubbles = [null, null, null], scores = [0, 0, 0], rounds = 0, result = null, flying = [], table = [], sweep = null, piles = [0, 0, 0], wish = { g: 3 }, chosen = 0, pick = 0, shake = null, tip = null, job = null, note1 = "", label = "", bits = [], lastTrick = null;
+let state = "title", phase = "deal", time = 0, phaseT = 0, wait = 0, dealer = 2, H = [0, 0, 0], skat = 0, full = 0, limits = [], plans = [], bid = null, R = null, bubbles = [null, null, null], scores = [0, 0, 0], rounds = 0, result = null, table = [], sweep = null, piles = [0, 0, 0], wish = { g: 3 }, chosen = 0, pick = 0, shake = null, tip = null, job = null, note1 = "", label = "", bits = [];
 const fore = () => (dealer + 1) % 3, setPhase = p => { phase = p; phaseT = 0; }, speak = (p, s, t = 2.2) => { bubbles[p] = { s, t, age: 0 }; };
 const PACKS = [3, 3, 3, -2, 4, 4, 4, 3, 3, 3].map((n, i) => ({ n, i, t: 0.25 + i * 0.19 })); // three cards each, the Skat, four each, three each
 const heldNow = p => phase !== "deal" ? count(H[p]) : PACKS.filter(q => q.n > 0 && phaseT > q.t + 0.28 && (dealer + 1 + (q.i > 3 ? q.i - 1 : q.i)) % 3 === p).reduce((s, q) => s + q.n, 0);
 function newDeal() {
-  const a = shuffled([...Array(32).keys()]); H = [0, 1, 2].map(k => maskOf(a.slice(k * 10, k * 10 + 10))); skat = maskOf(a.slice(30)); full = 0; limits = [null, null, null]; plans = []; R = result = job = tip = sweep = lastTrick = null; table = []; flying = []; piles = [0, 0, 0]; chosen = 0; pick = -1; note1 = label = ""; wish = { g: bestSort(H[0]) };
+  const a = shuffled([...Array(32).keys()]); H = [0, 1, 2].map(k => maskOf(a.slice(k * 10, k * 10 + 10))); skat = maskOf(a.slice(30)); full = 0; limits = [null, null, null]; plans = []; R = result = job = tip = sweep = null; table = []; piles = [0, 0, 0]; chosen = 0; pick = -1; note1 = label = ""; wish = { g: bestSort(H[0]) };
   const f = fore(); bid = { a: (f + 1) % 3, b: f, v: 0, ask: true, stage: 0 }; bubbles = [null, null, null]; state = "play"; setPhase("deal"); dealtOut = 0;
 }
 let dealtOut = 0; const bestSort = m => [0, 1, 2, 3].reduce((x, s) => count(m & ALL[s][4]) > count(m & ALL[x][4]) ? s : x, 3);
 function startGame() { scores = [0, 0, 0]; rounds = 0; dealer = Math.floor(Math.random() * 3); newDeal(); sfx.go(); }
 function nextDeal() { dealer = (dealer + 1) % 3; newDeal(); }
-function menu() { state = "title"; R = result = job = tip = null; table = []; flying = []; bubbles = [null, null, null]; }
+function menu() { state = "title"; R = result = job = tip = null; table = []; bubbles = [null, null, null]; }
 const togglePause = () => { state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
 function think(gen) { return { gen, done: false, res: null }; } // long thoughts run in small slices, so the picture keeps moving
 function run(j, ms) { const t = performance.now(); while (!j.done) { const r = j.gen.next(); if (r.done) { j.done = true; j.res = r.value; } if (performance.now() - t > ms) break; } return j.done; }
@@ -266,7 +271,7 @@ function playCard(c) {
   if (led >= 0 && KIND[R.g][c] !== KIND[R.g][led]) R.voids[p] |= bit(KIND[R.g][led]); H[p] &= ~bit(c); R.gone |= bit(c); R.trick.push(c); table.push({ c, p, t: 0, tilt: rand(-0.16, 0.16), z: R.trick.length }); if (!p) note1 = ""; wait = 0.45; phaseT = 0; job = tip = null; sfx.card();
 }
 function closeTrick() { // who gets the three cards
-  let w = 0; for (let i = 1; i < 3; i++) if (beats(R.g, R.trick[i], R.trick[w])) w = i; const to = (R.lead + w) % 3, e = R.trick.reduce((s, c) => s + eyes(c), 0); lastTrick = { cards: table.map(q => q.c), to }; sweep = { to, t: 0 }; if (to === R.decl) { R.pts += e; R.tricks++; } R.lead = to; piles[to]++; sfx.sweep();
+  let w = 0; for (let i = 1; i < 3; i++) if (beats(R.g, R.trick[i], R.trick[w])) w = i; const to = (R.lead + w) % 3, e = R.trick.reduce((s, c) => s + eyes(c), 0); sweep = { to, t: 0 }; if (to === R.decl) { R.pts += e; R.tricks++; } R.lead = to; piles[to]++; sfx.sweep();
 }
 function finish() {
   const pts = R.pts + eyesOf(R.skat); result = { ...settleGame(R.o, full, R.bid, pts, R.tricks), pts, bonus: null }; scores[R.decl] += result.score; rounds++; setPhase("over"); note1 = "";
@@ -276,7 +281,7 @@ function* decide(p) { // how a computer plays its twelve cards
   if (level) { const h = yield* rate(p, H[p], fore(), 30, false), q = limitOf(h.filter(x => x.value >= R.bid), 0.9); if (q) return { hand: true, g: q.g }; }
   return { hand: false };
 }
-function computer(dt) { // the two opponents
+function computer() { // the two opponents
   const L = LEVELS[level];
   if (phase === "bid") { const p = actor(); if (!limits[p]) limits[p] = think(rate(p, H[p], fore(), level ? 40 : 14, true)); if (!run(limits[p], 6) || phaseT < wait) return; const q = limitOf(limits[p].res, L.bar), m = q ? q.value : 0; answer(bid.stage === 2 ? m >= 18 : bid.ask ? asked() <= m : bid.v <= m); }
   else if (phase === "take") { job = job || think(decide(R.decl)); if (!run(job, 6) || phaseT < wait) return; const d = job.res; if (d.hand) { full = H[R.decl] | skat; announce({ g: d.g, hand: true }, 0); } else { takeSkat(); job = null; } }
@@ -335,13 +340,13 @@ function update(dt) {
   if (phase === "call") { if (phaseT > 1.5) { setPhase("trick"); wait = 0; } return; }
   if (sweep) { sweep.t += dt * 2.6; if (sweep.t >= 1) { sweep = null; table = []; R.trick = []; phaseT = 0; wait = 0.1; if (!H[0] && !H[1] && !H[2] || R.g === NULL && R.tricks) finish(); } return; }
   if (phase === "trick" && R.trick.length === 3) { if (phaseT > 1.5) closeTrick(); return; }
-  if (!mine()) computer(dt); assist();
+  if (!mine()) computer(); assist();
 }
 
 /* ---------- the hand at the bottom of the picture ---------- */
 const order = () => { const g = R && R.g >= 0 ? R.g : wish.g, K = KIND[g], P = POWER[g], row = [3, 2, 1, 0]; return cardsOf(H[0]).sort((a, b) => (K[b] === 4) - (K[a] === 4) || (K[a] === 4 ? 0 : row.indexOf(a >> 3) - row.indexOf(b >> 3)) || P[b] - P[a]); };
 function handSpots() { // where each card lies; see is the part that the next card does not cover
-  let l = order(); if (phase === "deal") l = l.slice(0, heldNow(0)); const { kind, bottom, side, handTop } = look3, n = l.length, put = (a, y, w, room, max) => { const step = a.length > 1 ? Math.min(max, (room - w) / (a.length - 1)) : 0, x0 = W / 2 - (step * (a.length - 1) + w) / 2; return a.map((c, i) => ({ c, x: x0 + i * step, y, w, h: w * 1.5, see: i < a.length - 1 ? step : w })); };
+  let l = order(); if (phase === "deal") l = l.slice(0, heldNow(0)); const { kind, side, handTop } = look3, n = l.length, put = (a, y, w, room, max) => { const step = a.length > 1 ? Math.min(max, (room - w) / (a.length - 1)) : 0, x0 = W / 2 - (step * (a.length - 1) + w) / 2; return a.map((c, i) => ({ c, x: x0 + i * step, y, w, h: w * 1.5, see: i < a.length - 1 ? step : w })); };
   if (kind === "tall" && !look3.row1) { const half = n > 5 ? Math.ceil(n / 2) : 0; return [...put(l.slice(0, half), handTop, 116, W - 16, 117), ...put(l.slice(half), handTop + 122, 116, W - 16, 117)]; }
   return kind === "flat" ? put(l, handTop, 106, W - 2 * side - 20, 92) : kind === "tall" ? put(l, handTop, 116, W - 16, 117) : put(l, handTop, 130, W - 60, 106);
 }
@@ -380,7 +385,7 @@ function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font
 
 const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
 const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
-const WHEEL = { r: 62, y: 80, a: 0.75 };
+const WHEEL = { r: 62, y: 80 };
 /* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
 const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
 if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
@@ -569,7 +574,7 @@ function symbol(q, s, x, y, r, d = deck) { // suit signs of both decks
   q.restore();
 }
 function figure(q, s, r) { // Bube, Dame and König: half a figure, drawn twice
-  const ink = DECKS[deck].ink[s], coat = ["#e8973a", "#c4202f", "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
+  const coat = ["#e8973a", "#c4202f", "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
   P(coat, [-46, 0], [-42, -22], [-15, -34], [15, -34], [42, -22], [46, 0]); P("#ffd98a", [-6, 0], [-9, -34], [9, -34], [6, 0]); for (const x of [-30, 30]) symbol(q, s, x, -11, 7); if (r === 4) P("#fff", [-26, -30], [0, -42], [26, -30], [0, -20]);
   if (r === 3) { C("#a8641f", 0, -52, 21, 23); q.fillStyle = "#a8641f"; q.fillRect(-21, -52, 42, 24); } C("#ffdcbc", 0, -52, 14.5, 17); C("#20283f", -5, -54, 1.7); C("#20283f", 5, -54, 1.7);
   if (r === 4) { C("#7a6a5c", 0, -41, 12, 10); C("#ffdcbc", 0, -47, 7, 4); C("#b3202e", 0, -43, 4, 1.6); } else { C("#c4202f", 0, -44, 3.8, 1.7); if (r === 3) { C("#f2a39a", -9, -48, 2.6); C("#f2a39a", 9, -48, 2.6); } }
@@ -648,7 +653,7 @@ const square = make(m => {
   for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
   for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
 });
-const FLOCK = GEESE.map((q, i) => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+const FLOCK = GEESE.map(q => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
 
 function scene(cam) {
   gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -671,7 +676,9 @@ function look() {
   const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.6, want = state === "title" ? { eye: [Math.cos(a) * 250, 112, Math.sin(a) * 250], to: [0, 70, -20], fov: 0.95, up: 0 } : { eye: [Math.sin(time * 0.3) * 4, 172, 190], to: [0, 47, -8], fov: 2 * Math.atan(look3.view / 466), up: look3.mid }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
   if (!cam || moved) cam = want; moved = false; const k = 1 - Math.exp(-dt * (state === "title" ? 2 : 4)), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov), up: mix(cam.up, want.up) }; return cam;
 }
-function draw() { if (atlasOld) paintCards(); gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
+function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
+  if (atlasOld) paintCards(); gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
 
 /* ---------- menus and head-up display ---------- */
 const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = "#c42f3a", GOLD = "#ffc93c", coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
@@ -708,7 +715,7 @@ function title() {
   text("Kartenrunde auf dem Marktplatz von Stendal", m, y + (flat ? 86 : 114), flat ? 18 : tall ? 22 : 19, INK, "center", "italic");
   let q = y + (tall ? 156 : flat ? 114 : 148); q = lines("Du spielst gegen Roland und Nikolaus. Wer am höchsten reizt, spielt allein und braucht 61\u00a0Augen.", m, q, in3, tall ? 22 : 17, tall ? 29 : 24, INK, "center", "normal");
   const row = (label, names, on, act, bh, size) => { text(label, x + 30, q + 4, tall ? 20 : 16, FAINT, "left", "normal"); q += 14; const bw = (in3 - 10 * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, x + 30 + i * (bw + 10), q, bw, bh, on === i ? INK : "#e6e2d8", () => act(i), size, on === i ? "#fff" : FAINT)); q += bh; };
-  if (flat) { const q0 = q, k = (w - 80) / 2, half = (label, names, on, act, x1, y1) => { text(label, x1, y1 + 8, 16, FAINT, "left", "normal"); const bw = (k - 8 * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, x1 + i * (bw + 8), y1 + 16, bw, 54, on === i ? INK : "#e6e2d8", () => act(i), 19, on === i ? "#fff" : FAINT)); }; half("Stufe der Gegner", LEVELS.map(l => l.name), level, setLevel, x + 30, q0); half("Kartenbild", DECKS.map(d => d.name), deck, setDeck, x + 50 + k, q0); half("Assistent", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }, x + 30, q0 + 86); snowman(x + 50 + k + 24, q0 + 129, 24); lines("Er rät dir beim Reizen, beim Drücken und bei jedem Stich.", x + 50 + k + 58, q0 + 122, k - 58, 17, 21, INK, "left", "normal"); button("Spielen", x + 30, y + h - 86, in3, 68, RED, startGame, 30); return; }
+  if (flat) { const q0 = q, k = (w - 80) / 2, half = (label, names, on, act, x1, y1) => { text(label, x1, y1 + 8, 16, FAINT, "left", "normal"); const bw = (k - 8 * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, x1 + i * (bw + 8), y1 + 16, bw, 54, on === i ? INK : "#e6e2d8", () => act(i), 19, on === i ? "#fff" : FAINT)); }; half("Stufe der Gegner", LEVELS.map(l => l.name), level, setLevel, x + 30, q0); half("Kartenbild", DECKS.map(d => d.name), deck, setDeck, x + 50 + k, q0); half("Assistent", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }, x + 30, q0 + 86); snowman(x + 50 + k + 24, q0 + 129, 24); lines("Er rät dir beim Reizen, beim Drücken und bei jedem Stich.", x + 50 + k + 58, q0 + 122, k - 58, 17, 21, INK, "left", "normal"); button("Spielen", x + 30, y + h - 86, in3, 68, RED, startGame, 30, "#fff", "enter"); return; }
   const bh = tall ? 66 : 38; q += tall ? 14 : 4; row("Stufe der Gegner", LEVELS.map(l => l.name), level, setLevel, bh, big); q += tall ? 32 : 24; row("Kartenbild", DECKS.map(d => d.name), deck, setDeck, bh, big); q += tall ? 32 : 24; row("Assistent: hilft beim Reizen, Drücken und Spielen", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }, bh, big);
   button(tagged("Spielen", "Enter"), x + 30, q + (tall ? 26 : 18), in3, tall ? 92 : 56, RED, startGame, tall ? 36 : 24, "#fff", "enter"); if (keyed()) text("Pfeile: Karte wählen   Leertaste: legen   H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 16, 14, FAINT, "center", "normal");
 }
@@ -745,7 +752,7 @@ function talk(x, y, w, room) { // the words of the assistant, as large as the bo
 }
 function ui() {
   buttons = []; if (state === "title") { title(); return; }
-  const { kind, top, bottom, side, handTop } = look3, my = mine(), sees = help && my && phase !== "over", tipsC = help ? GREEN : INK, small = facts(), deal3 = contract();
+  const { kind, top, side, handTop } = look3, my = mine(), sees = help && my && phase !== "over", tipsC = help ? GREEN : INK, small = facts(), deal3 = contract();
   for (const p of [1, 2, 0]) { const b = bubbles[p]; if (!b || phase === "over") continue; const q = p ? project(SEAT[p][0] * 1.12, 104, -48) : { x: W / 2, y: handTop - (help ? kind === "tall" ? 190 : 118 : 70) }, s = kind === "wide" ? 25 : 27; g.font = `bold ${s}px ${FONT}`; const w = Math.min(g.measureText(b.s).width + 30, 330), lo = kind === "flat" ? side + 210 : 8, x = clamp(q.x - w / 2, lo, W - lo - w), y = Math.max(kind === "tall" ? top + 130 : kind === "flat" ? 46 : 56, q.y - 46), z = Math.min(1, b.age * 8); g.globalAlpha = z * Math.min(1, (b.t - b.age) * 4); if (p) { g.fillStyle = "#fff"; g.beginPath(); g.moveTo(q.x - 9, y + 40); g.lineTo(q.x + 9, y + 40); g.lineTo(q.x, y + 58); g.fill(); } rr(x, y, w, 46, 14, "#fff"); button(b.s, x, y, w, 46, "rgba(0,0,0,0)", () => {}, s, TINT[p]); buttons.pop(); g.globalAlpha = 1; }
   if (phase !== "over") hand();
   const bidding = my && phase === "bid", taking = my && phase === "take", yes = () => bid.stage === 2 ? "18 spielen" : bid.ask ? `${asked()} sagen` : `Ja, ${bid.v} halten`, two = (x, y, w, h, s) => { const a = (w - 12) / 2; if (bidding) { button(tagged(yes(), "J"), x, y, a, h, GREEN, () => answer(true), s, "#fff", "j"); button(tagged("Passe", "X"), x + a + 12, y, a, h, RED, () => answer(false), s, "#fff", "x"); } else { button(tagged("Skat aufnehmen", "J"), x, y, a, h, GREEN, takeSkat, s, "#fff", "j"); button(tagged("Hand spielen", "X"), x + a + 12, y, a, h, INK, playHand, s, "#fff", "x"); } };

@@ -6,7 +6,8 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 
 | File | Game |
 |---|---|
-| `index.html` | The start page in German with links to all games, which the site's root address opens. Add every new game here |
+| `launcher.html` | The start page in German with links to all games. Add every new game here |
+| `index.html` | Only sends visitors of the site's root address on to `launcher.html` |
 | `lampwick.html` | Lampwick, an arcade shooter |
 | `branch-line.html` | Branch Line, a train game for 1 or 2 players |
 | `domspurt.html` | Domspurt, a top-down sled race through Köln |
@@ -29,11 +30,13 @@ https://winstonsmith77.github.io/Slop-Games/
 ## Working on the games
 
 - Keep every game in its single source file, `name_.html`. Draw graphics in code and make sounds with Web Audio.
+- Every game has the link `<a id="home" href="launcher.html">`, shown in the menu and in the pause (`homeLink` in `draw`). A new game needs it too.
 - Only use music that is original or in the public domain.
 - The four 3D sled games share most of their code but are separate files. When you fix a shared bug in one, check the others too.
 - In the 3D games, world x and z are the map's x and y, and y is up. `CTRL` defines the track. New scenery must keep clear of the road; check it with `clearOf(x, z, distance)`.
 - If a track changes, change its best lap key in `localStorage` too, because old times no longer compare.
 - Music starts on in Hafenspurt 3D, Rheinspurt 3D, Rolandspurt 3D and Vier Gewinnt 3D, and off in Domspurt 3D, Jingle Kick 3D, Skat 3D, Doppelkopf 3D, Blackjack 3D, Schach 3D and Budenzauber 3D. N toggles the music and M mutes everything.
+- `node tools/js-check.mjs [name ...]` gives the script of each `name_.html` to the JavaScript language server and lists unused code, unused entries of objects such as `sfx`, code that is never reached and unknown names, with line numbers of the HTML file. It changes nothing. It needs `npm install -g typescript-language-server typescript@6`. The minifier already drops most unused code, so cleaning up mainly makes the source shorter. Run it after cloning a game.
 
 ## Testing
 

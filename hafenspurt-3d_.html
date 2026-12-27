@@ -8,15 +8,21 @@
   html,body{margin:0;height:100%;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   body{display:flex;align-items:center;justify-content:center}
   canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
 </style>
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Hafenspurt 3D, a sled race through Christmas Hamburg for one or two players. Press 1 or 2 to start."></canvas>
+<a id="home" href="launcher.html">All games</a>
 <script>
 "use strict";
 const W = 1200, BAR = 46, MH = 740, H = BAR + MH, TAU = Math.PI * 2, LAPS = 5;
 const cv = document.getElementById("c");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
 let g = cv.getContext("2d");
 const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -195,7 +201,7 @@ const BTN = {
   one: { x: 385, y: 470, w: 205, h: 54 }, two: { x: 610, y: 470, w: 205, h: 54 }, menu: { x: 535, y: 560, w: 130, h: 42 },
   left: { x: 20, y: H - 130, w: 110, h: 110 }, right: { x: 145, y: H - 130, w: 110, h: 110 }, boost: { x: W - 130, y: H - 130, w: 110, h: 110 }
 };
-const LEVEL_BTN = LEVELS.map((l, i) => ({ x: 385 + i * 147, y: 536, w: 136, h: 34 }));
+const LEVEL_BTN = LEVELS.map((_, i) => ({ x: 385 + i * 147, y: 536, w: 136, h: 34 }));
 const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 cv.addEventListener("pointerdown", e => {
   e.preventDefault(); wakeAudio();
@@ -568,7 +574,7 @@ const city = make(m => {
     }
     m.box(mid, 0, z - s * 2, 158, 9, 1.4, "#66738f");
     m.box(mid, 0, 670 + s * 41, 158, 8, 3, "#8fa6cf", 0, "#fff");
-    for (const [x, d] of [[RIVER[0] + 36, 1], [RIVER[1] - 36, -1]]) { m.box(x, -18, 670 + s * 47, 6, 138, 5, "#b9c9e6"); if (s > 0) for (const y of [66, 112]) m.box(x, y, 670, 5, 5, 92, "#b9c9e6"); bulb(x, 122, 670 + s * 47, "#ff5050", 14); for (let j = 0; j < 4; j++) for (const e of [-1, 1]) m.beam([x, 112 - j * 13, 670 + s * 45], [x + e * (36 - j * 8), 6, 670 + s * 42], 0.9, "#dfe8fa"); } for (let i = 0; i < 9; i++) bulb(RIVER[0] + 5 + i * 17, 13, 670 + s * 41, LIGHTS[i % 4]);
+    for (const x of [RIVER[0] + 36, RIVER[1] - 36]) { m.box(x, -18, 670 + s * 47, 6, 138, 5, "#b9c9e6"); if (s > 0) for (const y of [66, 112]) m.box(x, y, 670, 5, 5, 92, "#b9c9e6"); bulb(x, 122, 670 + s * 47, "#ff5050", 14); for (let j = 0; j < 4; j++) for (const e of [-1, 1]) m.beam([x, 112 - j * 13, 670 + s * 45], [x + e * (36 - j * 8), 6, 670 + s * 42], 0.9, "#dfe8fa"); } for (let i = 0; i < 9; i++) bulb(RIVER[0] + 5 + i * 17, 13, 670 + s * 41, LIGHTS[i % 4]);
   }
   // Light strings beside the road
   const POSTS = Math.round(LEN / 59);
@@ -754,6 +760,7 @@ function minimap(x, y, k) {
 }
 let lastDraw = 0;
 function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
   const dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST);
   g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H);
