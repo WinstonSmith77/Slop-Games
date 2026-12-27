@@ -19,6 +19,7 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 | `doppelkopf-3d.html` | Doppelkopf 3D, cloned from Skat 3D for four players, with Re and Kontra, weddings, solos and announcements, 48 or 40 cards. The assistant (H) advises on the game, announcements and every trick |
 | `blackjack-3d.html` | Blackjack 3D, cloned from Doppelkopf 3D: against Nikolaus as the bank, with Roland and Ruprecht as optional guests, play money only. A tutorial (A) teaches the rules with prepared rounds (`TUT`). The assistant (H) works out exact odds for every move |
 | `schach-3d.html` | Schach 3D, cloned from Blackjack 3D: chess against Nikolaus (three levels) or for 2 players. The function `chess()` holds the rules and the search; a copy of it runs in a worker, so it must not use anything from outside. A tutorial (A) teaches the moves with small positions (`TUT`), the assistant (H) is saved per player |
+| `budenzauber-3d.html` | Budenzauber 3D, built on Schach 3D: an original trading board game on the Christmas market of Stendal for 1 to 4 players, people or computers. Buy streets, build stalls, swap. Keep its own name, board and card texts: well-known games of this kind are trademarks. A tutorial (A, `TUT`) and an assistant (H, saved per player) |
 | `brasswreck.html` | Brasswreck, a 2D dungeon crawler with random rooms: a brass diver with a rivet gun in a sunken ship |
 
 The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
@@ -31,7 +32,7 @@ https://winstonsmith77.github.io/Slop-Games/
 - The four 3D sled games share most of their code but are separate files. When you fix a shared bug in one, check the others too.
 - In the 3D games, world x and z are the map's x and y, and y is up. `CTRL` defines the track. New scenery must keep clear of the road; check it with `clearOf(x, z, distance)`.
 - If a track changes, change its best lap key in `localStorage` too, because old times no longer compare.
-- Music starts on in Hafenspurt 3D, Rheinspurt 3D, Rolandspurt 3D and Vier Gewinnt 3D, and off in Domspurt 3D, Jingle Kick 3D, Skat 3D, Doppelkopf 3D, Blackjack 3D and Schach 3D. N toggles the music and M mutes everything.
+- Music starts on in Hafenspurt 3D, Rheinspurt 3D, Rolandspurt 3D and Vier Gewinnt 3D, and off in Domspurt 3D, Jingle Kick 3D, Skat 3D, Doppelkopf 3D, Blackjack 3D, Schach 3D and Budenzauber 3D. N toggles the music and M mutes everything.
 
 ## Testing
 
@@ -53,4 +54,4 @@ There is no test suite. Check changes in headless Chrome:
 
 - Commit only when asked, and push every commit straight away.
 - `.githooks/pre-commit` runs before every commit. It renames a new `name.html` to `name_.html`, builds the minified `name.html` from the staged source and stages it. It needs Node.js (`npx`) and must be switched on once per clone: `git config core.hooksPath .githooks`. It refuses hand-edited minified pages and scripts with syntax errors. Never skip it with `--no-verify`. The `minify-html` skill in `.claude/skills` explains building and testing.
-- `santa-diorama_.html`, `rolandspurt-3d_.html`, `vier-gewinnt-3d_.html`, `skat-3d_.html`, `doppelkopf-3d_.html`, `blackjack-3d_.html` and `schach-3d_.html` each show their own version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:<file>` to see which number is live.
+- `santa-diorama_.html`, `rolandspurt-3d_.html`, `vier-gewinnt-3d_.html`, `skat-3d_.html`, `doppelkopf-3d_.html`, `blackjack-3d_.html`, `schach-3d_.html` and `budenzauber-3d_.html` each show their own version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:<file>` to see which number is live.
