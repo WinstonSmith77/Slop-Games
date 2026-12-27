@@ -85,7 +85,7 @@ const AGAIN = [...THEME, ["Am", 69, 4, 76, 1, 75, 1]], ONWARD = [...THEME, ["Am"
 const MIDDLE = [["C", 76, 3, 67, 1, 77, 1, 76, 1], ["G", 74, 3, 65, 1, 76, 1, 74, 1], ["Am", 72, 3, 64, 1, 74, 1, 72, 1], ["E", 71, 3, 64, 1, 76, 1, 75, 1]];
 const SONG = [[AGAIN, 0], [ONWARD, 0], [MIDDLE, 1], [ONWARD, 0], [MIDDLE, 1], [AGAIN, 0]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
 const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 6 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) if (n[k]) b[t].note = [n[k], n[k + 1]]; return b; });
-let bus = null, beat = 0, nextBeat = 0, musicOn = true; // N turns the music off and on
+let bus = null, beat = 0, nextBeat = 0, musicOn = false; // the music starts off, N turns it on
 function note(m, t, dur, type, vol, cents = 0) {
   const o = ac.createOscillator(), a = ac.createGain();
   o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;

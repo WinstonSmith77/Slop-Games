@@ -18,7 +18,7 @@
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Rolandspurt 3D, ein Schlittenrennen durch das weihnachtliche Stendal für eine oder zwei Personen. Zum Starten 1 oder 2 drücken."></canvas>
-<small>v1.7</small>
+<small>v1.8</small>
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
@@ -113,7 +113,7 @@ const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenth
 const CHORUS = VERSE.map(([ch, ...n]) => { const o = [ch]; for (let i = 0; i < n.length; i += 2) if (n[i + 1] === 4) o.push(n[i], 2, n[i], 1, n[i] + (i ? -2 : 2) + (n[i] + (i ? -2 : 2) === 71 || n[i] + (i ? -2 : 2) === 63 || n[i] + (i ? -2 : 2) === 68 ? 1 : 0), 1); else o.push(n[i], n[i + 1]); return o; }); // the same tune with quick steps in between
 const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
 const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
-let bus = null, beat = 0, nextBeat = 0, musicOn = true; // N turns the music off and on
+let bus = null, beat = 0, nextBeat = 0, musicOn = false; // the music starts off, N turns it on
 function note(m, t, dur, type, vol, cents = 0) {
   const o = ac.createOscillator(), a = ac.createGain();
   o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;

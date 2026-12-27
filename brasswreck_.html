@@ -86,7 +86,7 @@ function saveRecord(won) {
 const clock = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 
 /* ---------- sound ---------- */
-let ac = null, master, musicBus, noiseBuf, muted = false, musicOn = true;
+let ac = null, master, musicBus, noiseBuf, muted = false, musicOn = false; // the music starts off, N turns it on
 function wakeAudio() {
   try {
     if (!ac) {
