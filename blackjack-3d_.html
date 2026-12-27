@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Blackjack 3D</title>
+<style>
+  html,body{margin:0;height:100%;overscroll-behavior:none;-webkit-touch-callout:none;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
+  canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="v" aria-hidden="true"></canvas>
+<canvas id="c" aria-label="Blackjack 3D auf dem Marktplatz von Stendal gegen Nikolaus, mit Anleitung und Assistent, nur mit Spielgeld. Zum Starten Enter drücken."></canvas>
+<small>v1.0</small>
+<script>
+"use strict";
+const TAU = Math.PI * 2;
+const cv = document.getElementById("c");
+let g = cv.getContext("2d");
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
+
+/* ---------- sound ---------- */
+let ac = null, muted = false;
+function wakeAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} }
+function tone(f0, f1, dur, type, vol, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(a).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const bell = (f, d = 0, v = 0.08) => { tone(f, f, 0.9, "sine", v, d); tone(f * 2.76, f * 2.76, 0.4, "sine", v * 0.35, d); };
+const sfx = {
+  go: () => { bell(880); bell(1109, 0.12); }, tick: () => tone(520, 480, 0.04, "triangle", 0.03), no: () => tone(150, 90, 0.18, "square", 0.04), pass: () => tone(300, 210, 0.16, "triangle", 0.05),
+  chip: () => { tone(2100, 1500, 0.05, "triangle", 0.05); tone(2500, 1700, 0.05, "triangle", 0.035, 0.05); }, card: () => { tone(1500, 240, 0.05, "triangle", 0.05); tone(170, 90, 0.06, "square", 0.018, 0.03); }, // paper on cloth
+  lose: () => { bell(523); bell(494, 0.18); bell(440, 0.36); }, end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
+};
+
+/* ---------- music: "Morgen kommt der Weihnachtsmann" (a traditional tune) as a polka, scheduled a moment ahead, step by step ---------- */
+const CHORDS = { F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
+const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenths
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8],
+  ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8], ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8],
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8]
+];
+const CHORUS = VERSE.map(([ch, ...n]) => { const o = [ch]; for (let i = 0; i < n.length; i += 2) if (n[i + 1] === 4) o.push(n[i], 2, n[i], 1, n[i] + (i ? -2 : 2) + (n[i] + (i ? -2 : 2) === 71 || n[i] + (i ? -2 : 2) === 63 || n[i] + (i ? -2 : 2) === 68 ? 1 : 0), 1); else o.push(n[i], n[i + 1]); return o; }); // the same tune with quick steps in between
+const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
+const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+let bus = null, beat = 0, nextBeat = 0, musicOn = false; // N turns the music on and off
+function note(m, t, dur, type, vol, cents = 0) {
+  const o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + 0.025); a.gain.setValueAtTime(vol, t + dur * 0.7); a.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(a).connect(bus); o.start(t); o.stop(t + dur);
+}
+function playMusic() {
+  if (!ac || ac.state !== "running") return;
+  if (!bus) { bus = ac.createGain(); bus.gain.value = 0; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; bus.connect(f).connect(ac.destination); }
+  const on = musicOn && !muted && state !== "pause";
+  bus.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, on ? 0.06 : 0.03);
+  if (!on) return;
+  nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
+  while (nextBeat < ac.currentTime + 0.2) {
+    const len = 15 / 112, b = BEATS[beat % BEATS.length];
+    if (b.note) {
+      const dur = b.note[1] * len * 0.9; for (const d of [-7, 7]) note(b.note[0], nextBeat, dur, "sawtooth", 0.028, d); // two reeds, like an accordion
+      if (b.crew) for (const d of [-12, 12]) note(b.note[0] + d, nextBeat, dur, "triangle", 0.03, d); // everybody joins in the second time
+    }
+    if (b.i % 4 === 0) { note(b.ch[0] + (b.i ? 7 : 0), nextBeat, len * 3, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.12); } // bass and a stamping boot
+    else if (b.i % 4 === 2) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.028);
+    beat++; nextBeat += len;
+  }
+}
+
+/* ---------- the cards: suit * 13 + rank. Suits: Karo, Herz, Pik, Kreuz. Ranks: Ass, 2 to 10, Bube, Dame, König ---------- */
+const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "B", "D", "K"], worth = c => Math.min(10, c % 13 + 1); // an ace is worth 1 here, sumOf makes it 11 when that fits
+function sumOf(cards) { let n = 0, ace = false; for (const c of cards) { n += worth(c); if (worth(c) === 1) ace = true; } return ace && n < 12 ? { n: n + 10, soft: true } : { n, soft: false }; }
+const isNatural = h => h.cards.length === 2 && !h.split && sumOf(h.cards).n === 21; // a Blackjack
+const card = s => "KHPX".indexOf(s[0]) * 13 + RANKS.indexOf(s.slice(1)), shuffled = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const newShoe = () => shuffled(Array.from({ length: 312 }, (_, i) => i % 52)); // six packs
+/* ---------- the odds, worked out exactly from the cards that have not been seen. A result is [average win per Taler, chance to win, chance of a draw] ---------- */
+function oddsFor(unseen, up) { // unseen: how many cards of each worth, 1 to 10. up: worth of the open card. Nikolaus has already looked: he has no Blackjack
+  const all = unseen.reduce((a, b) => a + b, 0), P = unseen.map(n => n / all), add = (n, soft, v) => { let m = n + v; if (v === 1 && m + 10 < 22) return [m + 10, true]; if (m > 21 && soft) return [m - 10, false]; return [m, soft]; };
+  const bank = Array(23).fill(0), draw = (n, soft, p, first) => { if (n > 16) { bank[Math.min(22, n)] += p; return; } const ban = first ? up === 1 ? 10 : up === 10 ? 1 : 0 : 0, rest = ban ? 1 - P[ban] : 1; for (let v = 1; v < 11; v++) if (v !== ban && P[v]) draw(...add(n, soft, v), p * P[v] / rest, false); }; draw(up === 1 ? 11 : up, up === 1, 1, true); // he stops at 17
+  const memo = {}, stand = n => { if (n > 21) return [-1, 0, 0]; let w = bank[22]; for (let k = 17; k < n; k++) w += bank[k]; const d = n > 16 ? bank[n] : 0; return [w - (1 - w - d), w, d]; };
+  const mean = f => { const r = [0, 0, 0]; for (let v = 1; v < 11; v++) if (P[v]) f(v).forEach((x, i) => { r[i] += x * P[v]; }); return r; };
+  const hit = (n, soft) => mean(v => { const [m, s] = add(n, soft, v); return m > 21 ? [-1, 0, 0] : m === 21 ? stand(21) : best(m, s); }), best = (n, soft) => { const k = n * 2 + soft; if (memo[k]) return memo[k]; const a = stand(n), b = hit(n, soft); return memo[k] = b[0] > a[0] ? b : a; };
+  const double = (n, soft) => { const r = mean(v => stand(add(n, soft, v)[0])); return [r[0] * 2, r[1], r[2]]; };
+  const split = v => { const r = mean(x => { const [n, s] = add(v === 1 ? 11 : v, v === 1, x); if (v === 1 || n === 21) return stand(n); const a = best(n, s), b = double(n, s); return b[0] > a[0] ? b : a; }); return [r[0] * 2, r[1], r[2]]; };
+  return { bank, stand, hit, double, split, bust: (n, soft) => soft ? 0 : P.reduce((s, p, v) => s + (n + v > 21 ? p : 0), 0) };
+}
+function moves(h, money, may = {}) { // what a hand may do
+  const two = h.cards.length === 2, rich = money >= h.bet; return ["hit", "stand", ...(two && rich ? ["double"] : []), ...(two && rich && !h.split && may.split !== false && worth(h.cards[0]) === worth(h.cards[1]) ? ["split"] : [])];
+}
+function rank(h, o, list) { const { n, soft } = sumOf(h.cards), v = { hit: () => o.hit(n, soft), stand: () => o.stand(n), double: () => o.double(n, soft), split: () => o.split(worth(h.cards[0])) }; return list.map(a => ({ a, r: v[a]() })).sort((x, y) => y.r[0] - x.r[0]); } // the best move first
+function payOf(h, bank) { // what comes back to the player, the bet included
+  const n = sumOf(h.cards).n, b = sumOf(bank.cards).n, mine = isNatural(h), his = isNatural(bank); if (n > 21) return { back: 0, why: "Überkauft" }; if (mine) return his ? { back: h.bet, why: "Beide Blackjack" } : { back: h.bet * 2.5, why: "Blackjack!" }; if (his) return { back: 0, why: "Blackjack der Bank" };
+  return b > 21 || n > b ? { back: h.bet * 2, why: b > 21 ? "Bank überkauft" : `${n} schlägt ${b}` } : n === b ? { back: h.bet, why: "Gleichstand" } : { back: 0, why: `${b} schlägt ${n}` };
+}
+
+/* ---------- names and settings ---------- */
+const SUITS = ["Karo", "Herz", "Pik", "Kreuz"], INKS = ["#d9730d", "#c4202f", "#1d7a3c", "#1c2230"], NAMES = ["Du", "Roland", "Nikolaus", "Ruprecht"], TINT = ["#1f6fb2", "#5d6b88", "#b3202e", "#7a4a2b"], BANK = 2, CHIPS = [10, 20, 50, 100], CHIPC = ["#2f6fc0", "#23824b", "#c42f3a", "#2b2f3f"], START = 1000;
+const store = (k, v) => { try { localStorage.setItem("blackjack3d." + k, v); } catch (e) {} }, stored = k => { try { return localStorage.getItem("blackjack3d." + k); } catch (e) { return null; } };
+let help = stored("help") !== "0", guests = stored("guests") !== "0", taught = stored("taught") === "1", purse = Math.round(+stored("money")) || START; if (!(purse >= 0 && purse < 1e9)) purse = START;
+const toggleHelp = () => { help = !help; store("help", +help); }, setGuests = i => { guests = !i; store("guests", +guests); };
+const percent = p => `${Math.round(p * 100)}\u00a0%`, signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n), taler = n => `${n} Taler`, MOVES = { hit: "Karte", stand: "Stehen", double: "Verdoppeln", split: "Teilen" };
+
+/* ---------- the tutorial: short rounds with prepared cards. w: the move that leads on, r: the cards in the order in which they are drawn ---------- */
+const TUT = [
+  { title: "Worum geht es?", s: "Du spielst gegen Nikolaus, er ist die Bank. Wer näher an 21 ist, gewinnt. Wer über 21 kommt, hat sich überkauft und verliert sofort.", show: [[["K10", "P9"], "19: richtig gut"], [["HA", "XK"], "21: besser geht es nicht"], [["P10", "H8", "K7"], "25: überkauft"]] },
+  { title: "Was zählen die Karten?", s: "Die Farbe ist egal, nur der Wert zählt. Alle Werte einer Hand werden zusammengezählt.", show: [[["P7"], "Zahlen: ihr Wert"], [["HB", "KD", "XK"], "Bilder: immer 10"], [["PA"], "Ass: 11 oder 1"]] },
+  { r: "P8 H10 K4 X8 H7", w: "chip", v: 50, s: "Zuerst setzt du Spielgeld. Tippe auf den Chip mit der 50, dann liegen 50 Taler auf dem Tisch." },
+  { w: "deal", s: "Gut. Jetzt lass Nikolaus die Karten geben." },
+  { w: "hit", s: "Du hast 12, das ist wenig. Nikolaus zeigt eine 10, seine zweite Karte liegt noch verdeckt. Zieh eine Karte!" },
+  { w: "stand", s: "19! Fast jede weitere Karte würde dich über 21 bringen. Bleib stehen." },
+  { w: "next", s: "Nikolaus deckt auf: 18. Deine 19 ist besser. Du bekommst deine 50 Taler zurück und 50 dazu." },
+  { r: "HA K10 P6 X6 KK H9", w: "hit", s: "Ass und 6: Das Ass zählt 11, du hast 17. Weil es auch 1 zählen darf, kannst du dich jetzt nicht überkaufen. Zieh ruhig!" },
+  { w: "stand", s: "Mit dem König wären es 27. Darum zählt das Ass jetzt nur noch 1, und du hast wieder 17. Nun wäre Ziehen gefährlich: Bleib stehen." },
+  { w: "next", s: "Nikolaus darf nicht wählen: Bis 16 muss er ziehen, ab 17 muss er stehen bleiben. Mit 16 zog er eine 9, das war zu viel. Gewonnen!" },
+  { r: "X6 P6 H5 KD XK H8", w: "double", s: "11 ist ideal zum Verdoppeln: Du setzt noch einmal dasselbe und bekommst genau eine Karte. Nikolaus zeigt nur eine schwache 6. Trau dich!" },
+  { w: "next", s: "21! Dein doppelter Einsatz bringt dir auch den doppelten Gewinn: 200 statt 100 Taler." },
+  { r: "H8 K6 X8 PB HK K9 XD", w: "split", s: "Zwei gleiche Karten darfst du teilen. Aus der schlechten 16 werden zwei neue Hände mit je einer 8. Dafür legst du einen zweiten Einsatz dazu." },
+  { w: "stand", s: "Links hast du jetzt 18. Gegen eine 6 reicht das gut: Bleib stehen." },
+  { w: "stand", s: "Rechts sind es 17. Auch hier überlässt du Nikolaus das Risiko: Bleib stehen." },
+  { w: "next", s: "Nikolaus musste bei 16 ziehen und hat sich überkauft. Beide Hände gewinnen!" },
+  { r: "PA H9 HK K7", w: "next", s: "Ein Ass und eine 10 oder ein Bild als erste zwei Karten: Das ist ein Blackjack! Er schlägt alles andere und bringt das Anderthalbfache, hier 150 Taler." },
+  { r: "H10 XA P9 K7", w: "no", s: "Nikolaus zeigt ein Ass. Jetzt darfst du dich gegen einen Blackjack versichern. Das klingt gut, kostet auf Dauer aber Geld. Sag Nein." },
+  { w: "stand", s: "Glück gehabt, er hat keinen Blackjack. Du hast 19: Bleib stehen." },
+  { w: "next", s: "18 gegen deine 19: Gewonnen! Das war die letzte Übung." },
+  { title: "Geschafft!", s: "Diese Regeln helfen dir fast immer. Bei allem anderen berät dich der Assistent. Auf Dauer hat die Bank einen kleinen Vorteil, darum gibt es hier nur Spielgeld.", rules: ["Bis 11: immer ziehen, bei 10 und 11 oft verdoppeln", "12 bis 16: stehen, wenn die Bank 2 bis 6 zeigt, sonst ziehen", "Ab 17 ohne Ass: stehen bleiben", "Asse und Achten: teilen", "Versicherung: Nein sagen"], end: true }
+];
+
+/* ---------- the game. Phases: bet, deal, insure, play, bank, over, panel (a page of the tutorial) ---------- */
+let state = "title", phase = "bet", time = 0, phaseT = 0, wait = 0, shoe = newShoe(), rig = [], seats = [[], [], [], []], money = [purse, START, 0, START], bet = 50, chips = 50, queue = [], turn = null, insured = 0, asked = false, bubbles = [null, null, null, null], rounds = 0, result = null, bits = [], tut = null, nudge = 0, tip = null, mixed = false;
+const setPhase = p => { phase = p; phaseT = 0; }, speak = (p, s, t = 2) => { bubbles[p] = { s, t, age: 0 }; }, step = () => TUT[tut.i], bank = () => seats[BANK][0], players = () => (guests && !tut ? [3, 0, 1] : [0]);
+const draw1 = () => (tut && rig.length ? rig.shift() : shoe.pop()), give = h => { h.cards.push(draw1()); h.look.push({ t: 0, turn: 1 }); sfx.card(); };
+const newHand = (b, cards = []) => ({ cards, look: cards.map(() => ({ t: 1, turn: 1 })), bet: b, split: false, dbl: false, done: false, res: null }), save = () => { if (!tut) { purse = money[0]; store("money", purse); } };
+function toBets() { // clears the table for the next round
+  seats = [[], [], [], []]; result = null; turn = null; insured = 0; asked = false; queue = []; tip = null; mixed = false; if (shoe.length < 80) { shoe = newShoe(); mixed = true; } chips = tut ? 0 : Math.min(bet, Math.floor(money[0] / 10) * 10); state = "play"; setPhase("bet");
+}
+function startGame() { tut = null; money = [purse, START, 0, START]; rounds = 0; bubbles = [null, null, null, null]; toBets(); sfx.go(); }
+function startTutorial() { tut = { i: 0 }; money = [START, 0, 0, 0]; bubbles = [null, null, null, null]; toBets(); setPhase("panel"); sfx.go(); }
+function endTutorial(play) { taught = true; store("taught", 1); tut = null; if (play) startGame(); else menu(); }
+function menu() { if (state !== "title" && !tut && phase !== "bet" && phase !== "over" && seats[0].length) save(); tut = null; state = "title"; seats = [[], [], [], []]; bubbles = [null, null, null, null]; result = tip = null; money = [purse, START, 0, START]; }
+const togglePause = () => { state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
+function nextLesson() { // goes on to the next page or practice round
+  tut.i++; const s = step(); if (!s) { endTutorial(true); return; } if (s.title) { toBets(); setPhase("panel"); return; } if (!s.r) return; toBets(); rig = s.r.split(" ").map(card); if (s.w !== "chip") { chips = 100; deal(); }
+}
+function deal() {
+  bet = chips; rounds++; for (const p of players()) { let b = p ? CHIPS[Math.floor(Math.random() * 4)] : bet; if (money[p] < b) { money[p] = START; speak(p, "Neues Geld!"); } money[p] -= b; seats[p] = [newHand(b)]; } seats[BANK] = [newHand(0)]; save(); queue = [...players(), BANK, ...players(), BANK]; setPhase("deal"); wait = 0.2; sfx.chip();
+}
+const hidden = () => bank() && bank().cards.length > 1 && bank().look[1].turn < 1, showing = () => sumOf(hidden() ? bank().cards.slice(0, 1) : bank().cards), upCard = () => worth(bank().cards[0]);
+function dealtAll() { // an ace: insurance is offered. Then Nikolaus looks at his second card
+  if (upCard() === 1 && !asked && money[0] >= bet / 2) { setPhase("insure"); return; } peek();
+}
+function peek() { if (isNatural(bank())) { speak(BANK, "Blackjack!"); for (const p of players()) seats[p][0].done = true; toBank(); return; } if (upCard() === 1 || upCard() === 10) speak(BANK, "Kein Blackjack"); for (const p of players()) if (isNatural(seats[p][0])) { seats[p][0].done = true; speak(p, "Blackjack!", 2.6); } setPhase("play"); turn = null; nextHand(); }
+function nextHand() { for (const p of players()) for (const h of seats[p]) if (!h.done) { turn = { p, h }; phaseT = 0; wait = 0.6; tip = null; return; } turn = null; toBank(); }
+function toBank() { turn = null; tip = null; setPhase("bank"); wait = 0.7; }
+function move(a) { // a move for the hand whose turn it is
+  const { p, h } = turn; tip = null; phaseT = 0; wait = 0.75;
+  if (a === "stand") { h.done = true; if (p) speak(p, "Ich bleibe", 1.4); else sfx.tick(); } else if (a === "hit") give(h); else if (a === "double") { money[p] -= h.bet; h.bet *= 2; h.dbl = true; if (p) speak(p, "Verdoppeln!", 1.6); sfx.chip(); give(h); h.done = true; }
+  else { money[p] -= h.bet; const [x, y] = h.cards, l = [newHand(h.bet, [x]), newHand(h.bet, [y])]; seats[p] = l; for (const q of l) { q.split = true; give(q); if (worth(x) === 1 || sumOf(q.cards).n === 21) q.done = true; } sfx.chip(); turn = { p, h: l.find(q => !q.done) || l[1] }; }
+  const n = sumOf(h.cards).n; if (a === "hit" && n > 20) { h.done = true; if (n > 21 && p) speak(p, "Überkauft!", 1.6); } if (!p) save();
+}
+function settleAll() {
+  let back = 0, put = 0; for (const p of players()) for (const h of seats[p]) { h.res = payOf(h, bank()); h.res.win = h.res.back - h.bet; money[p] += h.res.back; if (!p) { back += h.res.back; put += h.bet; } }
+  if (insured) { put += insured; if (isNatural(bank())) { back += insured * 3; money[0] += insured * 3; } } result = { win: back - put, put }; save(); setPhase("over"); if (result.win < 0) { sfx.lose(); return; } if (!result.win) { sfx.go(); return; }
+  sfx.end(); for (let i = 0; i < 110; i++) { const a = rand(0, TAU), v = rand(20, 110); bits.push({ x: rand(-30, 30), y: TOP + 10, z: rand(-20, 20), vx: Math.cos(a) * v, vy: rand(50, 150), vz: Math.sin(a) * v, t: rand(0.8, 1.9), c: rgb(i % 3 ? LIGHTS[i % 4] : "#ffffff") }); }
+}
+const still = () => seats.every(l => l.every(h => h.look.every(q => q.t >= 1))), mine = () => state === "play" && (phase === "bet" || phase === "insure" && still() || phase === "play" && turn && !turn.p && !turn.h.done && still() || phase === "over" || phase === "panel");
+const choices = () => (phase === "play" && mine() ? moves(turn.h, money[0]) : []);
+function act(a, v) { // every move of the player goes through here, so the tutorial can wait for the right one
+  if (!mine()) return; if (tut && phase !== "panel" && a !== "bye") { const s = step(); if (a !== s.w || s.v && v !== s.v) { sfx.no(); nudge = 0.6; return; } }
+  if (a === "chip") { if (chips + v > money[0]) { sfx.no(); return; } chips += v; sfx.chip(); } else if (a === "clear") { chips = 0; sfx.pass(); } else if (a === "deal") { if (chips < 10) { sfx.no(); return; } deal(); }
+  else if (a === "yes" || a === "no") { asked = true; if (a === "yes") { insured = bet / 2; money[0] -= insured; save(); sfx.chip(); } else sfx.tick(); peek(); } else if (a === "next") { sfx.tick(); if (tut) { nextLesson(); return; } toBets(); } else if (a === "again") { toBets(); if (chips >= 10) deal(); return; } else if (a === "fresh") { money[0] = START; save(); toBets(); return; }
+  else if (choices().includes(a)) move(a); else return; if (tut) nextLesson();
+}
+
+/* ---------- the assistant. It knows every card that has been dealt openly, nothing more ---------- */
+function unseen() { const n = Array(11).fill(0); for (const c of shoe) n[worth(c)]++; if (hidden()) n[worth(bank().cards[1])]++; return n; }
+function oddsNow() { // worked out once for each situation
+  if (tut || !help || !mine() || phase !== "play" && phase !== "insure") return null; const key = phase + rounds + seats[0].map(h => h.cards.join()).join("|") + seats[0].indexOf(turn && turn.h); if (tip && tip.key === key) return tip; const u = unseen(); if (phase === "insure") return tip = { key, ten: u[10] / u.reduce((a, b) => a + b, 0) }; const o = oddsFor(u, upCard()); return tip = { key, o, list: rank(turn.h, o, choices()) };
+}
+function advice() { // the words of the assistant or of the tutorial
+  if (tut) return step().s; const up = bank() ? upCard() : 0;
+  if (phase === "bet") return money[0] < 10 ? "Deine Taler sind weg. Hol dir neues Spielgeld." : mixed ? "Nikolaus hat neu gemischt. Leg deinen Einsatz auf den Tisch." : chips ? "Dein Einsatz liegt bereit. Mit kleinen Einsätzen spielst du länger." : "Tippe auf die Chips und leg deinen Einsatz auf den Tisch.";
+  const t = oddsNow(); if (!t) return ""; if (phase === "insure") return t.ten > 1 / 3 ? `Sag ausnahmsweise Ja: Ein Blackjack hat jetzt eine Chance von ${percent(t.ten)}, ab 33 % lohnt sich die Versicherung.` : `Sag Nein. Nikolaus hat nur mit ${percent(t.ten)} einen Blackjack, erst ab 33 % lohnt sich die Versicherung.`;
+  const { a, r } = t.list[0], { n, soft } = sumOf(turn.h.cards), risk = t.o.bust(n, soft), his = up === 1 ? "einem Ass" : `einer ${up}`, chance = `Gewinnchance ${percent(r[1])}.`;
+  if (a === "split") return worth(turn.h.cards[0]) === 1 ? `Teile! Zwei Hände mit je einem Ass sind viel besser als eine 12. ${chance}` : `Teile! Zwei Hände mit je einer ${worth(turn.h.cards[0])} sind besser als eine ${n}. Je Hand: ${chance}`; if (a === "double") return `Verdopple! Mit ${n} gegen ${his} bist du im Vorteil. ${chance}`;
+  if (a === "hit") return risk ? `Zieh eine Karte. Du überkaufst dich mit ${percent(risk)}, aber Stehen wäre auf Dauer teurer. ${chance}` : `Zieh eine Karte, überkaufen kannst du dich nicht. ${chance}`;
+  return up > 1 && up < 7 ? `Bleib stehen. Nikolaus überkauft sich mit ${his} zu ${percent(t.o.bank[22])}. ${chance}` : `Bleib stehen. ${risk > 0.3 ? `Mit der nächsten Karte überkaufst du dich zu ${percent(risk)}. ` : ""}${chance}`;
+}
+function guest() { // Roland plays by the odds, Ruprecht plays boldly from the gut
+  const { p, h } = turn, { n } = sumOf(h.cards); if (p === 3) { move(n < 17 ? "hit" : "stand"); return; } const o = oddsFor(unseen(), upCard()); move(rank(h, o, moves(h, money[p], { split: false }))[0].a);
+}
+function update(dt) {
+  if (state === "pause") return;
+  time += dt; for (const b of bits) { b.t -= dt; b.vy -= 130 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } bits = bits.filter(b => b.t > 0);
+  if (state !== "play") return; phaseT += dt; nudge = Math.max(0, nudge - dt); bubbles = bubbles.map(b => b && (b.age += dt) < b.t ? b : null); for (const l of seats) for (const h of l) h.look.forEach((q, i) => { q.t = Math.min(1, q.t + dt * 3.2); if (l === seats[BANK] && i === 1 && q.open) q.turn = Math.min(1, q.turn + dt * 3); });
+  if (phase === "deal") { if (phaseT < wait) return; phaseT = 0; wait = 0.32; if (queue.length) { const p = queue.shift(), h = seats[p][0]; give(h); if (p === BANK && h.cards.length === 2) h.look[1] = { t: 0, turn: 0 }; } else if (still()) dealtAll(); }
+  else if (phase === "play") { if (!turn || !still() || phaseT < wait) { if (turn && turn.h.done && still() && phaseT > 0.5) nextHand(); return; } if (turn.h.done) nextHand(); else if (turn.p) guest(); }
+  else if (phase === "bank") { // his second card, then he must draw up to 16
+    const b = bank(); if (phaseT < wait || !still()) return; if (hidden()) { if (!b.look[1].open) { b.look[1].open = true; sfx.card(); } return; } const live = players().some(p => seats[p].some(h => sumOf(h.cards).n < 22 && !isNatural(h)));
+    if (live && sumOf(b.cards).n < 17) { give(b); phaseT = 0; wait = 0.95; return; } if (!b.ready) { b.ready = true; phaseT = 0; wait = 0.7; const n = sumOf(b.cards).n; if (n > 21) speak(BANK, "Überkauft!"); return; } settleAll();
+  }
+}
+
+/* ---------- input ---------- */
+let touchMode = false, shownVP = null, buttons = []; // the buttons of the last picture
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.code.startsWith("Arrow") || /^(Space|Enter|Backspace)$/.test(e.code)) e.preventDefault(); wakeAudio(); if (e.repeat) return; touchMode = false;
+  if (e.code === "KeyM") { muted = !muted; return; } if (e.code === "KeyN") { musicOn = !musicOn; return; } if (e.code === "Escape") { if (state === "play") state = "pause"; else menu(); return; } if (e.code === "KeyP") { togglePause(); return; }
+  const k = e.code === "Space" || e.code === "NumpadEnter" ? "enter" : e.key.toLowerCase(), b = buttons.find(q => q.key === k); if (b) b.act();
+});
+addEventListener("blur", () => { if (state === "play") state = "pause"; });
+const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+const spot = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H2 }; };
+cv.addEventListener("pointerdown", e => { e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch"; const b = buttons.findLast(q => inside(p, q)); if (b) b.act(); });
+addEventListener("pointerup", wakeAudio);
+const project = (x, y, z) => { const q = [x, y, z, 1], w = [0, 1, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return { x: (w[0] / w[2] + 1) / 2 * W, y: (1 - w[1] / w[2]) / 2 * H2 }; };
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); }
+function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
+
+const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
+const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
+const WHEEL = { r: 62, y: 80, a: 0.75 };
+/* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
+const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
+const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
+const FOG = [0.30, 0.36, 0.58];
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float;\n" + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return new Proxy({ p }, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) });
+}
+const solid = program(`layout(location=0) in vec3 pos; layout(location=1) in vec4 col; uniform mat4 vp, model; uniform vec3 cam; out vec3 rel; out vec4 c;
+  void main(){ vec4 w = model * vec4(pos, 1.); rel = w.xyz - cam; c = col; gl_Position = vp * w; }`,
+`in vec3 rel; in vec4 c; uniform vec3 fog; uniform float alpha, fogK; out vec4 o;
+  void main(){ vec3 n = normalize(cross(dFdx(rel), dFdy(rel))); if (dot(n, rel) > 0.) n = -n;
+    vec3 lit = c.rgb * (mix(vec3(.34,.35,.52), vec3(.62,.69,.92), .5 + .5 * n.y) + vec3(.5,.46,.4) * max(dot(n, normalize(vec3(-.45,.75,.5))), 0.));
+    float f = 1. - exp(-pow(length(rel) * fogK, 1.6)); o = vec4(mix(mix(lit, c.rgb, c.a), fog, f * (1. - .45 * c.a)), alpha); }`);
+const spark = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 col; layout(location=2) in float size; uniform mat4 vp; uniform float px; out vec3 c;
+  void main(){ gl_Position = vp * vec4(pos, 1.); float w = max(gl_Position.w, 1.); gl_PointSize = clamp(size * px / w, 1., 220.); c = col * exp(-w * .0011); }`,
+`in vec3 c; out vec4 o; void main(){ float d = max(0., 1. - 2. * length(gl_PointCoord - .5)); o = vec4(c * (d * d * .8 + smoothstep(.55, .8, d)), 1.); }`);
+
+class Mesh {
+  constructor() { this.d = []; this.t = [0, 0, 0, 1, 0, 1]; }
+  at(x, y, z, a, fn, sy = 1) { const o = this.t; this.t = [x, y, z, Math.cos(a), Math.sin(a), sy]; fn(this); this.t = o; return this; }
+  v(p, c, e) { const [x, y, z, k, s, sy] = this.t; this.d.push(x + p[0] * k - p[2] * s, y + p[1] * sy, z + p[0] * s + p[2] * k, c[0], c[1], c[2], e); }
+  tri(a, b, c, col, e = 0) { col = rgb(col); this.v(a, col, e); this.v(b, col, e); this.v(c, col, e); }
+  quad(a, b, c, d, col, e = 0) { this.tri(a, b, c, col, e); this.tri(a, c, d, col, e); }
+  box(x, y, z, w, h, d, col, e = 0, top = col) {
+    const X = [x - w / 2, x + w / 2], Y = [y, y + h], Z = [z - d / 2, z + d / 2], p = (i, j, k) => [X[i], Y[j], Z[k]];
+    this.quad(p(0,0,0), p(1,0,0), p(1,1,0), p(0,1,0), col, e); this.quad(p(0,0,1), p(1,0,1), p(1,1,1), p(0,1,1), col, e);
+    this.quad(p(0,0,0), p(0,0,1), p(0,1,1), p(0,1,0), col, e); this.quad(p(1,0,0), p(1,0,1), p(1,1,1), p(1,1,0), col, e);
+    this.quad(p(0,1,0), p(1,1,0), p(1,1,1), p(0,1,1), top, e); this.quad(p(0,0,0), p(1,0,0), p(1,0,1), p(0,0,1), col, e);
+  }
+  tube(x, y, z, r1, r2, h, n, col, e = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) / n * TAU, b = (i + 1.5) / n * TAU, p = (t, r, q) => [x + Math.cos(t) * r, q, z + Math.sin(t) * r];
+      this.quad(p(a, r1, y), p(b, r1, y), p(b, r2, y + h), p(a, r2, y + h), col, e); if (r2 > 0) this.tri(p(a, r2, y + h), p(b, r2, y + h), [x, y + h, z], col, e);
+    }
+  }
+  ball(x, y, z, r, col, e = 0) {
+    const p = (i, j) => { const a = i / 8 * TAU, b = j / 5 * Math.PI; return [x + r * Math.sin(b) * Math.cos(a), y + r * Math.cos(b), z + r * Math.sin(b) * Math.sin(a)]; };
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), col, e);
+  }
+  roof(x, y, z, w, h, d, col, wall) { // ridge runs along z
+    const l = x - w / 2, r = x + w / 2, f = z + d / 2, b = z - d / 2, t = y + h;
+    this.quad([l, y, b], [l, y, f], [x, t, f], [x, t, b], col); this.quad([r, y, b], [r, y, f], [x, t, f], [x, t, b], col);
+    this.tri([l, y, f], [r, y, f], [x, t, f], wall || col); this.tri([l, y, b], [r, y, b], [x, t, b], wall || col);
+  }
+  beam(a, b, w, col, e = 0) {
+    const d = b.map((q, i) => q - a[i]), l = Math.hypot(...d) || 1, u = d.map(q => q / l), s = Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let m = cr(u, s); const ml = Math.hypot(...m); m = m.map(q => q / ml * w / 2); const n = cr(u, m), o = (p, i, j) => p.map((q, k) => q + m[k] * i + n[k] * j);
+    for (const [i, j, k, q] of [[1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1], [-1, 1, 1, 1]]) this.quad(o(a, i, j), o(a, k, q), o(b, k, q), o(b, i, j), col, e);
+  }
+  done() {
+    this.n = this.d.length / 7; this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.d), gl.STATIC_DRAW); this.d = null;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    return this;
+  }
+}
+const make = fn => { const m = new Mesh(); fn(m); return m.done(); };
+
+/* ---------- buildings and figures from Rolandspurt 3D ---------- */
+const WARM = "#ffd98a", SNOW = "#e8effc", bulbs = [];
+const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
+function roland3(m, x, z) { // the Roland of Stendal with his raised sword, looking west to the road
+  const stone = "#cfc6b4", dark = "#8d8676", gold = "#ffd166"; m.box(x, 0, z, 26, 4, 26, "#9aa2b8", 0, SNOW); m.box(x, 4, z, 17, 10, 17, "#b9b0a0", 0, SNOW);
+  for (const s of [-1, 1]) { m.tube(x, 14, z + s * 4, 2.6, 3.4, 22, 8, stone); m.box(x - 2, 14, z + s * 4, 8, 2.6, 4.6, dark); m.tube(x, 24, z + s * 4, 3.7, 3.7, 3, 8, dark); }
+  m.tube(x, 34, z, 8.6, 6.6, 8, 10, dark); m.tube(x, 41, z, 6.6, 8.4, 16, 10, stone); m.tube(x, 41, z, 7.2, 7.2, 2, 10, gold, 0.4); m.tube(x, 57, z, 8.4, 3, 3, 10, stone);
+  m.ball(x, 64, z, 5, "#e2d8c4"); m.ball(x + 1.6, 65, z, 5.6, "#7a5a3c"); for (const s of [-1, 1]) { m.ball(x, 61.5, z + s * 4.6, 2.6, "#7a5a3c"); m.box(x - 4.8, 64.4, z + s * 1.8, 0.8, 1.1, 1.1, "#1d2340"); } m.box(x - 5, 61, z, 0.8, 0.8, 2.6, "#8b4a40"); // curls and face
+  m.beam([x, 55, z - 8], [x - 5, 45, z - 13], 4.4, stone); m.beam([x - 5, 45, z - 13], [x - 11, 50, z - 12], 4, stone); m.beam([x - 11, 46, z - 12], [x - 11, 96, z - 12], 2, "#eef3ff", 0.45); m.beam([x - 11, 53, z - 17], [x - 11, 53, z - 7], 1.8, gold, 0.6); m.ball(x - 11, 45, z - 12, 1.8, gold, 0.6);
+  m.beam([x, 55, z + 8], [x - 6, 44, z + 12], 4.4, stone); m.box(x - 8, 36, z + 11, 2, 16, 15, "#e6dcc4", 0.2); m.quad([x - 9, 36, z + 3.5], [x - 9, 36, z + 18.5], [x - 9, 27, z + 11], [x - 9, 27, z + 11], "#e6dcc4", 0.2); m.box(x - 8, 50.6, z + 11, 3, 1.6, 16, gold, 0.5); m.ball(x - 9, 43, z + 11, 3, gold, 0.5);
+  m.tube(x, 69, z, 4.6, 0, 9, 8, "#c42f3a"); m.tube(x, 68.4, z, 5.4, 5.4, 1.8, 8, "#fff"); m.ball(x, 78.5, z, 1.6, "#fff");
+}
+function dom3(m, x, z) { // cathedral of St. Nikolaus: two sturdy towers, a long nave and its medieval stained glass
+  const brick = "#9c4a38", band = "#d8b08c", GLASS = ["#4f8fff", "#ff5a5a", "#ffc93c", "#4fd08a", "#b57bff"];
+  m.box(x, 0, z - 42, 38, 50, 66, brick); m.roof(x, 50, z - 42, 42, 32, 68, SNOW, brick); m.tube(x, 72, z - 42, 3, 2.4, 14, 8, brick); m.tube(x, 86, z - 42, 3.4, 0, 18, 8, "#5fa593");
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const c = z - 18 - i * 12; for (let r = 0; r < 6; r++) for (const e of [-1, 1]) m.box(x + s * 19, 11 + r * 5, c + e * 1.7, 1.4, 4.4, 2.9, GLASS[(i * 2 + r + (e > 0 ? 3 : 0)) % 5], 0.95); m.box(x + s * 20, 0, c + 6, 5, 42, 2.4, brick, 0, SNOW); }
+  m.box(x, 0, z, 16, 62, 22, brick); m.roof(x, 62, z, 18, 14, 22, SNOW, brick);
+  for (const s of [-1, 1]) { const c = x + s * 17; m.box(c, 0, z, 20, 92, 24, brick); for (const y of [30, 58, 90]) m.box(c, y, z, 21.4, 2, 25.4, band); for (const y of [36, 64]) for (const e of [-4.5, 4.5]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 12, 4, 17, 1.6, WARM, 0.85); m.box(c + s * 10, y, z + e, 1.6, 17, 4, WARM, 0.85); } m.tube(c, 92, z, 16, 0, 34, 4, "#5fa593"); m.ball(c, 127, z, 1.7, "#ffd166", 0.8); }
+  m.box(x, 0, z + 11, 9, 19, 2, band); m.box(x, 0, z + 11.6, 6, 16, 2, "#4a2e20"); for (let r = 0; r < 5; r++) for (const e of [-1, 0, 1]) m.box(x + e * 3.4, 26 + r * 5, z + 11, 2.9, 4.4, 1.6, GLASS[(r * 2 + e + 1) % 5], 0.95);
+}
+function marien3(m, x, z) { // Marienkirche: brick hall church with two slender spires and its clock
+  const brick = "#a5503c", copper = "#5fa593", band = "#e0bd97"; m.box(x, 0, z - 34, 46, 46, 52, brick); m.roof(x, 46, z - 34, 50, 34, 54, SNOW, brick);
+  for (const s of [-1, 1]) for (const q of [-52, -40, -28, -16]) { m.box(x + s * 23, 10, z + q, 1.8, 27, 5.5, WARM, 0.9); m.box(x + s * 24, 0, z + q + 6, 4, 38, 2, brick, 0, SNOW); }
+  m.box(x, 0, z, 12, 80, 18, brick); m.box(x, 80, z, 12, 2, 18, band);
+  for (const s of [-1, 1]) { const c = x + s * 13; m.box(c, 0, z, 17, 98, 20, brick); for (const y of [26, 52, 76, 97]) m.box(c, y, z, 18.4, 1.8, 21.4, band); for (const y of [32, 58, 81]) { for (const e of [-3.4, 3.4]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 10, 3.2, 13, 1.6, WARM, 0.88); m.box(c + s * 8.5, y, z + e, 1.6, 13, 3.2, WARM, 0.88); } }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) m.tube(c + a * 7, 98, z + b * 8, 2, 0, 15, 6, copper); m.tube(c, 98, z, 10.5, 0, 66, 8, copper); m.ball(c, 165, z, 1.7, "#ffd166", 0.8); }
+  m.tube(x, 82, z, 4, 0, 24, 8, copper); m.box(x, 0, z + 9.6, 8, 17, 2, "#4a2e20"); // the clock
+  m.at(x, 0, z, 0, q => { q.box(0, 40, 9.6, 14, 14, 1.2, "#1d3f7a", 0.4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 46.4 + Math.sin(a) * 5.4, 10.4, 1.4, 1.4, 1, "#ffd166", 1); } q.box(0, 47, 10.6, 1.1, 4.8, 1, "#ffd166", 1); q.box(1.7, 46.4, 10.6, 3.8, 1.1, 1, "#ffd166", 1); });
+}
+function pine3(m, x, z, s) {
+  m.tube(x, 0, z, 2.2 * s, 2 * s, 7 * s, 5, "#5c4033");
+  for (let i = 0; i < 3; i++) { const r = (14 - i * 3.4) * s, y = (6 + i * 10) * s; m.tube(x, y, z, r, 0, 18 * s, 8, "#2a6b58"); m.tube(x, y + 9.2 * s, z, r * 0.53, 0, 9.5 * s, 8, SNOW); }
+}
+const VAULT = [[-42, 30], [-39, 42], [-30, 52], [-16, 59], [0, 63], [16, 59], [30, 52], [39, 42], [42, 30]]; // pointed arch, wide enough for the road
+function gate3(m) { // Uenglinger Tor: the road runs through a square brick gate with corner turrets and a round tower on top. Front faces local +z
+  const brick = "#a5503a", dark = "#7c382f", white = "#efe4d2", tile = "#b8523c", end = -100, mid = end / 2;
+  const arch = fn => { for (let i = 0; i < 8; i++) fn(VAULT[i], VAULT[i + 1]); };
+  const rib = (z, k, w, c) => { arch((a, b) => m.beam([a[0] * k, a[1] * k, z], [b[0] * k, b[1] * k, z], w, c)); for (const s of [-1, 1]) m.box(s * 41, 0, z, 2.4, 30, 4, c); };
+  for (const z of [0, end]) arch((a, b) => m.quad([a[0], a[1], z], [b[0], b[1], z], [b[0], 78, z], [a[0], 78, z], brick)); rib(0.5, 1, 3.4, white); rib(end - 0.5, 1, 3.4, white); for (let i = 0; i < 5; i++) rib(-14 - i * 18, 0.985, 2.2, "#c08d75");
+  arch((a, b) => m.quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], end], [a[0], a[1], end], "#8d5146")); m.box(0, 78, mid, 152, 3, 100 + 3, dark, 0, SNOW);
+  for (const s of [-1, 1]) {
+    const x = s * 59; m.box(x, 0, mid, 34, 78, 100, brick); m.quad([s * 36, 0.2, 0], [s * 43, 0.2, 0], [s * 43, 0.2, end], [s * 36, 0.2, end], "#8f7b70");
+    for (const [z, f] of [[0, 1], [end, -1]]) for (const y of [18, 42]) { m.box(x, y - 4, z, 34, 1.6, 2, white); for (const q of [-10.5, -3.5, 3.5, 10.5]) { m.box(x + q, y, z, 4.6, 14, 1.4, white, 0.15); m.box(x + q, y + 14, z, 2.4, 3, 1.4, white, 0.15); if ((q > 0) === (y > 20)) m.box(x + q, y + 2, z + f * 0.3, 2.6, 9, 1.6, WARM, 0.95); } }
+    for (const y of [14, 38, 62]) m.box(s * 76, y, mid, 1.6, 1.8, 100, white); for (let i = 0; i < 6; i++) for (const y of [20, 44]) m.box(s * 76, y, -10 - i * 16, 1.6, 12, 5, i % 2 ? WARM : white, i % 2 ? 0.9 : 0.15);
+    for (const z of [-7, end + 7]) { m.tube(s * 68, 62, z, 5, 9, 8, 10, dark); m.tube(s * 68, 70, z, 9, 9, 24, 10, brick); m.tube(s * 68, 90, z, 9.8, 9.8, 2, 10, white); m.tube(s * 68, 94, z, 10.4, 0, 24, 10, tile); m.ball(s * 68, 118, z, 1.5, "#ffd166", 0.8); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; m.box(s * 68 + Math.cos(a) * 8.8, 77, z + Math.sin(a) * 8.8, 2.4, 7, 2.4, WARM, 0.9); } }
+  }
+  for (const z of [0, end]) { m.box(0, 66, z, 152, 1.8, 2.4, white); for (let k = 0; k < 9; k++) m.box(-52 + k * 13, 81, z, 7, 7, 4, brick, 0, SNOW); for (let k = 0; k < 11; k++) m.box(-50 + k * 10, 69, z, 5, 6, 1.6, k % 2 ? white : WARM, k % 2 ? 0.15 : 0.9); }
+  m.tube(0, 81, mid, 35, 34, 34, 20, brick); for (const y of [86, 112]) m.tube(0, y, mid, 35.8, 35.8, 2, 20, white); m.tube(0, 115, mid, 37, 37, 3, 20, dark); // the round tower with its battlements
+  for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU, c = Math.cos(a), s = Math.sin(a); m.box(c * 33.6, 91, mid + s * 33.6, 5, 15, 5, k % 2 ? WARM : white, k % 2 ? 0.95 : 0.15); m.box(c * 33.5, 118, mid + s * 33.5, 7, 8, 7, brick, 0, SNOW); }
+  m.tube(0, 118, mid, 25, 0, 34, 16, tile); m.ball(0, 153, mid, 2.4, "#ffd166", 1);
+}
+function kneipe3(m, b) {
+  m.box(0, 0, 0, 58, 42, 40, b.c); m.roof(0, 42, 0, 60, 34, 38, SNOW, b.c);
+  for (const f of [-1, 1]) {
+    const z = f * 20;
+    for (let i = 0; i < 4; i++) m.box(0, 42 + i * 9, z, 54 - i * 14, 9, 3.5, b.c, 0, SNOW), m.box(0, 50.4 + i * 9, z, 55 - i * 14, 1.4, 4.4, SNOW);
+    m.box(0, 78, z, 10, 5, 3.5, b.c, 0, SNOW);
+    for (const x of [-20, -7, 7, 20]) m.box(x, 28, z, 8, 10, 2.4, WARM, 0.95); for (const x of [-9, 9]) m.box(x, 46, z, 7, 9, 5, WARM, 0.95);
+    for (const x of [-19, 19]) { m.box(x, 7, z, 16, 13, 2.4, "#4a2e20"); m.box(x, 8.5, z, 13, 10, 3.4, WARM, 0.95); m.box(x, 8, z, 1.2, 11, 4.2, "#4a2e20"); }
+    m.box(0, 0, z, 14, 20, 3.4, "#4a2e20"); m.box(0, 0, z, 10, 17, 4.4, "#8a5a33"); m.box(0, 22, z + f * 3, 58, 2.5, 6, "#2c6a4b");
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.ball(Math.cos(a) * 5, 64 + Math.sin(a) * 5, z + f * 2.4, 1.7, i % 3 ? "#2f8f5b" : "#e23d3d"); }
+    // beer glass sign and barrel tables
+    m.box(f * 34, 38, z, 12, 1.6, 1.6, "#33324a"); m.tube(f * 38, 19, z, 3, 3.4, 13, 8, "#ffc93c", 0.75); m.tube(f * 38, 32, z, 3.7, 3.5, 4, 8, "#fff", 0.6);
+    for (const x of [-34, 36]) { m.tube(x, 0, z + f * 8, 5, 5, 11, 9, "#8a5a33"); m.tube(x, 4, z + f * 8, 5.4, 5.4, 1.5, 9, "#33324a"); m.tube(x, 11, z + f * 8, 1.3, 1.5, 5, 7, "#ffc93c", 0.75); m.tube(x, 16, z + f * 8, 1.6, 1.6, 1.4, 7, "#fff", 0.6); }
+  }
+  for (const s of [-1, 1]) for (const z of [-9, 9]) for (const y of [8, 27]) m.box(s * 29, y, z, 2, 11, 9, WARM, 0.95);
+  m.box(17, 50, 0, 8, 34, 8, "#6b4436", 0, SNOW);
+}
+function house3(m, x, z, w, h, d, c) {
+  m.box(x, 0, z, w, h, d, c); m.roof(x, h, z, w + 1, 20, d + 2, SNOW, c);
+  for (const f of [-1, 1]) for (let r = 0; r < 4; r++) for (const q of [-0.24, 0.24]) m.box(x + q * w, 6 + r * 13, z + f * d / 2, 5, 8, 1.6, (r * 3 + x + q * 9 | 0) % 4 ? WARM : "#46507a", (r * 3 + x + q * 9 | 0) % 4 ? 0.95 : 0);
+}
+const hat3 = (m, x, y, z, r) => { m.tube(x, y, z, r * 1.1, r * 1.05, r * 0.5, 9, "#fff"); m.tube(x, y + r * 0.45, z, r, 0, r * 2, 9, "#d9434a"); m.ball(x, y + r * 2.5, z, r * 0.42, "#fff"); };
+const wheelMesh = make(m => { for (const z of [-5, 5]) for (let i = 0; i < 20; i++) { const p = k => [Math.cos(k / 20 * TAU) * WHEEL.r, Math.sin(k / 20 * TAU) * WHEEL.r, z]; m.beam(p(i), p(i + 1), 2.4, "#ffe2a0", 0.6); if (i % 2 === 0) m.beam([0, 0, z], p(i), 1.3, "#f3d9a0", 0.4); } });
+const cabins = LIGHTS.map(c => make(m => { m.box(0, -10, 0, 11, 8, 9, c, 0.45); m.tube(0, -2, 0, 9, 0, 4, 8, "#fff", 0.3); }));
+const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
+  m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, "#f08a3c"); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, "#fff"); // wild goose
+  for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
+const GEESE = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
+const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
+  m.ball(-0.62, 0.42, 0.5, 0.045, "#fff6d8", 1); for (let i = 0; i < 160; i++) { const a = seeded(0, TAU), b = seeded(0.2, 1.4), s = seeded(0.0012, 0.0028); m.box(Math.cos(a) * Math.cos(b) * 0.95, Math.sin(b) * 0.95, Math.sin(a) * Math.cos(b) * 0.95, s, s, s, "#dfe8ff", 1); } });
+
+/* ---------- camera and frame ---------- */
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+function camera(eye, to, fov, asp, up = 0) { // up: shifts the picture, 1 is half its height
+  const n3 = v => { const l = Math.hypot(...v); return v.map(q => q / l); }, f = n3(to.map((q, i) => q - eye[i])), r = n3([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], dt = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
+  const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, dt(r), dt(u), -dt(f), 1], t = 1 / Math.tan(fov / 2), n = 2, z = 4200;
+  return mul([t / asp, 0, 0, 0, 0, t, 0, 0, 0, -up, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0], V);
+}
+function model(x, y, z, a = 0, roll = 0, s = 1) { const c = Math.cos(a), q = Math.sin(a), k = Math.cos(roll), l = Math.sin(roll); return [c * k * s, l * s, q * k * s, 0, -c * l * s, k * s, -q * l * s, 0, -q * s, 0, c * s, 0, x, y, z, 1]; }
+const ID = model(0, 0, 0);
+function put(mesh, m) { gl.uniformMatrix4fv(solid.model, false, m); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.n); }
+const pvao = gl.createVertexArray(), pbuf = gl.createBuffer(); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf);
+[[0, 3, 0], [1, 3, 12], [2, 1, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, o); });
+const snow = Array.from({ length: 420 }, () => [rand(0, 400), rand(0, 200), rand(0, 400), rand(0.7, 1.8)]);
+let scale = 1, drawn = "", W = 1200, H2 = 786, look3 = { kind: "wide" }, moved = true;
+// Three arrangements: wide for computers and tablets, tall for a phone held upright, flat for a phone on its side
+function resize() {
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), a = w / h, kind = a < 0.76 ? "tall" : h < 560 && a >= 1.7 ? "flat" : "wide";
+  if (kind === "tall") { W = 600; H2 = W / a; } else if (kind === "flat") { H2 = 460; W = H2 * a; } else { W = Math.max(1200, 786 * a); H2 = W / a; }
+  const css = getComputedStyle(document.body), inset = k => (parseFloat(css["padding" + k]) || 0) * W / w, top = inset("Top"), bottom = inset("Bottom"), side = Math.max(inset("Left"), inset("Right")), handTop = H2 - bottom - (kind === "tall" ? 192 : kind === "flat" ? 156 : 202);
+  look3 = { kind, top, bottom, side, handTop }; const above = kind === "tall" ? top + 180 : kind === "flat" ? 44 : 106, below = H2 - handTop + (kind === "tall" ? 292 : kind === "flat" ? 60 : 160), room = Math.max(120, H2 - above - below);
+  look3.view = Math.max(142 * H2 / room, (kind === "tall" ? 196 : kind === "flat" ? 350 : 240) * H2 / W); look3.mid = (below - above) / H2; // so much of the world fits into the picture, and how far the table moves up
+  const d = Math.min(2, window.devicePixelRatio || 1); for (const c of [cv, view]) { c.style.width = w + "px"; c.style.height = h + "px"; c.width = Math.round(w * d); c.height = Math.round(h * d); } scale = cv.width / W; drawn = ""; moved = true;
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- card pictures, drawn once into one large picture that the table and the hand share ---------- */
+const CW = 160, CH = 240, atlas = document.createElement("canvas"), tex = gl.createTexture(); let atlasOld = true; atlas.width = CW * 13; atlas.height = CH * 5;
+function symbol(q, s, x, y, r) { // suit signs
+  q.save(); q.translate(x, y); q.scale(r, r); q.beginPath();
+  if (s === 1) { q.fillStyle = "#c4202f"; q.moveTo(0, 0.95); q.bezierCurveTo(-1.5, -0.1, -0.85, -1.15, 0, -0.42); q.bezierCurveTo(0.85, -1.15, 1.5, -0.1, 0, 0.95); q.fill(); }
+  else {
+    q.fillStyle = INKS[s]; if (!s) { q.moveTo(0, -1); q.quadraticCurveTo(0.3, -0.35, 0.74, 0); q.quadraticCurveTo(0.3, 0.35, 0, 1); q.quadraticCurveTo(-0.3, 0.35, -0.74, 0); q.quadraticCurveTo(-0.3, -0.35, 0, -1); q.fill(); }
+    else { if (s === 2) { q.moveTo(0, -1); q.bezierCurveTo(1.5, 0.1, 0.85, 1.0, 0.08, 0.42); q.lineTo(-0.08, 0.42); q.bezierCurveTo(-0.85, 1.0, -1.5, 0.1, 0, -1); q.fill(); } else for (const [a, b] of [[0, -0.5], [-0.48, 0.18], [0.48, 0.18]]) { q.beginPath(); q.arc(a, b, 0.44, 0, TAU); q.fill(); } q.beginPath(); q.moveTo(-0.09, -0.1); q.lineTo(0.09, -0.1); q.quadraticCurveTo(0.1, 0.7, 0.4, 0.95); q.lineTo(-0.4, 0.95); q.quadraticCurveTo(-0.1, 0.7, -0.09, -0.1); q.fill(); }
+  }
+  q.restore();
+}
+function figure(q, s, r) { // Bube, Dame and König: half a figure, drawn twice
+  const coat = ["#e8973a", "#c4202f", "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
+  P(coat, [-46, 0], [-42, -22], [-15, -34], [15, -34], [42, -22], [46, 0]); P("#ffd98a", [-6, 0], [-9, -34], [9, -34], [6, 0]); for (const x of [-30, 30]) symbol(q, s, x, -11, 7); if (r === 4) P("#fff", [-26, -30], [0, -42], [26, -30], [0, -20]);
+  if (r === 3) { C("#a8641f", 0, -52, 21, 23); q.fillStyle = "#a8641f"; q.fillRect(-21, -52, 42, 24); } C("#ffdcbc", 0, -52, 14.5, 17); C("#20283f", -5, -54, 1.7); C("#20283f", 5, -54, 1.7);
+  if (r === 4) { C("#7a6a5c", 0, -41, 12, 10); C("#ffdcbc", 0, -47, 7, 4); C("#b3202e", 0, -43, 4, 1.6); } else { C("#c4202f", 0, -44, 3.8, 1.7); if (r === 3) { C("#f2a39a", -9, -48, 2.6); C("#f2a39a", 9, -48, 2.6); } }
+  if (r === 7) { C("#8a5a2b", -13, -52, 4, 10); C("#8a5a2b", 13, -52, 4, 10); P(coat, [-19, -62], [-15, -78], [12, -80], [20, -62]); q.fillStyle = "#fff"; q.fillRect(-20, -65, 41, 5); q.strokeStyle = "#ffc93c"; q.lineWidth = 3; q.beginPath(); q.moveTo(14, -66); q.quadraticCurveTo(30, -76, 27, -90); q.stroke(); }
+  else { const h = r === 4 ? 19 : 13; P("#ffc02e", [-16, -63], [-19, -63 - h], [-8, -70], [0, -66 - h], [8, -70], [19, -63 - h], [16, -63]); for (const x of [-10, 0, 10]) C(["#c4202f", "#2c4a86"][x ? 1 : 0], x, -66, 2); }
+}
+const TEN = [[0, 0], [1, 0], [0, 1.33], [1, 1.33], [0, 2.67], [1, 2.67], [0, 4], [1, 4]], SIX = [[0, 0], [1, 0], [0, 2], [1, 2], [0, 4], [1, 4]], FOUR = [[0, 0], [1, 0], [0, 4], [1, 4]], TWO = [[0.5, 0], [0.5, 4]], PIPS = [0, TWO, [...TWO, [0.5, 2]], FOUR, [...FOUR, [0.5, 2]], SIX, [...SIX, [0.5, 1]], [...SIX, [0.5, 1], [0.5, 3]], [...TEN, [0.5, 2]], [...TEN, [0.5, 0.67], [0.5, 3.33]]];
+function paintCards() {
+  const q = atlas.getContext("2d"), D = { ink: INKS, ranks: RANKS }; q.clearRect(0, 0, atlas.width, atlas.height); atlasOld = false; const plain = (x, y, c, e) => { q.save(); q.translate(x, y); q.beginPath(); q.roundRect(2, 2, CW - 4, CH - 4, 14); q.fillStyle = c; q.fill(); q.lineWidth = 2.5; q.strokeStyle = e; q.stroke(); };
+  for (let c = 0; c < 52; c++) {
+    const s = Math.floor(c / 13), r = c % 13; plain(r * CW, s * CH, "#fffdf6", "#8d93a8"); q.textAlign = "center"; const L = D.ranks[r];
+    for (const f of [0, 1]) { q.save(); if (f) { q.translate(CW, CH); q.rotate(Math.PI); } q.fillStyle = D.ink[s]; q.font = `bold ${L.length > 1 ? 40 : 46}px ${FONT}`; q.fillText(L, L.length > 1 ? 27 : 25, 47); symbol(q, s, 25, 70, 16); q.restore(); }
+    if (!r) symbol(q, s, CW / 2, CH / 2, 50); else if (PIPS[r]) for (const [a, b] of PIPS[r]) { q.save(); q.translate(62 + a * 36, 54 + b * 33); if (b > 2) q.rotate(Math.PI); symbol(q, s, 0, 0, 14); q.restore(); }
+    else for (const f of [0, 1]) { q.save(); q.translate(CW / 2, CH / 2); if (f) q.rotate(Math.PI); q.beginPath(); q.rect(-50, -92, 100, 92); q.clip(); figure(q, s, [7, 3, 4][r - 10]); q.restore(); }
+    q.restore();
+  }
+  plain(0, 4 * CH, "#a3202c", "#fff"); q.strokeStyle = "#ffd98a"; q.lineWidth = 3; q.beginPath(); q.roundRect(13, 13, CW - 26, CH - 26, 9); q.stroke(); // the back: a snowflake in a net
+  q.save(); q.clip(); q.lineWidth = 1.6; q.strokeStyle = "rgba(255,217,138,.45)"; for (let i = -12; i < 24; i++) { q.beginPath(); q.moveTo(i * 20, 0); q.lineTo(i * 20 + CH, CH); q.moveTo(i * 20, CH); q.lineTo(i * 20 + CH, 0); q.stroke(); } q.restore();
+  q.translate(CW / 2, CH / 2); q.fillStyle = "#a3202c"; q.beginPath(); q.arc(0, 0, 50, 0, TAU); q.fill(); q.strokeStyle = "#fff"; q.lineWidth = 6; q.lineCap = "round"; for (let i = 0; i < 6; i++) { q.rotate(TAU / 6); q.beginPath(); q.moveTo(0, 0); q.lineTo(0, -40); q.moveTo(0, -24); q.lineTo(-10, -35); q.moveTo(0, -24); q.lineTo(10, -35); q.stroke(); } q.restore();
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+const paper = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 uvk; uniform mat4 vp; out vec3 q; void main(){ q = uvk; gl_Position = vp * vec4(pos, 1.); }`,
+`in vec3 q; uniform sampler2D img; out vec4 o; void main(){ vec4 c = texture(img, q.xy, -.6); if (c.a < .3) discard; o = vec4(c.rgb * q.z, c.a); }`);
+const cvao = gl.createVertexArray(), cbuf = gl.createBuffer(); gl.bindVertexArray(cvao); gl.bindBuffer(gl.ARRAY_BUFFER, cbuf); [[0, 0], [1, 12]].forEach(([i, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, o); });
+let quads = []; const TOP = 40;
+function card3(c, x, y, z, yaw, lean, roll, w, shade = 1, thin = 1) { // c: -1 for the back. lean 0 lies flat, a quarter turn stands upright. roll turns it like a clock hand, thin squeezes it while it is turned over
+  const [cx, cy] = c < 0 ? [0, 4] : [c % 13, Math.floor(c / 13)], h = w * 1.5, sy = Math.sin(yaw), ky = Math.cos(yaw), sl = Math.sin(lean), kl = Math.cos(lean), sr = Math.sin(roll), kr = Math.cos(roll);
+  const at = (a, b) => { const p = a * w / 2 * thin, q = b * h / 2, U = p * kr + q * sr, v = q * kr - p * sr; return [x + U * ky - v * kl * sy, y + v * sl, z - U * sy - v * kl * ky, (cx + (a + 1) / 2) / 13, (cy + (1 - b) / 2) / 5, shade]; };
+  const A = at(-1, -1), B = at(1, -1), C = at(1, 1), D = at(-1, 1); quads.push(...A, ...B, ...C, ...A, ...C, ...D);
+}
+const SEAT = [[0, 62, 96], [-84, 66, -14], [0, 68, -70], [84, 66, -14]], SLOT = [[0, 24], [-36, 2], [0, -24], [36, 2]], BETS = [[0, 40], [-40, 31], [0, 0], [40, 31]], SHOE = [27, 52, -44];
+const ease = t => t * t * (3 - 2 * t), blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const chipMesh = CHIPC.map(c => make(m => { m.tube(0, 0, 0, 5, 5, 1.5, 18, c, 0.15); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; m.box(Math.cos(a) * 4.5, 0.05, Math.sin(a) * 4.5, 1.7, 1.55, 1.7, "#fff", 0.2); } m.tube(0, 1.5, 0, 2.7, 2.7, 0.12, 12, "#fff6dd", 0.3); }));
+const inChips = n => { const l = []; for (let i = 3; i >= 0; i--) while (n >= CHIPS[i] && l.length < 14) { l.push(i); n -= CHIPS[i]; } return l; };
+const stack = (n, x, z) => inChips(n).forEach((k, i) => put(chipMesh[k], model(x + (i * 5 % 3 - 1) * 0.35, TOP + 0.8 + i * 1.6, z + (i * 7 % 3 - 1) * 0.35, i * 0.7)));
+const spread = p => (seats[p].length > 1 ? [-15, 15] : [0]);
+function tableChips() { // the bets lie in front of the players, a win lies beside them
+  if (state === "title") { stack(180, 30, 18); stack(60, -32, 20); return; } if (phase === "bet" && chips) stack(chips, ...BETS[0]);
+  for (const p of players()) seats[p].forEach((h, k) => { const [x, z] = BETS[p], a = x + spread(p)[k] * 1.2, out = !h.res ? 0 : h.res.back; if (!h.res || out) stack(h.bet, a, z); if (out > h.bet) stack(out - h.bet, a + (a > 0 ? -11 : 11), z + 1); }); if (insured && (phase !== "over" || isNatural(bank()))) stack(insured, -22, 38);
+}
+const spotOf = (p, k, i, n) => { const [x, z] = SLOT[p], gap = p === BANK ? Math.min(15, 60 / n) : Math.min(8, 26 / n); return [x + (i - (n - 1) / 2) * gap + (p ? 0 : spread(p)[k]), TOP + 8.5 + i * 0.5, z]; };
+function tableCards() {
+  quads = [];
+  if (state === "title") [48, 39, 11, 23, 0].forEach((c, i) => card3(c, -24 + i * 12, TOP + 18 + (2 - Math.abs(i - 2)) * 1.5, 0, 0, 1.15, (i - 2) * 0.17, 22));
+  else for (const p of [BANK, 3, 1, 0]) seats[p].forEach((h, k) => h.cards.forEach((c, i) => {
+    const q = h.look[i], t = ease(q.t); if (!p && q.t >= 1) return; const n = Math.max(p === BANK ? 2 : 1, h.cards.length), to = p ? spotOf(p, k, i, n) : SEAT[0], [x, y, z] = blend(SHOE, to, t), w = (p === BANK ? 21 : 16) * (0.7 + 0.3 * t), thin = q.turn < 1 ? Math.abs(Math.cos(q.turn * Math.PI)) : 1; card3(q.turn < 0.5 || q.t < 0.5 ? -1 : c, x, y + Math.sin(t * Math.PI) * 9, z, 0, 0.42, (1 - t) * 3 + (i * 7 % 3 - 1) * 0.03 * t, w, 1, Math.max(0.03, thin));
+  }));
+  gl.useProgram(paper.p); gl.uniformMatrix4fv(paper.vp, false, shownVP); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(paper.img, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(cvao); gl.bindBuffer(gl.ARRAY_BUFFER, cbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quads), gl.DYNAMIC_DRAW); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.TRIANGLES, 0, quads.length / 6); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); // cards on the table lie on top of everything, the last one uppermost, so nothing cuts into them
+}
+
+/* ---------- the market square of Stendal. The table stands in the middle, the picture is taken from +z ---------- */
+const TREE = [-122, -78], WHEEL_AT = [338, -330], steamAt = [[-262, 84, -118]];
+const square = make(m => {
+  const far = 2600; m.quad([-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far], "#b4c5e8");
+  for (let r = 0; r < 9; r++) for (let k = 0; k < 40; k++) { const p = (q, s) => [Math.cos(s / 40 * TAU) * q, 0.3, Math.sin(s / 40 * TAU) * q], a = 22 + r * 18; if (!r) m.tri([0, 0.3, 0], p(a, k), p(a, k + 1), "#8e9fc6"); else m.quad(p(a - 18, k), p(a - 18, k + 1), p(a, k + 1), p(a, k), ["#8e9fc6", "#8899c1", "#95a6cc"][(k + r * 2) % 3]); } // cobbles
+  // the table with green cloth, and three guests at it
+  m.tube(0, 0, 0, 26, 20, 4, 12, "#6b4027"); m.tube(0, 4, 0, 8, 10, TOP - 10, 10, "#7a4a2b"); m.tube(0, TOP - 7, 0, 64, 66, 5, 40, "#6b4027"); m.tube(0, TOP - 2, 0, 66, 65, 2.4, 40, "#8a5532"); m.tube(0, TOP + 0.1, 0, 58, 58, 0.7, 40, "#23754a", 0.12); for (let i = 0; i < 12; i++) bulb(Math.cos(i / 12 * TAU) * 66, TOP - 5, Math.sin(i / 12 * TAU) * 66, LIGHTS[i % 4], 8);
+  m.box(SHOE[0], TOP + 0.6, SHOE[2], 15, 8, 18, "#4a2f20", 0, "#6b4634"); m.box(SHOE[0], TOP + 2, SHOE[2] + 9, 11, 5, 1.4, "#f7f3e6", 0.3);
+  for (const [x, z, a] of [[-108, -30, 0.85], [0, -98, 0], [108, -30, -0.85]]) m.at(x, 0, z, -a, q => { // face to +z
+    const red = !x, wood = x > 0, coat = red ? "#c42f3a" : wood ? "#6e4a30" : "#a9b2c6", trim = red ? "#fff" : wood ? "#d9c3a0" : "#7d879f"; q.box(0, 0, -13, 34, 66, 4, "#6b4027"); q.box(0, 18, 0, 34, 4, 28, "#7a4a2b"); q.tube(0, 20, 0, 17, 11, 42, 12, coat); q.tube(0, 20, 0, 18, 18, 6, 12, trim); q.box(0, 36, 0, 28, 4, 25, red ? "#1d2340" : "#6b4027"); q.box(0, 35.5, 13, 6, 5, 2, "#ffc93c");
+    for (const s of [-1, 1]) { q.beam([s * 11, 56, 0], [s * 17, 44, 12], 8, coat); q.beam([s * 17, 44, 12], [s * 8, 51, 23], 7, coat); q.ball(s * 7, 52, 24, 4, red ? "#2f7a3f" : wood ? "#4a3222" : "#8a93a8"); }
+    q.ball(0, 71, 0, 10, red || wood ? "#ffd3b0" : "#c3cad9"); for (const s of [-1, 1]) q.ball(s * 3.6, 73, 8.8, 1.3, "#1d2340"); q.ball(0, 70, 10, 2, red || wood ? "#e8856a" : "#aab3c6");
+    if (red) { q.ball(0, 64, 5, 7.5, "#fff"); q.ball(0, 59, 6, 5, "#fff"); for (const s of [-1, 1]) q.ball(s * 3, 67.6, 9.4, 2.4, "#fff"); hat3(q, 0, 76, 0, 9); } else if (wood) { q.ball(0, 64, 4, 7.5, "#5a3a22"); q.ball(0, 58.5, 6, 5, "#5a3a22"); for (const s of [-1, 1]) q.ball(s * 3, 67.4, 9.2, 2.2, "#5a3a22"); q.tube(0, 60, -3, 13, 11.5, 14, 10, "#4f3423"); q.tube(0, 74, -2.4, 11.5, 0, 17, 10, "#4f3423"); q.tube(0, 75.4, -1, 11.6, 11.2, 2.6, 10, "#d9c3a0"); for (let k = -2; k < 3; k++) q.beam([-17 + k, 40, -8], [-24 + k * 3, 86, -12], 1.3, "#8a5a33"); } else { q.tube(0, 74, 0, 11, 10.4, 5, 12, "#8a93a8"); q.tube(0, 79, 0, 10.4, 4, 5, 12, "#9aa3b8"); q.box(0, 65, 9.5, 6, 1.6, 1.6, "#7d879f"); q.beam([17, 40, 10], [25, 96, 2], 2.4, "#dfe6f5"); q.beam([14, 56, 7], [25, 54, 10], 2, "#ffc93c"); }
+  });
+  // the stone Roland of Stendal behind the table, dressed for Christmas
+  m.at(160, 0, -96, -Math.PI / 2, q => roland3(q, 0, 0)); for (const s of [-1, 1]) for (const e of [-1, 1]) bulb(160 + s * 12, 6, -96 + e * 12, "#ffd98a", 26);
+  // the tree and the stalls of the Christmas market
+  pine3(m, ...TREE, 2.5); m.ball(TREE[0], 113, TREE[1], 4, "#ffd166", 1); bulb(TREE[0], 113, TREE[1], "#ffd166", 55); for (let i = 0; i < 56; i++) { const q = i / 56, a = i * 2.4, r = (1 - q) * 34 + 2; bulb(TREE[0] + Math.cos(a) * r, 18 + q * 86, TREE[1] + Math.sin(a) * r, LIGHTS[i % 4], 10); }
+  [[-205, -20], [-78, -128], [78, -128], [228, -84], [218, -18]].forEach(([x, z], i) => { const a = Math.atan2(-z, -x) - Math.PI / 2, q = m; q.at(x, 0, z, a, k => { k.box(0, 0, 0, 34, 10, 16, "#8a5532"); k.box(0, 10, -3, 30, 11, 8, "#ffcf7a", 0.95); for (const e of [-16, 16]) k.box(e, 0, 0, 2, 22, 18, "#6b4027"); const c = i % 2 ? "#f3f0e6" : "#d9434a"; k.quad([-19, 21, 12], [19, 21, 12], [19, 31, 0], [-19, 31, 0], c); k.quad([-19, 21, -12], [19, 21, -12], [19, 31, 0], [-19, 31, 0], SNOW); for (let n = 0; n < 5; n++) k.ball(-12 + n * 6, 12, 6, 2, LIGHTS[n % 4], 0.3); }); bulb(x, 17, z, "#ffb347", 34); });
+  // old town, churches, pub and town gate
+  ["#a8513f", "#c9785a", "#e8d5a9", "#8c4238", "#b5654d", "#6f8f6a", "#c98f3f", "#a8513f", "#d9b98c", "#8c4238", "#c9785a", "#e8d5a9", "#b5654d", "#7f86a8"].forEach((c, i) => house3(m, -182 + i * 28, -186 - (i * 7 % 5) * 2, 27, 56 + (i * 5 % 9), 34, c));
+  marien3(m, -205, -262); dom3(m, 236, -262); m.at(-370, 0, -330, 0.25, gate3, 1.2);
+  m.at(-279, 0, -118, 0.5, q => kneipe3(q, { c: "#a8513f" })); m.at(290, 0, -120, -0.5, q => kneipe3(q, { c: "#c98f3f" }));
+  m.at(WHEEL_AT[0], 0, WHEEL_AT[1], 0, q => { for (const z of [-9, 9]) for (const x of [-26, 26]) q.beam([x, 0, z * 1.5], [0, WHEEL.y, z], 4, "#eef2fb"); q.beam([0, WHEEL.y, -10], [0, WHEEL.y, 10], 6, "#c42f3a"); });
+  // light strings across the square
+  for (const [a, b] of [[[-160, 62, -70], [-250, 58, 60]], [[165, 62, -70], [250, 58, 60]], [[-160, 62, -152], [0, 74, -152]], [[0, 74, -152], [165, 62, -152]]]) { const p = t => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t - (k === 1 ? Math.sin(t * Math.PI) * 12 : 0)); for (const e of [a, b]) m.tube(e[0], 0, e[2], 1.6, 1.2, e[1], 6, "#6b4a36"); for (let k = 0; k < 10; k++) { m.beam(p(k / 10), p((k + 1) / 10), 0.6, "#2b3557"); const q = p((k + 0.5) / 10); bulb(q[0], q[1] - 1.4, q[2], LIGHTS[k % 4], 13); } }
+  // snowmen watch the game
+  [[-128, 74], [-126, 44], [-150, 8], [128, 74], [132, 40], [156, 6], [172, 40], [-172, 46]].forEach(([x, z], i) => m.at(x, 0, z, Math.atan2(-z - 20, -x), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.beam([4, 27, 0], [9, 26.6, 0], 1.3, "#f08a3c"); for (const s of [-1, 1]) { q.box(3.7, 28.4, s * 1.6, 1, 1.1, 1.1, "#1d2340"); q.beam([0, 19, s * 5], [2, 26 + i % 3 * 2, s * 12], 1, "#5c4033"); } hat3(q, 0, 29.6, 0, 3.8); }));
+  // woods and a lit skyline beyond
+  for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
+  for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
+});
+const FLOCK = GEESE.map((q, i) => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+
+function scene(cam) {
+  gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const vp = camera(cam.eye, cam.to, cam.fov, W / H2, cam.up), [ex, ey, ez] = cam.eye; shownVP = vp;
+  gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.vp, false, vp); gl.uniform3f(solid.cam, ex, ey, ez); gl.uniform3f(solid.fog, ...FOG); gl.uniform1f(solid.alpha, 1); gl.uniform1f(solid.fogK, 0);
+  gl.depthMask(false); put(skyMesh, model(ex, ey, ez, -1.2, 0, 2000)); gl.depthMask(true); gl.uniform1f(solid.fogK, 0.00085); put(square, ID);
+  put(wheelMesh, model(WHEEL_AT[0], WHEEL.y, WHEEL_AT[1], 0, time * 0.2)); for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10; put(cabins[i % 4], model(WHEEL_AT[0] + Math.cos(a) * WHEEL.r, WHEEL.y + Math.sin(a) * WHEEL.r, WHEEL_AT[1])); }
+  for (const b of FLOCK) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gooseMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
+  tableChips(); tableCards(); gl.enable(gl.BLEND); gl.depthMask(false);
+  gl.blendFunc(gl.ONE, gl.ONE); const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
+  for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
+  for (const b of bits) add(b.x, b.y, b.z, b.c, Math.min(1, b.t * 1.6), 6);
+  steamAt.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
+  const wrap = (q, o, l) => o - l / 2 + (((q - o) % l) + l) % l; for (const [x, y, z, s] of snow) { const sz = wrap(z, ez - 190, 400); add(wrap(x + Math.sin(time + y) * 6, ex, 400), wrap(y - time * (14 + s * 14), ey, 200), sz, [1, 1, 1], 0.6, s); }
+  gl.useProgram(spark.p); gl.uniformMatrix4fv(spark.vp, false, vp); gl.uniform1f(spark.px, view.height / Math.tan(cam.fov / 2) / 2);
+  gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, p.length / 7); gl.disable(gl.BLEND); gl.depthMask(true);
+}
+let cam = null, lastDraw = 0;
+function look() {
+  const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.6, want = state === "title" ? { eye: [Math.cos(a) * 250, 112, Math.sin(a) * 250], to: [0, 70, -20], fov: 0.95, up: 0 } : { eye: [Math.sin(time * 0.3) * 4, 178, 186], to: [0, 47, -14], fov: 2 * Math.atan(look3.view / 466), up: look3.mid }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
+  if (!cam || moved) cam = want; moved = false; const k = 1 - Math.exp(-dt * (state === "title" ? 2 : 4)), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov), up: mix(cam.up, want.up) }; return cam;
+}
+function draw() { if (atlasOld) paintCards(); gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
+
+/* ---------- menus and head-up display ---------- */
+const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = "#c42f3a", GOLD = "#ffc93c", coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
+function button(s, x, y, w, h, c, act, size = 19, ink = "#fff", key = "") { // key: the key that does the same, shown when there is a keyboard
+  rr(x, y, w, h, Math.min(12, h / 4), c); g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (w - 12) / g.measureText(s).width); text(s, x + w / 2, y + h / 2 + size * f * 0.36, size * f, ink); buttons.push({ x, y, w, h, act, key });
+}
+const tagged = (s, k) => keyed() ? `${k}: ${s}` : s;
+function lines(s, x, y, w, size, step, c = INK, al = "center", wt = "bold", show = true) { // breaks a sentence into lines
+  let row = ""; const out = () => { if (show) text(row, x, y, size, c, al, wt); y += step; }; g.font = `${wt} ${size}px ${FONT}`; for (const q of s.split(" ")) { if (row && g.measureText(row + " " + q).width > w) { out(); row = q; } else row += (row ? " " : "") + q; } out(); return y;
+}
+function snowman(x, y, r) { dot(x, y, r, GREEN); dot(x, y + r * 0.42, r * 0.5, "#fff"); dot(x, y - r * 0.2, r * 0.38, "#fff"); box(x - r * 0.36, y - r * 0.6, r * 0.72, r * 0.14, "#1d2340"); box(x - r * 0.22, y - r * 0.92, r * 0.44, r * 0.36, "#1d2340"); for (const s of [-1, 1]) dot(x + s * r * 0.13, y - r * 0.26, r * 0.06, "#1d2340"); g.fillStyle = "#f08a3c"; g.beginPath(); g.moveTo(x, y - r * 0.18); g.lineTo(x + r * 0.42, y - r * 0.1); g.lineTo(x, y - r * 0.06); g.fill(); }
+function picture(c, x, y, w) { const [a, b] = c < 0 ? [0, 4] : [c % 13, Math.floor(c / 13)]; g.drawImage(atlas, a * CW, b * CH, CW, CH, x, y, w, w * 1.5); }
+const verb = () => { // one line that says what is going on
+  if (phase === "bet") return money[0] < 10 ? "Kein Geld mehr" : chips ? `Dein Einsatz: ${taler(chips)}` : "Wie viel setzt du?"; if (phase === "deal") return "Nikolaus gibt die Karten"; if (phase === "insure") return "Versicherung?"; if (phase === "over") return result.win > 0 ? `Gewonnen: ${taler(signed(result.win))}` : result.win ? `Verloren: ${taler(signed(result.win))}` : "Unentschieden: Einsatz zurück";
+  if (phase === "bank") return `Nikolaus hat ${showing().n}`; if (!turn) return ""; return turn.p ? `${NAMES[turn.p]} ist dran` : seats[0].length > 1 ? `Du bist dran: ${turn.h === seats[0][0] ? "linke" : "rechte"} Hand` : "Du bist dran";
+};
+const sumText = h => { const s = sumOf(h.cards); return isNatural(h) ? "Blackjack" : s.n > 21 ? `${s.n}: überkauft` : s.soft && s.n < 21 ? `${s.n - 10} oder ${s.n}` : String(s.n); };
+function plate(p, x, y, w, h, size) { // name, bet and money of a player
+  const on = phase === "play" ? turn && turn.p === p : phase === "bank" ? p === BANK : phase === "bet" && !p, l = seats[p], put2 = l.reduce((s, q) => s + q.bet, 0) || (!p && phase === "bet" ? chips : 0), role = p === BANK ? "Bank" : put2 ? `Einsatz ${put2}` : "Taler"; rr(x, y, w, h, 10, on ? "#ffd98a" : "rgba(255,250,240,.9)"); rr(x, y, 8, h, 4, TINT[p]);
+  const v = p === BANK ? "" : String(money[p]); g.font = `bold ${size}px ${FONT}`; const n = v ? g.measureText(v).width + 26 : 20, z = size * Math.min(1, (w - n - 6) / g.measureText(NAMES[p]).width); text(NAMES[p], x + 15, y + h * 0.47, z, INK, "left"); text(role, x + 15, y + h * 0.86, size * 0.74, FAINT, "left", "normal"); if (v) text(v, x + w - 7, y + h * 0.48, size, INK, "right");
+}
+const facts = () => { const t = oddsNow(); if (tut) return `Schritt ${tut.i + 1} von ${TUT.length}`; if (!t || !t.o) return `Noch ${shoe.length} Karten im Schlitten`; const s = sumOf(turn.h.cards); return `Überkauft: du ${percent(t.o.bust(s.n, s.soft))}, Bank ${percent(t.o.bank[22])}`; };
+function fitted(s, x, y, w, size, c = FAINT, wt = "normal") { g.font = `${wt} ${size}px ${FONT}`; text(s, x, y, size * Math.min(1, w / g.measureText(s).width), c, "center", wt); }
+const contract = () => tut ? "Anleitung" : rounds || phase !== "bet" ? `Runde ${rounds + (phase === "bet" ? 1 : 0)}` : "Runde 1";
+function title() {
+  const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", w = tall ? 560 : flat ? 760 : 620, h = tall ? 740 : flat ? 426 : 560, x = (W - w) / 2, y = tall ? Math.max(top + 10, (H2 - bottom - h) / 2) : (H2 - h) / 2, m = W / 2, in3 = w - 60, big = tall ? 25 : flat ? 21 : 18;
+  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("Blackjack 3D", m, y + (flat ? 56 : 80), flat ? 48 : tall ? 58 : 60, "#b3202e"); if (!tall) [3, 2, 1, 0].forEach((s, i) => symbol(g, s, m + (i < 2 ? -1 : 1) * (i % 3 ? 214 : 258), y + (flat ? 40 : 58), 18)); text("Kartenrunde auf dem Marktplatz von Stendal", m, y + (flat ? 84 : 114), flat ? 17 : tall ? 22 : 19, INK, "center", "italic");
+  let q = lines("Komm näher an 21 als Nikolaus, aber nicht darüber. Gespielt wird mit Spielgeld, echtes Geld gibt es hier nicht.", m, y + (flat ? 110 : tall ? 156 : 146), in3, tall ? 22 : 17, tall ? 29 : 23, INK, "center", "normal");
+  const row = (name, names, on, set, a, b, w2, bh) => { text(name, a, b + 4, tall ? 20 : 16, FAINT, "left", "normal"); const bw = (w2 - 10) / 2; names.forEach((n, i) => button(n, a + i * (bw + 10), b + 13, bw, bh, on === i ? INK : "#e6e2d8", () => set(i), big, on === i ? "#fff" : FAINT)); }, guest2 = ["Mitspieler: Roland und Ruprecht", ["Mit", "Ohne"], guests ? 0 : 1, setGuests], assist2 = ["Assistent", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }];
+  if (flat) { const k = (w - 80) / 2; row(...guest2, x + 30, q + 8, k, 52); row(...assist2, x + 50 + k, q + 8, k, 52); q += 88; } else { const bh = tall ? 66 : 40; q += tall ? 14 : 6; row(...guest2, x + 30, q, in3, bh); q += bh + (tall ? 48 : 40); row(...assist2, x + 30, q, in3, bh); q += bh + (tall ? 34 : 28); }
+  const bw = flat ? (in3 - 14) / 2 : in3, bh = tall ? 84 : flat ? 74 : 54, fresh = !taught, a = [tagged("Anleitung", "A"), startTutorial, GREEN, "a"], b = [tagged("Spielen", "Enter"), startGame, RED, "enter"]; [b, a].forEach(([n, f, c, key], i) => { const u = x + 30 + (flat ? i * (bw + 14) : 0), v = q + (flat ? 0 : i * (bh + 14)); if (fresh && key === "a") rr(u - 5, v - 5, bw + 10, bh + 10, 16, GOLD); button(n, u, v, bw, bh, c, f, tall ? 33 : flat ? 28 : 23, "#fff", key); }); q += flat ? bh + 26 : bh * 2 + (tall ? 50 : 38);
+  text(fresh ? "Neu hier? Die Anleitung dauert nur ein paar Minuten." : `Du hast ${taler(purse)}.`, m, q, tall ? 21 : 16, FAINT, "center", "normal"); if (keyed()) text("H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 14, 14, FAINT, "center", "normal");
+}
+function pausePanel() {
+  box(0, 0, W, H2, "rgba(24,34,70,.55)"); const big3 = look3.kind !== "wide", w = big3 ? Math.min(540, W - 40) : 420, bh = look3.kind === "flat" ? 66 : big3 ? 78 : 54, h = bh * 4 + 134, x = (W - w) / 2, y = (H2 - h) / 2, half = (w - 60) / 2, s = big3 ? 26 : 20; rr(x, y, w, h, 18, CREAM); text("Pause", W / 2, y + 56, 40, "#b3202e"); const c = on => on ? INK : "#6f7b9c";
+  button("Weiter", x + 24, y + 76, w - 48, bh, GREEN, togglePause, s, "#fff", "enter"); button(muted ? "Ton: aus" : "Ton: an", x + 24, y + 88 + bh, half, bh, c(!muted), () => { muted = !muted; }, s); button(musicOn ? "Musik: an" : "Musik: aus", x + 36 + half, y + 88 + bh, half, bh, c(musicOn), () => { musicOn = !musicOn; }, s);
+  button(tut ? "Anleitung von vorn" : "Anleitung", x + 24, y + 100 + bh * 2, w - 48, bh, INK, startTutorial, s); button("Zum Menü", x + 24, y + 112 + bh * 3, w - 48, bh, RED, menu, s);
+}
+function handSpots() { // your cards at the bottom, two groups after a split
+  const { kind, side, handTop } = look3, cw = kind === "flat" ? 100 : kind === "tall" ? 122 : 124, n = seats[0].length, room = kind === "wide" ? Math.min(900, W - 60) : W - 2 * side - 20, part = room / Math.max(1, n); return seats[0].map((h, k) => { const l = h.cards.filter((_, i) => h.look[i].t >= 1), gap = l.length > 1 ? Math.min(cw * 0.62, (part - 24 - cw) / (l.length - 1)) : 0, mid = (W - room) / 2 + part * (k + 0.5), x0 = mid - (gap * (l.length - 1) + cw) / 2; return { h, mid, part, cards: l.map((c, i) => ({ c, x: x0 + i * gap, y: handTop, w: cw, h: cw * 1.5, see: i < l.length - 1 ? gap : cw })) }; });
+}
+function pill(s, cx, y, h, size, c, ink = "#fff", max = 600) { g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (max - 30) / g.measureText(s).width), w = g.measureText(s).width * f + 30; const x = clamp(cx - w / 2, 4, W - 4 - w); rr(x, y, w, h, h / 2, c); text(s, x + w / 2, y + h * 0.7, size * f, ink); return w; }
+const colorOf = h => (h.res ? h.res.win > 0 ? GREEN : h.res.win ? RED : "#4b5a80" : sumOf(h.cards).n > 21 ? RED : "rgba(28,39,71,.88)");
+function hand() {
+  const tall = look3.kind === "tall"; for (const { h, mid, part, cards } of handSpots()) { if (!cards.length) continue; const on = phase === "play" && turn && turn.h === h && seats[0].length > 1, a = cards[0], z = cards[cards.length - 1]; if (on) rr(a.x - 6, a.y - 6, z.x + z.w - a.x + 12, a.h + 12, 16, GOLD); for (const q of cards) picture(q.c, q.x, q.y, q.w); if (phase === "play" && !on && seats[0].length > 1 && !turn?.p) { g.globalAlpha = 0.3; rr(a.x, a.y, z.x + z.w - a.x, a.h, 10, "#2b3557"); g.globalAlpha = 1; }
+    if (cards.length === h.cards.length) pill(h.res ? `${sumText(h)}   ${h.res.win ? signed(h.res.win) : "±0"}` : sumText(h), mid, a.y + a.h - 46, 38, tall ? 25 : 23, colorOf(h), "#fff", part - 6); }
+}
+function sums() { // the sums of the others, right at their cards
+  for (const p of [BANK, 1, 3]) for (const h of seats[p]) { if (!h.cards.length || h.look[0].t < 1) continue; const s = p === BANK ? hidden() ? String(showing().n === 11 ? "Ass" : showing().n) : sumText(h) : look3.kind === "flat" ? String(sumOf(h.cards).n) : sumText(h), q = project(SLOT[p][0], TOP + 2, SLOT[p][1] + 13); pill(h.res ? `${s}  ${h.res.win ? signed(h.res.win) : "±0"}` : s, q.x, q.y - 6, look3.kind === "tall" ? 32 : 28, look3.kind === "tall" ? 21 : 18, colorOf(h)); }
+}
+function chip(i, x, y, r, on) { // a chip as a round button
+  const v = CHIPS[i]; if (!on) g.globalAlpha = 0.4; dot(x, y, r, CHIPC[i]); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, r, a - 0.17, a + 0.17); g.arc(x, y, r * 0.78, a + 0.17, a - 0.17, true); g.fill(); } dot(x, y, r * 0.64, "#fff6dd"); text(String(v), x, y + r * 0.22, r * 0.62, CHIPC[i]); g.globalAlpha = 1; buttons.push({ x: x - r, y: y - r, w: r * 2, h: r * 2, act: () => act("chip", v), key: String(i + 1) });
+}
+const wanted = (a, v) => tut && step().w === a && (!step().v || step().v === v), glow = (x, y, w, h, r = 16) => { const k = 5 + Math.sin(time * 6) * 2.5 + (nudge > 0 ? 5 : 0); rr(x - k, y - k, w + 2 * k, h + 2 * k, r, GOLD); };
+function key3(name, k, a, x, y, w, h, c, size, note) { // a move, with what it brings on average
+  const off = tut && !wanted(a), t = oddsNow(), best = t && t.list ? t.list[0].a === a : t && t.ten !== undefined ? (t.ten > 1 / 3 ? "yes" : "no") === a : false; if (wanted(a)) glow(x, y, w, h); else if (best) rr(x - 5, y - 5, w + 10, h + 10, 16, GOLD); g.globalAlpha = off ? 0.4 : 1; const q = t && t.list && t.list.find(z => z.a === a), s = note || (q ? `Ø ${signed(Math.round(q.r[0] * turn.h.bet * (turn.h.dbl ? 0.5 : 1)))}` : ""); button(s ? "" : tagged(name, k), x, y, w, h, c, () => act(a), size, "#fff", k.toLowerCase()); if (s) { fitted(tagged(name, k), x + w / 2, y + h * 0.48, w - 10, size, "#fff", "bold"); fitted(s, x + w / 2, y + h * 0.82, w - 10, Math.max(14, size * 0.68), "#fff"); } g.globalAlpha = 1;
+}
+function controls(x, y, w, h, size, two) { // everything you can press, in one row or in two
+  const gap = 12, col = { hit: GREEN, stand: RED, double: INK, split: INK }, keys = { hit: "K", stand: "S", double: "V", split: "T" }, cell = (i, n) => { const c = two ? 2 : n, r = Math.ceil(n / c), wide2 = two && n % 2 && i === n - 1, bw = (w - gap * (c - 1)) / c, bh = (h - gap * (r - 1)) / r; return [x + i % c * (bw + gap), y + Math.floor(i / c) * (bh + gap), wide2 ? w : bw, Math.min(bh, two ? 84 : 200)]; };
+  if (phase === "play" && mine()) choices().forEach((a, i, l) => key3(MOVES[a], keys[a], a, ...cell(i, l.length), col[a], size));
+  else if (phase === "insure" && mine()) { const c = Math.min(h, 84); key3("Nein", "X", "no", x, y + h - c, (w - gap) / 2, c, RED, size); key3("Ja, versichern", "J", "yes", x + (w + gap) / 2, y + h - c, (w - gap) / 2, c, GREEN, size, `kostet ${bet / 2}`); }
+  else if (phase === "bet") {
+    if (money[0] < 10) { button(tagged(`Neue ${START} Taler`, "Enter"), x, y + h - Math.min(h, 84), w, Math.min(h, 84), GREEN, () => act("fresh"), size, "#fff", "enter"); return; }
+    const r = two ? Math.min(44, h / 4 + 4) : h / 2, cx = i => two ? x + w * (i + 0.5) / 4 : x + r + i * (r * 2 + 14), cy = y + r; CHIPS.forEach((v, i) => { if (wanted("chip", v)) glow(cx(i) - r, cy - r, r * 2, r * 2, r + 4); chip(i, cx(i), cy, r, tut ? wanted("chip", v) : chips + v <= money[0]); });
+    const a = two ? x : cx(3) + r + 18, b = two ? y + r * 2 + 12 : y, bw = x + w - a, bh = two ? h - r * 2 - 12 : h, on = chips >= 10 && !(tut && !wanted("deal")); if (!tut) button("Leeren", a, b, bw * 0.34, bh, "#6f7b9c", () => act("clear"), size, "#fff", "backspace"); if (wanted("deal")) glow(a + (tut ? 0 : bw * 0.34 + gap), b, tut ? bw : bw * 0.66 - gap, bh); g.globalAlpha = on ? 1 : 0.4; button(tagged("Geben", "Enter"), a + (tut ? 0 : bw * 0.34 + gap), b, tut ? bw : bw * 0.66 - gap, bh, GREEN, () => act("deal"), size, "#fff", "enter"); g.globalAlpha = 1;
+  } else if (phase === "over") { const c = Math.min(h, 88), b = y + h - c; if (tut) { glow(x, b, w, c); button(tagged("Weiter", "Enter"), x, b, w, c, GREEN, () => act("next"), size, "#fff", "enter"); } else { const same = Math.min(bet, Math.floor(money[0] / 10) * 10); if (same >= 10) button(tagged(`Nochmal ${same}`, "Enter"), x, b, w * 0.55 - 6, c, GREEN, () => act("again"), size, "#fff", "enter"); button(tagged(same < 10 ? "Weiter" : "Neuer Einsatz", "X"), same >= 10 ? x + w * 0.55 + 6 : x, b, same >= 10 ? w * 0.45 - 6 : w, c, INK, () => act("next"), size, "#fff", "x"); } }
+}
+function lesson() { // a page of the tutorial
+  const s = step(), { kind, top, bottom } = look3, tall = kind === "tall", flat = kind === "flat", w = tall ? 572 : flat ? Math.min(W - 30, 860) : 780, h = tall ? (s.show ? 900 : 780) : flat ? 436 : 560, hh = Math.min(h, H2 - top - bottom - 20), x = (W - w) / 2, y = top + (H2 - top - bottom - hh) / 2, m = W / 2, bh = tall ? 84 : flat ? 58 : 56; box(0, 0, W, H2, "rgba(24,34,70,.4)"); rr(x, y, w, hh, 18, CREAM);
+  snowman(x + (flat ? 40 : 50), y + (flat ? 38 : 48), flat ? 26 : 34); fitted(s.title, tall ? m + 34 : m, y + (flat ? 48 : 62), w - 130, flat ? 34 : 40, "#b3202e", "bold"); let q = lines(s.s, m, y + (flat ? 82 : tall ? 118 : 106), w - (tall ? 44 : 70), tall ? 24 : flat ? 18 : 20, tall ? 32 : flat ? 24 : 27, INK, "center", "normal"); const end = y + hh - bh - 18, room = end - q;
+  if (s.show) { const n = s.show.length, cols = tall ? 1 : n; s.show.forEach(([l, name], i) => { const cw = tall ? Math.min(100, (room / n - 18) / 1.5) : Math.min(flat ? 92 : 116, (room - 50) / 1.5), gap = cw * 0.55, tw = gap * (l.length - 1) + cw; if (tall) { const b = q + i * room / n; l.forEach((c, k) => picture(card(c), x + 140 - tw / 2 + k * gap, b, cw)); lines(name, x + 270, b + cw * 0.85, w - 290, 25, 31, INK, "left"); } else { const c0 = x + w * (i + 0.5) / cols, b = q + (room - cw * 1.5 - 34) / 2 - 6; l.forEach((c, k) => picture(card(c), c0 - tw / 2 + k * gap, b, cw)); fitted(name, c0, b + cw * 1.5 + 28, w / cols - 14, flat ? 18 : 20, INK, "bold"); } }); }
+  if (s.rules) { const st = Math.min(tall ? 74 : 40, room / s.rules.length); s.rules.forEach((t, i) => { const b = q + 6 + i * st; dot(x + 40, b + 10, 6, GREEN); lines(t, x + 58, b + 17, w - 80, tall ? 23 : flat ? 18 : 20, 28, INK, "left"); }); }
+  button(tagged(s.end ? "Jetzt spielen" : "Weiter", "Enter"), x + 24, y + hh - bh - 16, (w - 60) * 0.68, bh, GREEN, () => act("next"), tall ? 30 : 23, "#fff", "enter"); button(s.end ? "Zum Menü" : "Überspringen", x + 36 + (w - 60) * 0.68, y + hh - bh - 16, (w - 60) * 0.32, bh, "#6f7b9c", () => endTutorial(false), tall ? 22 : 18);
+}
+function talk(x, y, w, room, slim) { // the words of the assistant, as large as the box allows. room: the height of the box
+  const s = advice(); if (!s) return; if (tut) rr(x - 4, y - 4, w + 8, room + 8, 15, GOLD); rr(x, y, w, room, 12, CREAM); const r = slim ? 0 : Math.min(26, room / 2 - 6), left = slim ? 0 : r * 2 + 10; if (left) snowman(x + r + 7, y + room / 2, r); let size = look3.kind === "tall" ? 24 : 20; const n = z => (lines(s, 0, 0, w - left - 22, z, 1, INK, "left", "bold", false)); while (size > 11 && n(size) * size * 1.24 > room - 10) size -= 0.5; const st = size * 1.24, k = n(size); lines(s, x + left + 11, y + room / 2 - k * st / 2 + size * 0.95, w - left - 22, size, st, INK, "left");
+}
+function ui() {
+  buttons = []; if (state === "title") { title(); return; }
+  const { kind, top, side, handTop } = look3, wide = kind === "wide", tall = kind === "tall", sees = (help || tut) && mine() && phase !== "panel" && (tut || phase !== "over"), tipsC = help ? GREEN : INK, small = facts(), list = guests && !tut ? [0, 1, 2, 3] : [0, 2];
+  if (phase !== "panel") sums(); const said = []; for (const p of [2, 1, 3]) { const b = bubbles[p]; if (!b || tut && kind === "flat") continue; const at = project(SEAT[p][0] * 1.28, p === 2 ? 92 : 104, p === 2 ? -98 : -30), s = wide ? 25 : tall ? 27 : 21; g.font = `bold ${s}px ${FONT}`; const w = g.measureText(b.s).width + 30, lo = kind === "flat" ? side + 206 : 8, off = p === 2 ? w / 2 + (tall ? 44 : 50) : kind === "flat" ? (p === 1 ? -1 : 1) * (w / 2 - 20) : 0, x = clamp(at.x + off - w / 2, lo, W - lo - w), y0 = Math.max(tall ? top + 190 : kind === "flat" ? 46 : 114, at.y - 46), y = said.some(q => x < q.x + q.w + 14 && q.x < x + w + 14 && Math.abs(q.y - y0) < 50) ? y0 + 56 : y0, z = Math.min(1, b.age * 8); said.push({ x, y, w }); g.globalAlpha = z * Math.min(1, (b.t - b.age) * 4); g.fillStyle = "#fff"; g.beginPath(); if (p === 2) { g.moveTo(x + 4, y + 14); g.lineTo(x + 4, y + 32); g.lineTo(x - 14, y + 26); } else { const c = clamp(at.x, x + 20, x + w - 20); g.moveTo(c - 9, y + 40); g.lineTo(c + 9, y + 40); g.lineTo(c, y + 58); } g.fill(); rr(x, y, w, 46, 14, "#fff"); text(b.s, x + w / 2, y + 32, s, TINT[p]); g.globalAlpha = 1; }
+  hand(); const leave = (x, y, w, h, s) => { if (tut) button("Beenden", x, y, w, h, "#6f7b9c", () => endTutorial(false), s); else button(kind === "wide" ? tagged("Assistent", "H") : "Hilfe", x, y, w, h, tipsC, toggleHelp, s, "#fff", "h"); }, vc = phase === "over" ? result.win > 0 ? GREEN : result.win ? RED : "#4b5a80" : "rgba(28,39,71,.78)";
+  if (wide) {
+    list.forEach((p, i) => plate(p, 12 + i * 170, 8, 162, 50, 19)); const x = 12 + list.length * 170 + 8, w = Math.min(400, W - x - 142); rr(W - 142 - w, 8, w, 50, 10, "rgba(255,250,240,.9)"); fitted(contract(), W - 142 - w / 2, 29, w - 16, 18, INK, "bold"); fitted(small, W - 142 - w / 2, 49, w - 14, 14); button(tagged("Pause", "P"), W - 130, 8, 118, 50, INK, togglePause, 19);
+    const y = handTop - 84; if (phase !== "panel") { pill(verb(), W / 2, 66, phase === "over" ? 48 : 40, phase === "over" ? 29 : 23, vc); leave(14, y + 8, 156, 52, 19); controls(W / 2 - 330, y - 84, 660, 70, 21); } if (sees) talk(W / 2 - 410, y, 820, 70);
+  } else if (tall) {
+    const pw = (W - 12 - 5 * (list.length - 1)) / list.length; list.forEach((p, i) => plate(p, 6 + i * (pw + 5), top + 8, pw, 62, 20)); rr(6, top + 78, 430, 50, 10, "rgba(255,250,240,.9)"); fitted(contract(), 221, top + 99, 410, 20, INK, "bold"); fitted(small, 221, top + 121, 414, 18); button("Pause", 446, top + 78, 146, 50, INK, togglePause, 23);
+    const y = handTop - 112; if (phase !== "panel") { pill(verb(), W / 2, top + 138, phase === "over" ? 52 : 42, phase === "over" ? 31 : 25, vc); leave(8, y, 92, 98, tut ? 19 : 24); controls(10, y - 178, W - 20, 164, 27, true); } if (sees) talk(110, y + 2, W - 120, 94);
+  } else {
+    const x = side + 8, w = 186, r = W - side - 8 - 140, ph = list.length > 2 ? 36 : 46; list.forEach((p, i) => plate(p, x, 6 + i * (ph + 3), w, ph, 16)); const b = 9 + list.length * (ph + 3); rr(x, b, w, 42, 9, "rgba(255,250,240,.9)"); fitted(contract(), x + w / 2, b + 18, w - 10, 17, INK, "bold"); fitted(small, x + w / 2, b + 35, w - 10, 14); button("Pause", r, 8, 140, 58, INK, togglePause, 23); leave(r, 74, 140, 58, 21);
+    const cx = x + w + 12, cw = r - cx - 12; if (phase !== "panel") { if (tut && sees) talk(cx, 6, cw, 74); else pill(verb(), cx + cw / 2, 8, phase === "over" ? 42 : 34, phase === "over" ? 26 : 21, vc, "#fff", cw); controls(cx, handTop - 72, cw, 62, 22); } if (sees && !tut) talk(x, b + 48, w, handTop - b - 54, true);
+  }
+  if (phase === "panel") { buttons = []; lesson(); } if (state === "pause") { buttons = []; pausePanel(); }
+}
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt); playMusic();
+  const shown = state + muted + musicOn; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; // a paused picture is drawn once
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

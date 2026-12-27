@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Doppelkopf 3D</title>
+<style>
+  html,body{margin:0;height:100%;overscroll-behavior:none;-webkit-touch-callout:none;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
+  canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="v" aria-hidden="true"></canvas>
+<canvas id="c" aria-label="Doppelkopf 3D auf dem Marktplatz von Stendal mit Roland, Ruprecht und Nikolaus, mit Assistent. Zum Starten Enter drücken."></canvas>
+<small>v1.0</small>
+<script>
+"use strict";
+const TAU = Math.PI * 2;
+const cv = document.getElementById("c");
+let g = cv.getContext("2d");
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
+
+/* ---------- sound ---------- */
+let ac = null, muted = false;
+function wakeAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} }
+function tone(f0, f1, dur, type, vol, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(a).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const bell = (f, d = 0, v = 0.08) => { tone(f, f, 0.9, "sine", v, d); tone(f * 2.76, f * 2.76, 0.4, "sine", v * 0.35, d); };
+const sfx = {
+  go: () => { bell(880); bell(1109, 0.12); }, tick: () => tone(520, 480, 0.04, "triangle", 0.03), no: () => tone(150, 90, 0.18, "square", 0.04), pass: () => tone(300, 210, 0.16, "triangle", 0.05),
+  card: () => { tone(1500, 240, 0.05, "triangle", 0.05); tone(170, 90, 0.06, "square", 0.018, 0.03); }, sweep: () => { for (let i = 0; i < 3; i++) tone(700 + i * 90, 260, 0.07, "triangle", 0.025, i * 0.045); }, // paper on cloth
+  lose: () => { bell(523); bell(494, 0.18); bell(440, 0.36); }, end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
+};
+
+/* ---------- music: "Morgen kommt der Weihnachtsmann" (a traditional tune) as a polka, scheduled a moment ahead, step by step ---------- */
+const CHORDS = { F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
+const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenths
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8],
+  ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8], ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8],
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8]
+];
+const CHORUS = VERSE.map(([ch, ...n]) => { const o = [ch]; for (let i = 0; i < n.length; i += 2) if (n[i + 1] === 4) o.push(n[i], 2, n[i], 1, n[i] + (i ? -2 : 2) + (n[i] + (i ? -2 : 2) === 71 || n[i] + (i ? -2 : 2) === 63 || n[i] + (i ? -2 : 2) === 68 ? 1 : 0), 1); else o.push(n[i], n[i + 1]); return o; }); // the same tune with quick steps in between
+const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
+const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+let bus = null, beat = 0, nextBeat = 0, musicOn = false; // N turns the music on and off
+function note(m, t, dur, type, vol, cents = 0) {
+  const o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + 0.025); a.gain.setValueAtTime(vol, t + dur * 0.7); a.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(a).connect(bus); o.start(t); o.stop(t + dur);
+}
+function playMusic() {
+  if (!ac || ac.state !== "running") return;
+  if (!bus) { bus = ac.createGain(); bus.gain.value = 0; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; bus.connect(f).connect(ac.destination); }
+  const on = musicOn && !muted && state !== "pause";
+  bus.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, on ? 0.06 : 0.03);
+  if (!on) return;
+  nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
+  while (nextBeat < ac.currentTime + 0.2) {
+    const len = 15 / 112, b = BEATS[beat % BEATS.length];
+    if (b.note) {
+      const dur = b.note[1] * len * 0.9; for (const d of [-7, 7]) note(b.note[0], nextBeat, dur, "sawtooth", 0.028, d); // two reeds, like an accordion
+      if (b.crew) for (const d of [-12, 12]) note(b.note[0] + d, nextBeat, dur, "triangle", 0.03, d); // everybody joins in the second time
+    }
+    if (b.i % 4 === 0) { note(b.ch[0] + (b.i ? 7 : 0), nextBeat, len * 3, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.12); } // bass and a stamping boot
+    else if (b.i % 4 === 2) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.028);
+    beat++; nextBeat += len;
+  }
+}
+
+/* ---------- the cards: suit * 8 + rank, every card exists twice. Suits: Karo, Herz, Pik, Kreuz. Ranks: 9 = 2, D = 3, K = 4, 10 = 5, A = 6, B = 7.
+   A hand is two 32 bit numbers: a holds each card once, b holds the second copies ---------- */
+const EYES = [0, 0, 0, 3, 4, 10, 11, 2], FOX = 6, DULLE = 13, OLD = 27, CHARLIE = 31, FLESHLESS = 6; // Karo-Ass, Herz-10, Kreuz-Dame, Kreuz-Bube
+const bit = c => 1 << c, eyes = c => EYES[c & 7], low = m => 31 - Math.clz32(m & -m);
+const count = m => { let n = 0; for (; m; m &= m - 1) n++; return n; }, cardsOf = m => { const a = []; for (; m; m &= m - 1) a.push(low(m)); return a; }, maskOf = a => a.reduce((m, c) => m | bit(c), 0);
+let nines = true, FULL = 0, SIZE = 12; function setPack(on) { nines = on; SIZE = on ? 12 : 10; FULL = maskOf([0, 1, 2, 3].flatMap(s => (on ? [2, 3, 4, 5, 6, 7] : [3, 4, 5, 6, 7]).map(r => s * 8 + r))); } setPack(true); // 48 cards, or 40 without the nines
+// games: 0 to 3 a suit is trump (0, Karo, is also the normal game), 4 only Damen, 5 only Buben, 6 no trump. For each: the class of a card (4 = trump), its strength, all cards of a class
+const PLAIN = [0, 0, 0, 2, 3, 4, 5, 1], isTrump = (g, c) => g < 4 ? (c & 7) === 3 || (c & 7) === 7 || c >> 3 === g || c === DULLE : g === 4 ? (c & 7) === 3 : g === 5 && (c & 7) === 7;
+const KIND = [0, 1, 2, 3, 4, 5, 6].map(g => Int8Array.from({ length: 32 }, (_, c) => isTrump(g, c) ? 4 : c >> 3));
+const POWER = [0, 1, 2, 3, 4, 5, 6].map(g => Int8Array.from({ length: 32 }, (_, c) => !isTrump(g, c) ? PLAIN[c & 7] : g < 4 && c === DULLE ? 40 : (c & 7) === 3 ? 30 + (c >> 3) : (c & 7) === 7 ? 20 + (c >> 3) : 10 + PLAIN[c & 7]));
+const ALL = KIND.map(k => [0, 1, 2, 3, 4].map(q => maskOf([...k.keys()].filter(c => (c & 7) > 1 && k[c] === q))));
+const beats = (g, a, b) => KIND[g][a] === KIND[g][b] ? POWER[g][a] > POWER[g][b] : KIND[g][a] === 4; // a comes later than b. Of two equal cards the first one wins
+const allowed = (g, hand, led) => led < 0 ? hand : hand & ALL[g][KIND[g][led]] || hand;
+const LIMIT = [0, 90, 60, 30, 0], sideOf = (re, p) => re >> p & 1;
+// calls: { said: [Kontra, Re], ab: [Kontra, Re] }, ab: 1 keine 90, 2 keine 60, 3 keine 30, 4 schwarz. extras: [Kontra, Re]
+function tally(E, T, calls, alone, extras, names) { // eyes and tricks of [Kontra, Re]. value: from the side of Re
+  const kept = x => calls.ab[x] === 4 ? !T[1 - x] : E[1 - x] < LIMIT[calls.ab[x]], wins = x => calls.ab[x] ? kept(x) : calls.ab[1 - x] ? !kept(1 - x) : E[x] >= ((x === 1) === (calls.said[0] && !calls.said[1]) ? 120 : 121), w = wins(1) ? 1 : wins(0) ? 0 : -1; let v = 0; const add = (n, s) => { v += n; if (names) names.push([s, n]); };
+  if (w >= 0) {
+    const l = 1 - w; add(1, "Gewonnen"); if (!w && !alone) add(1, "Gegen die Alten"); for (const k of [1, 2, 3]) if (E[l] < LIMIT[k]) add(1, `Keine ${LIMIT[k]}`); if (!T[l]) add(1, "Schwarz");
+    if (calls.said[1]) add(2, "Re angesagt"); if (calls.said[0]) add(2, "Kontra angesagt"); if (calls.ab[0] + calls.ab[1]) add(calls.ab[0] + calls.ab[1], "Abgesagt"); for (let k = 1; k <= calls.ab[l]; k++) if (E[w] >= 150 - 30 * k) add(1, `${150 - 30 * k} erreicht`);
+  }
+  return { w, value: (w === 1 ? v : -v) + (alone ? 0 : extras[1] - extras[0]) };
+}
+
+/* ---------- thinking: games are played out in the head with cards dealt at random. Nobody looks into another hand ---------- */
+const S = { g: 0, solo: -1, re: 0, wed: -1, a: [0, 0, 0, 0], b: [0, 0, 0, 0], t: [-1, -1, -1, -1], n: 0, lead: 0, no: 0, eyes: [0, 0, 0, 0], won: [0, 0, 0, 0], ex: [0, 0], g1: 0, g2: 0, calls: null };
+function lay(c) {
+  const p = S.lead + S.n & 3, q = bit(c); if (S.b[p] & q) S.b[p] &= ~q; else S.a[p] &= ~q; if (S.g1 & q) S.g2 |= q; else S.g1 |= q; S.t[S.n++] = c; if (S.n < 4) return;
+  const t = S.t; let w = 0, e = eyes(t[0]); for (let i = 1; i < 4; i++) { e += eyes(t[i]); if (beats(S.g, t[i], t[w])) w = i; } const to = S.lead + w & 3; S.eyes[to] += e; S.won[to]++; S.no++;
+  if (S.wed >= 0) { if (to !== S.wed) { S.re |= bit(to); S.wed = -1; } else if (S.no > 2) { S.solo = S.wed; S.wed = -1; } }
+  if (S.solo < 0) { const x = sideOf(S.re, to); if (e >= 40) S.ex[x]++; for (let i = 0; i < 4; i++) if (t[i] === FOX && sideOf(S.re, S.lead + i & 3) !== x) S.ex[x]++; if (S.no === SIZE && t[w] === CHARLIE) S.ex[x]++; }
+  S.lead = to; S.n = 0;
+}
+function best(m, f) { let c = -1, v = -Infinity; for (; m; m &= m - 1) { const k = low(m), x = f(k); if (x > v) { v = x; c = k; } } return c; }
+const together = (p, q) => sideOf(S.re, p) === sideOf(S.re, q);
+function habit(friend = together) { // a sensible card by rules of thumb
+  const { g, t, n, lead } = S, p = lead + n & 3, hand = S.a[p], legal = allowed(g, hand, n ? t[0] : -1); if (!(legal & legal - 1)) return low(legal);
+  const K = KIND[g], P = POWER[g], out = FULL & ~(S.g2 | S.b[p] | S.g1 & hand), twice = out & ~(S.g1 | hand), left = k => count(out & ALL[g][k]) + count(twice & ALL[g][k]), higher = c => { for (let x = out & ALL[g][K[c]]; x; x &= x - 1) if (P[low(x)] > P[c]) return true; return false; };
+  if (!n) {
+    const c = best(legal & ~ALL[g][4], k => higher(k) ? -1 : left(K[k]) * 2 + eyes(k) * 0.1); if (c >= 0 && !higher(c) && left(K[c]) >= (S.solo === p ? 1 : 4)) return c;
+    const tr = legal & ALL[g][4], much = count(tr) + count(S.b[p] & ALL[g][4]); if (tr && left(4) && (S.solo === p || much > 6)) { const k = best(tr, x => P[x]); if (!higher(k)) return k; }
+    return best(legal, k => -eyes(k) * 3 - P[k] * 0.4 + (K[k] === 4 ? (much > 3 ? 9 : 4) : count(hand & ALL[g][K[k]]) === 1 ? 5 : 0));
+  }
+  let w = 0, pot = eyes(t[0]); for (let i = 1; i < n; i++) { pot += eyes(t[i]); if (beats(g, t[i], t[w])) w = i; } const top = t[w], holder = lead + w & 3, last = n === 3; let foes = 0; for (let i = n + 1; i < 4; i++) if (!friend(p, lead + i & 3)) foes++;
+  const dump = k => -eyes(k) * 10 - P[k] * 0.5 - (K[k] === 4 && K[t[0]] !== 4 ? 6 : 0) + (K[k] !== 4 && count(hand & ALL[g][K[k]]) === 1 && !(S.b[p] & bit(k)) ? 6 : 0), fat = k => eyes(k) * 10 - (P[k] > 19 ? P[k] * 3 : 0) + (k === FOX && S.solo < 0 ? 30 : 0);
+  if (friend(p, holder)) return best(legal, last || !foes || !higher(top) && (K[top] === 4 || left(K[top]) > 4) ? fat : dump);
+  let win = 0; for (let m = legal; m; m &= m - 1) if (beats(g, low(m), top)) win |= m & -m; if (!win) return best(legal, dump);
+  if (last || !foes) { const c = best(win, k => (P[k] > 19 ? -P[k] : eyes(k) * 3 + (k === FOX ? 20 : 0))); return P[c] > 29 && pot < 8 && K[t[0]] === 4 ? best(legal, dump) : c; }
+  const sure = best(win, k => higher(k) ? -1 : 100 - P[k]); if (K[sure] !== 4 && !higher(sure)) return sure; if (pot < 9) { const c = best(win & ALL[g][4], k => P[k] > 19 && P[k] < 30 ? -P[k] : -99); return c >= 0 && P[c] > 19 && P[c] < 30 && K[t[0]] !== 4 ? c : best(legal, dump); }
+  if (K[t[0]] === 4 && !higher(sure)) return sure; return best(win, k => P[k] < 20 ? -eyes(k) - 6 : P[k] < 30 ? -(30 - P[k]) * 0.3 : P[k] > 35 ? -5 : 0);
+}
+function playOut() { while (S.n || S.a[S.lead]) lay(habit()); }
+function outcome() { const E = [0, 0], T = [0, 0]; for (let p = 0; p < 4; p++) { const x = sideOf(S.re, p); E[x] += S.eyes[p]; T[x] += S.won[p]; } return { ...tally(E, T, S.calls, S.solo >= 0, S.ex), E }; }
+const shuffled = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const QUIET = { said: [false, false], ab: [0, 0] }, handOf = l => { let a = 0, b = 0; for (const c of l) if (a & bit(c)) b |= bit(c); else a |= bit(c); return [a, b]; }, sizeOf = (R, p) => count(R.a[p]) + count(R.b[p]);
+const unseen = (g1, g2, a, b) => { const l = []; for (const c of cardsOf(FULL)) { const q = bit(c), n = 2 - !!(g1 & q) - !!(g2 & q) - !!(a & q) - !!(b & q); for (let i = 0; i < n; i++) l.push(c); } return l; };
+function* rate(p, a, b, lead, worlds) { // how often each solo would be won, and what it brings
+  const won = Array(7).fill(0), v = Array(7).fill(0), rest = unseen(0, 0, a, b);
+  for (let i = 0; i < worlds; i++) { shuffled(rest); const h = [0, 1, 2].map(k => handOf(rest.slice(k * SIZE, k * SIZE + SIZE)));
+    for (let g = 0; g < 7; g++) { S.g = g; S.solo = p; S.re = bit(p); S.wed = -1; for (let k = 0; k < 4; k++) { const q = k === p ? [a, b] : h[(k - p + 4) % 4 - 1]; S.a[k] = q[0]; S.b[k] = q[1]; S.eyes[k] = S.won[k] = 0; } S.n = S.no = S.g1 = S.g2 = 0; S.lead = lead; S.ex[0] = S.ex[1] = 0; S.calls = QUIET; playOut(); const r = outcome(); if (r.w === 1) won[g]++; v[g] += r.value; } yield; }
+  return won.map((n, g) => ({ g, p: n / worlds, v: v[g] / worlds }));
+}
+// R is what lies on the table: { g, solo, open, wed, wedOpen, re, a, b, lead, trick, no, eyes, won, g1, g2, voids, claims, oldBy, calls, ex }. re and the other hands are secret, only the functions of the game itself use them
+function dealt(R, me) { // deals the unknown cards so that they fit everything me has seen
+  const pool = unseen(R.g1, R.g2, R.a[me], R.b[me]), K = KIND[R.g], secret = R.solo < 0 || !R.open, size = [0, 1, 2, 3].map(p => p === me ? 0 : sizeOf(R, p)); let out = null;
+  for (let round = 0; round < 24 && !out; round++) {
+    const hands = [[], [], [], []], left = [...size], a = shuffled([...pool]), give = (c, p) => { hands[p].push(c); left[p]--; a.splice(a.indexOf(c), 1); };
+    if (secret && round < 20) for (let p = 0; p < 4; p++) if (p !== me && a.includes(OLD) && left[p]) { if (R.wed === p) while (a.includes(OLD)) give(OLD, p); else if (R.claims[p] === 1 && !(R.oldBy & bit(p))) give(OLD, p); }
+    const fits = (c, p) => left[p] > 0 && (round > 21 || !(R.voids[p] & bit(K[c])) && !(secret && c === OLD && (R.claims[p] === 2 || R.wed >= 0 && R.wed !== p || R.oldBy & bit(p) && Math.random() < 0.8))); let ok = true;
+    for (const [c] of a.map(c => [c, [0, 1, 2, 3].filter(p => fits(c, p)).length]).sort((x, y) => x[1] - y[1])) { const q = [0, 1, 2, 3].filter(p => fits(c, p)); let n = 0; for (const p of q) n += left[p]; if (!n) { ok = false; break; } let r = Math.random() * n, k = 0; while ((r -= left[q[k]]) >= 0 && k < q.length - 1) k++; hands[q[k]].push(c); left[q[k]]--; }
+    if (ok) out = hands;
+  }
+  if (!out) { const a = shuffled([...pool]); out = size.map(n => a.splice(0, n)); }
+  const h = out.map((l, p) => p === me ? [R.a[me], R.b[me]] : handOf(l)); let re = 0, solo = R.solo >= 0 && R.open ? R.solo : -1; if (solo >= 0) re = bit(solo); else if (R.wed >= 0) re = R.wedOpen ? bit(R.wed) : R.re; else { for (let p = 0; p < 4; p++) if (h[p][0] & bit(OLD) || R.oldBy & bit(p)) re |= bit(p); if (count(re) < 2) solo = low(re); } return { h, re, solo };
+}
+function resume(R, x) {
+  S.g = R.g; S.solo = x.solo; S.re = x.re; S.wed = R.wedOpen ? R.wed : -1; for (let p = 0; p < 4; p++) { S.a[p] = x.h[p][0]; S.b[p] = x.h[p][1]; S.eyes[p] = R.eyes[p]; S.won[p] = R.won[p]; S.t[p] = R.trick[p] ?? -1; } S.n = R.trick.length; S.lead = R.lead; S.no = R.no; S.g1 = R.g1; S.g2 = R.g2; S.calls = R.calls; S.ex[0] = S.ex[1] = 0;
+}
+function* weigh(R, me, worlds) { // every allowed card in many possible deals
+  const list = cardsOf(allowed(R.g, R.a[me], R.trick[0] ?? -1)).map(c => ({ c, v: 0, p: 0, low90: 0, low60: 0 }));
+  for (let i = 0; i < worlds; i++) { const x = dealt(R, me); for (const q of list) { resume(R, x); lay(q.c); playOut(); const r = outcome(), side = sideOf(S.re, me); q.v += (side ? r.value : -r.value) * (S.solo === me ? 3 : 1) + r.E[side] / 60; if (r.w === side) q.p++; if (r.E[1 - side] < 90) q.low90++; if (r.E[1 - side] < 60) q.low60++; } yield; }
+  for (const q of list) { q.v = q.v / worlds - POWER[R.g][q.c] * 1e-4; q.p /= worlds; q.low90 /= worlds; q.low60 /= worlds; } return { list, top: list.reduce((a, b) => b.v > a.v ? b : a) };
+}
+function knownTo(R, me) { // 1 Re, 0 Kontra, -1 not known yet
+  if (R.solo >= 0 && (R.open || R.solo === me)) return [0, 1, 2, 3].map(p => +(p === R.solo)); if (R.wed >= 0) return [0, 1, 2, 3].map(p => R.wedOpen ? p === R.wed ? 1 : -1 : sideOf(R.re, p));
+  const k = [0, 1, 2, 3].map(p => p === me ? sideOf(R.re, me) : R.oldBy & bit(p) || R.claims[p] === 1 ? 1 : R.claims[p] === 2 ? 0 : -1); return k.filter(x => x === 1).length > 1 ? k.map(x => +(x === 1)) : k;
+}
+const nextCall = (R, p) => { // what p may still announce: 0 Re or Kontra, 1 keine 90 and so on, -1 nothing
+  if (R.wedOpen || !sizeOf(R, p)) return -1; const x = sideOf(R.re, p), k = R.calls.said[x] ? R.calls.ab[x] + 1 : 0, reply = R.calls.said[1 - x] && !k ? 1 : 0; return k > 4 || sizeOf(R, p) < SIZE - 1 - k - R.shift - reply ? -1 : k;
+};
+const LEVELS = [{ name: "Leicht", worlds: 0, slip: 0.12, bar: 0.92 }, { name: "Normal", worlds: 10, slip: 0, bar: 0.85 }, { name: "Schwer", worlds: 60, slip: 0, bar: 0.78 }]; // how many deals the computer imagines, how often it is careless, how sure it must be of a solo
+const worthCall = (k, q) => k === 0 ? q.p >= 0.85 : k === 1 ? q.low90 >= 0.92 : k === 2 && q.low60 >= 0.95; // is an announcement a good idea?
+function* pickCard(R, me, L) {
+  if (!L.worlds) { const l = cardsOf(allowed(R.g, R.a[me], R.trick[0] ?? -1)); if (Math.random() < L.slip) return { c: l[Math.floor(Math.random() * l.length)] }; const h = [0, 1, 2, 3].map(p => p === me ? [R.a[me], R.b[me]] : [0, 0]), k = knownTo(R, me); resume(R, { h, re: 0, solo: R.open ? R.solo : -1 }); return { c: habit((p, q) => k[me] >= 0 && k[q] === k[me]) }; }
+  const r = yield* weigh(R, me, L.worlds), k = nextCall(R, me); return { c: r.top.c, call: k >= 0 && L.worlds > 5 && worthCall(k, r.top) };
+}
+/* ---------- a round: the same steps for the picture, the computers and the tests ---------- */
+function newRound(a, b, lead) { let re = 0; for (let p = 0; p < 4; p++) if (a[p] & bit(OLD)) re |= bit(p); return { g: 0, solo: count(re) < 2 ? low(re) : -1, open: false, wed: -1, wedOpen: false, re, a, b, lead, trick: [], no: 0, eyes: [0, 0, 0, 0], won: [0, 0, 0, 0], g1: 0, g2: 0, voids: [0, 0, 0, 0], claims: [0, 0, 0, 0], oldBy: 0, calls: { said: [false, false], ab: [0, 0] }, shift: 0, events: [] }; }
+function putDown(R, c) { // the next player plays c
+  const p = R.lead + R.trick.length & 3, q = bit(c), led = R.trick[0] ?? -1, K = KIND[R.g]; if (led >= 0 && K[c] !== K[led]) R.voids[p] |= bit(K[led]); if (R.b[p] & q) R.b[p] &= ~q; else R.a[p] &= ~q; if (R.g1 & q) R.g2 |= q; else R.g1 |= q; if (c === OLD) R.oldBy |= bit(p); R.trick.push(c); return p;
+}
+const holderOf = R => { let w = 0; for (let i = 1; i < R.trick.length; i++) if (beats(R.g, R.trick[i], R.trick[w])) w = i; return w; };
+function takeTrick(R) { // returns who gets it. The special points are kept until the end, because the partners may still be unknown
+  const w = holderOf(R), to = R.lead + w & 3, e = R.trick.reduce((s, c) => s + eyes(c), 0); R.eyes[to] += e; R.won[to]++; R.no++; if (e >= 40) R.events.push({ s: "Doppelkopf", to }); R.trick.forEach((c, i) => { if (c === FOX) R.events.push({ s: "Fuchs gefangen", to, from: R.lead + i & 3 }); }); if (R.no === SIZE && R.trick[w] === CHARLIE) R.events.push({ s: "Karlchen", to });
+  if (R.wedOpen) { if (to !== R.wed) { R.re |= bit(to); R.wedOpen = false; R.shift = R.no - 1; } else if (R.no > 2) { R.wedOpen = false; R.solo = R.wed; R.wed = -1; R.open = true; R.shift = 2; } } R.lead = to; R.trick = []; return to;
+}
+function sumUp(R) { // the final points for all four
+  const E = [0, 0], T = [0, 0], names = [], ex = [0, 0], alone = R.solo >= 0; for (let p = 0; p < 4; p++) { E[sideOf(R.re, p)] += R.eyes[p]; T[sideOf(R.re, p)] += R.won[p]; } const special = alone ? [] : R.events.filter(q => q.from === undefined || sideOf(R.re, q.from) !== sideOf(R.re, q.to)).map(q => ({ s: q.s, side: sideOf(R.re, q.to) })); for (const q of special) ex[q.side]++;
+  const r = tally(E, T, R.calls, alone, ex, names); return { ...r, E, T, names, special, score: [0, 1, 2, 3].map(p => (sideOf(R.re, p) ? r.value : -r.value) * (p === R.solo ? 3 : 1) || 0) };
+}
+function announceCall(R, p) { const k = nextCall(R, p), x = sideOf(R.re, p); if (k < 0) return ""; R.claims[p] = x ? 1 : 2; if (!k) { R.calls.said[x] = true; return x ? "Re!" : "Kontra!"; } R.calls.ab[x] = k; return k > 3 ? "Schwarz!" : `Keine ${LIMIT[k]}!`; }
+
+/* ---------- names ---------- */
+const DECKS = [{ name: "Französisch", suits: ["Karo", "Herz", "Pik", "Kreuz"], ranks: ["7", "8", "9", "D", "K", "10", "A", "B"], words: ["7", "8", "9", "Dame", "König", "10", "Ass", "Bube"], many: ["Damen", "Buben"], ink: ["#d9730d", "#c4202f", "#1d7a3c", "#1c2230"] }, { name: "Deutsch", suits: ["Schellen", "Rot", "Grün", "Eichel"], ranks: ["7", "8", "9", "O", "K", "10", "A", "U"], words: ["7", "8", "9", "Ober", "König", "10", "Ass", "Unter"], many: ["Ober", "Unter"], ink: ["#b86f00", "#c4202f", "#1d7a3c", "#6b4318"] }];
+const NAMES = ["Du", "Roland", "Ruprecht", "Nikolaus"], TINT = ["#1f6fb2", "#5d6b88", "#7a4a2b", "#b3202e"];
+let deck = 0, level = 1, help = true; const store = (k, v) => { try { localStorage.setItem("doppelkopf3d." + k, v); } catch (e) {} }, stored = k => { try { return localStorage.getItem("doppelkopf3d." + k); } catch (e) { return null; } };
+deck = stored("deck") === "1" ? 1 : 0; level = clamp(Math.round(+(stored("level") ?? 1)) || 0, 0, 2); help = stored("help") !== "0"; setPack(stored("nines") !== "0"); // the assistant is on until it is switched off
+const setLevel = l => { level = clamp(l, 0, 2); store("level", level); }, setDeck = d => { deck = d; store("deck", d); atlasOld = true; }, setNines = i => { setPack(!i); store("nines", i ? 0 : 1); }, toggleHelp = () => { help = !help; store("help", +help); };
+const suitName = s => DECKS[deck].suits[s], cardName = c => `${suitName(c >> 3)}-${DECKS[deck].words[c & 7]}`, soloName = g => g === FLESHLESS ? "Fleischlos" : (g < 4 ? suitName(g) : DECKS[deck].many[g - 4]) + "-Solo", percent = p => `${Math.round(p * 100)} %`, odds = p => p > 0.96 ? "über 95 %" : p < 0.04 ? "unter 5 %" : `etwa ${percent(p)}`; // from random deals, so never quite certain
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n), listed = a => a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a[a.length - 1] : a[0];
+
+/* ---------- the game. Phases: deal, ask (healthy, wedding or solo), choose (which solo), call (the game is announced), trick, over ---------- */
+let state = "title", phase = "deal", time = 0, phaseT = 0, wait = 0, dealer = 3, R = null, bubbles = [null, null, null, null], scores = [0, 0, 0, 0], rounds = 0, result = null, table = [], sweep = null, piles = [0, 0, 0, 0], asked = 0, wishes = [], pick = -1, shake = null, tip = null, job = null, note1 = "", label = "", bits = [], dealtOut = 0, plan = null, calledAt = -1;
+const fore = () => (dealer + 1) % 4, setPhase = p => { phase = p; phaseT = 0; }, speak = (p, s, t = 2.2) => { bubbles[p] = { s, t, age: 0 }; };
+let PACKS = []; const packs = () => { PACKS = (nines ? [3, 3, 3, 3] : [3, 4, 3]).flatMap((n, r) => [0, 1, 2, 3].map(k => ({ n, k, t: 0.2 + (r * 4 + k) * 0.13 }))); }, dealEnd = () => PACKS[PACKS.length - 1].t + 0.55;
+const heldNow = p => phase !== "deal" ? sizeOf(R, p) : PACKS.filter(q => (dealer + 1 + q.k) % 4 === p && phaseT > q.t + 0.28).reduce((s, q) => s + q.n, 0);
+function newDeal() {
+  packs(); const l = shuffled(cardsOf(FULL).flatMap(c => [c, c])), h = [0, 1, 2, 3].map(k => handOf(l.slice(k * SIZE, k * SIZE + SIZE))); R = newRound(h.map(x => x[0]), h.map(x => x[1]), fore());
+  wishes = []; asked = 0; result = job = tip = sweep = plan = null; table = []; piles = [0, 0, 0, 0]; pick = -1; note1 = label = ""; dealtOut = 0; calledAt = -1; bubbles = [null, null, null, null]; state = "play"; setPhase("deal");
+}
+function startGame() { scores = [0, 0, 0, 0]; rounds = 0; dealer = Math.floor(Math.random() * 4); newDeal(); sfx.go(); }
+function nextDeal() { dealer = (dealer + 1) % 4; newDeal(); }
+function menu() { state = "title"; R = result = job = tip = null; table = []; bubbles = [null, null, null, null]; }
+const togglePause = () => { state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
+function think(gen) { return { gen, done: false, res: null }; } // long thoughts run in small slices, so the picture keeps moving
+function run(j, ms) { const t = performance.now(); while (!j.done) { const r = j.gen.next(); if (r.done) { j.done = true; j.res = r.value; } if (performance.now() - t > ms) break; } return j.done; }
+const asker = () => (fore() + asked) % 4, bothOld = p => !!(R.b[p] & bit(OLD));
+function reply(w) { // w: null for healthy, { wed: true } or { g } for a solo
+  const p = asker(); wishes[p] = w; speak(p, w ? "Vorbehalt!" : "Gesund"); if (w) sfx.tick(); else sfx.pass(); asked++; job = tip = null; wait = 0.7; setPhase("ask"); if (asked === 4) resolve();
+}
+function resolve() { // the first solo counts, then a wedding
+  const row = [0, 1, 2, 3].map(i => (fore() + i) % 4), solo = row.find(p => wishes[p] && wishes[p].g !== undefined), wed = row.find(p => wishes[p] && wishes[p].wed);
+  if (solo !== undefined) { R.g = wishes[solo].g; R.solo = solo; R.open = true; R.re = bit(solo); label = soloName(R.g) + (solo ? ` von ${NAMES[solo]}` : " von dir"); } else if (wed !== undefined) { R.wed = wed; R.wedOpen = true; R.solo = -1; label = `Hochzeit von ${wed ? NAMES[wed] : "dir"}`; } else label = "Normalspiel"; setPhase("call");
+}
+const turnOf = () => R.lead + R.trick.length & 3, myTurn = () => state === "play" && phase === "trick" && !sweep && R.trick.length < 4 && turnOf() === 0;
+const legalNow = () => allowed(R.g, R.a[0], R.trick[0] ?? -1);
+function callOut(p) { const s = announceCall(R, p); if (!s) return; speak(p, s, 2.8); sfx.go(); if (!p) calledAt = R.no * 4 + R.trick.length; job = tip = null; }
+const canCall = () => state === "play" && phase === "trick" && !sweep ? nextCall(R, 0) : -1, callName = k => k < 0 ? "" : k ? k > 3 ? "Schwarz" : `Keine ${LIMIT[k]}` : sideOf(R.re, 0) ? "Re" : "Kontra";
+function playCard(c) {
+  const p = turnOf(), led = R.trick[0] ?? -1; if (!(allowed(R.g, R.a[p], led) & bit(c))) { sfx.no(); shake = { c, t: 0.45 }; const k = KIND[R.g][led]; note1 = k === 4 ? "Du musst Trumpf bedienen." : `Du musst ${suitName(k)} bedienen.`; return; }
+  putDown(R, c); table.push({ c, p, t: 0, tilt: rand(-0.1, 0.1), z: R.trick.length }); if (!p) note1 = ""; wait = 0.4; phaseT = 0; job = tip = null; sfx.card();
+}
+function closeTrick() {
+  const open = R.wedOpen, events = R.events.length, to = takeTrick(R); sweep = { to, t: 0 }; piles[to]++; sfx.sweep(); if (open && !R.wedOpen) { if (R.solo < 0) speak(to, "Ich spiele mit!", 2.6); label = R.solo < 0 ? "Hochzeit" : `${soloName(0)} von ${R.solo ? NAMES[R.solo] : "dir"}`; }
+  const e = R.events.slice(events).find(q => q.from === undefined || knownTo(R, 0)[q.from] + knownTo(R, 0)[q.to] === 1); if (e && R.solo < 0) speak(to, e.s + "!", 2.4);
+}
+function finish() {
+  result = sumUp(R); result.score.forEach((n, p) => { scores[p] += n; }); rounds++; setPhase("over"); note1 = ""; if (result.score[0] <= 0) { sfx.lose(); return; }
+  sfx.end(); for (let i = 0; i < 110; i++) { const a = rand(0, TAU), v = rand(20, 110); bits.push({ x: rand(-30, 30), y: TOP + 10, z: rand(-20, 20), vx: Math.cos(a) * v, vy: rand(50, 150), vz: Math.sin(a) * v, t: rand(0.8, 1.9), c: rgb(i % 3 ? LIGHTS[i % 4] : "#ffffff") }); }
+}
+const soloOf = (list, bar) => list.reduce((r, q) => q.p >= bar && (!r || q.v * q.p > r.v * r.p) ? q : r, null); // the best solo that is safe enough
+function computer() { // the three others
+  const L = LEVELS[level];
+  if (phase === "ask") { const p = asker(); job = job || think(rate(p, R.a[p], R.b[p], fore(), level ? 24 : 8)); if (!run(job, 6) || phaseT < wait) return; const q = soloOf(job.res, L.bar); reply(q ? { g: q.g } : bothOld(p) ? { wed: true } : null); }
+  else if (phase === "trick") { const p = turnOf(); job = job || think(pickCard(R, p, L)); if (run(job, 7) && phaseT > wait + 0.25) { const q = job.res; if (q.call) { callOut(p); q.call = false; job = { done: true, res: q }; wait = 0.9; phaseT = 0; } else playCard(q.c); } }
+}
+const mine = () => state === "play" && (phase === "ask" ? asked < 4 && asker() === 0 : phase === "choose" || phase === "trick" && myTurn());
+
+/* ---------- the assistant. It knows only what you know: your cards, the announcements and the cards already played ---------- */
+const tipKey = () => (phase === "trick" ? `${R.no}/${R.trick.length}/${calledAt}` : "ask"); // advice counts only for the moment it was made for
+function assist() {
+  if (!help || !mine()) { tip = null; return; } const key = tipKey(); if (!tip || tip.key !== key) tip = { key, j: null };
+  if (phase === "trick") tip.j = tip.j || think(weigh(R, 0, 60)); else tip.j = plan = plan || think(rate(0, R.a[0], R.b[0], fore(), 50)); run(tip.j, 8);
+}
+const tipDone = () => tip && tip.key === tipKey() && tip.j && tip.j.done, myCall = () => { const k = canCall(); return k >= 0 && tipDone() && phase === "trick" && worthCall(k, tip.j.res.top) ? k : -1; };
+function advice() { // the words of the assistant
+  if (!tipDone()) return "Moment, ich überlege …"; const r = tip.j.res;
+  if (phase !== "trick") { const q = soloOf(r, 0.78), t = r.reduce((a, b) => b.p > a.p ? b : a); if (q) return `Spiel ein Solo: ${soloName(q.g)}, Chance ${odds(q.p)}. Ein Solo zählt für dich dreifach.`; return bothOld(0) ? `Du hast beide ${cardName(OLD)}n: Melde Hochzeit, dann bekommst du einen Partner.`.replace("Obern", "Ober") : `Sag Gesund. Ein Solo lohnt sich nicht, am ehesten noch ${soloName(t.g)} mit ${odds(t.p)}.`; }
+  const q = r.top, k = myCall(), n = cardName(q.c); return (k >= 0 ? `Sag ${callName(k)} an, die Chance ist ${odds(k === 2 ? q.low60 : k ? q.low90 : q.p)}. ` : "") + (r.list.length === 1 ? `${n}: Eine andere Karte darfst du nicht legen.` : `${n}: ${reason(q.c)}`);
+}
+function reason(c) {
+  const { g, trick } = R, K = KIND[g], P = POWER[g], know = knownTo(R, 0), rivals = cardsOf(FULL & ~(R.g2 | R.b[0] | R.g1 & R.a[0]) & ALL[g][K[c]]), top = rivals.every(k => P[k] <= P[c]);
+  if (!trick.length) { if (K[c] !== 4) return top ? rivals.length ? "Die höchste Karte der Farbe, sie holt oft den Stich." : "Diese Farbe hat sonst niemand mehr." : "Damit wirst du eine schwache Farbe los."; return top ? "Die höchste Trumpfkarte, die noch im Spiel ist." : eyes(c) < 5 ? "Spiel Trumpf und riskiere wenig Augen." : "Trumpf ist hier am sichersten."; }
+  const w = holderOf(R), holder = R.lead + w & 3, take = beats(g, c, trick[w]), pot = trick.reduce((s, k) => s + eyes(k), 0), last = trick.length === 3, side = know[holder], mate = side >= 0 && side === know[0];
+  if (take) return (last ? `Damit holst du den Stich mit ${pot + eyes(c)} Augen.` : top ? "Damit gehst du über alles, was noch kommen kann." : "Damit gehst du drüber.") + (last && c === FOX && R.solo < 0 ? " Dein Fuchs ist in Sicherheit." : ""); if (mate) return eyes(c) > 3 ? `Schmieren! ${NAMES[holder]} spielt mit dir und hat den Stich gerade.` : `${NAMES[holder]} spielt mit dir und hat den Stich gerade.`;
+  if (side < 0) return eyes(c) > 3 ? `${NAMES[holder]} könnte dein Partner sein, das ist die Augen wert.` : `Ob ${NAMES[holder]} mit dir spielt, weißt du noch nicht. Gib wenig Augen her.`; return eyes(c) ? "Du kommst nicht drüber oder sparst dir bessere Karten auf." : "Lass den Stich ziehen und gib keine Augen her.";
+}
+function marks() { // the card the assistant would play, and the chance of each card
+  if (phase !== "trick" || !tipDone()) return null; const chance = {}; if (tip.j.res.list.length > 1) for (const q of tip.j.res.list) chance[q.c] = q.p; return { best: tip.j.res.top.c, chance };
+}
+function update(dt) {
+  if (state === "pause") return;
+  time += dt; for (const b of bits) { b.t -= dt; b.vy -= 130 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } bits = bits.filter(b => b.t > 0);
+  if (state !== "play") return; phaseT += dt; bubbles = bubbles.map(b => b && (b.age += dt) < b.t ? b : null); if (shake && (shake.t -= dt) < 0) shake = null; for (const q of table) q.t = Math.min(1, q.t + dt * 3.6);
+  if (phase === "deal") { while (dealtOut < PACKS.length && phaseT > PACKS[dealtOut].t) { sfx.card(); dealtOut++; } if (phaseT > dealEnd()) { setPhase("ask"); wait = 0.5; } return; }
+  if (phase === "over") return; if (phase === "call") { if (phaseT > 1.5) { setPhase("trick"); wait = 0; } return; }
+  if (sweep) { sweep.t += dt * 2.6; if (sweep.t >= 1) { sweep = null; table = []; phaseT = 0; wait = 0.1; if (!sizeOf(R, 0)) finish(); } return; }
+  if (phase === "trick" && R.trick.length === 4) { if (phaseT > 1.5) closeTrick(); return; }
+  if (!mine()) computer(); assist();
+}
+
+/* ---------- the hand at the bottom of the picture ---------- */
+const order = () => { const g = R.g, K = KIND[g], P = POWER[g], row = [3, 2, 1, 0]; return [...cardsOf(R.a[0]), ...cardsOf(R.b[0])].sort((a, b) => (K[b] === 4) - (K[a] === 4) || (K[a] === 4 ? 0 : row.indexOf(a >> 3) - row.indexOf(b >> 3)) || P[b] - P[a]); };
+function handSpots() { // where each card lies; see is the part that the next card does not cover
+  if (!R) return []; let l = order(); if (phase === "deal") l = l.slice(0, heldNow(0)); const { kind, side, handTop } = look3, n = l.length, put = (a, y, w, room, max) => { const step = a.length > 1 ? Math.min(max, (room - w) / (a.length - 1)) : 0, x0 = W / 2 - (step * (a.length - 1) + w) / 2; return a.map((c, i) => ({ c, twin: a[i - 1] === c, x: x0 + i * step, y, w, h: w * 1.5, see: i < a.length - 1 ? step : w })); };
+  if (kind === "tall" && !look3.row1) { const half = n > 5 ? Math.ceil(n / 2) : 0; return [...put(l.slice(0, half), handTop, 116, W - 16, 117), ...put(l.slice(half), handTop + 122, 116, W - 16, 117)]; }
+  return kind === "flat" ? put(l, handTop, 106, W - 2 * side - 20, 92) : kind === "tall" ? put(l, handTop, 116, W - 16, 117) : put(l, handTop, 130, W - 60, 106);
+}
+const cardAt = p => { const a = handSpots(); return a.findLastIndex(q => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y - 14 && p.y <= q.y + q.h); };
+const usable = () => myTurn();
+function useCard(i) { const q = handSpots()[i]; if (!q || !usable()) return; pick = i; playCard(q.c); }
+
+/* ---------- input ---------- */
+let touchMode = false, shownVP = null, keyMode = false, finger = null, buttons = []; // the buttons of the last picture
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.code.startsWith("Arrow") || /^(Space|Enter|Backspace)$/.test(e.code)) e.preventDefault(); wakeAudio();
+  const d = e.code === "ArrowLeft" ? -1 : e.code === "ArrowRight" ? 1 : 0; if (d && state === "play") { keyMode = true; const n = R ? sizeOf(R, 0) : 0; if (n) { pick = (clamp(pick, 0, n - 1) + d + n) % n; sfx.tick(); } return; } if (e.repeat) return; touchMode = false;
+  if (e.code === "KeyM") { muted = !muted; return; } if (e.code === "KeyN") { musicOn = !musicOn; return; } if (e.code === "Escape") { if (state === "play") state = "pause"; else menu(); return; } if (e.code === "KeyP") { togglePause(); return; }
+  if (state === "title" && d) { setLevel(level + d); return; } const k = e.code === "Space" ? " " : e.code === "NumpadEnter" ? "enter" : e.key.toLowerCase(), b = buttons.find(q => q.key === k) || k === " " && !usable() && buttons.find(q => q.key === "enter"); if (b) { b.act(); return; }
+  if (state === "play" && (k === " " || k === "enter") && usable()) { keyMode = true; useCard(clamp(pick, 0, sizeOf(R, 0) - 1)); }
+});
+addEventListener("blur", () => { if (state === "play") state = "pause"; });
+const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+const spot = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H2 }; };
+cv.addEventListener("pointermove", e => { if (!usable() || e.pointerType === "touch" && e.pointerId !== finger) return; keyMode = false; const i = cardAt(spot(e)); if (i !== pick) { pick = i; if (finger !== null && i >= 0) sfx.tick(); } });
+cv.addEventListener("pointerdown", e => {
+  e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch"; keyMode = false; const b = buttons.findLast(q => inside(p, q)); if (b) { b.act(); return; }
+  if (state !== "play") return; if (phase === "trick" && R.trick.length === 4 && !sweep && phaseT > 0.5) { closeTrick(); return; } // a tap clears the table sooner
+  if (!usable()) return; const i = cardAt(p); if (i < 0) return; pick = i; if (touchMode) finger = e.pointerId; else useCard(i); // a finger may still slide to another card
+});
+addEventListener("pointerup", e => { wakeAudio(); if (e.pointerId !== finger) return; finger = null; const i = cardAt(spot(e)); if (i >= 0) useCard(i); else pick = -1; });
+addEventListener("pointercancel", e => { if (e.pointerId === finger) finger = null; });
+const project = (x, y, z) => { const q = [x, y, z, 1], w = [0, 1, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return { x: (w[0] / w[2] + 1) / 2 * W, y: (1 - w[1] / w[2]) / 2 * H2 }; };
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); }
+function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
+
+const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
+const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
+const WHEEL = { r: 62, y: 80, a: 0.75 };
+/* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
+const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
+const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
+const FOG = [0.30, 0.36, 0.58];
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float;\n" + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return new Proxy({ p }, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) });
+}
+const solid = program(`layout(location=0) in vec3 pos; layout(location=1) in vec4 col; uniform mat4 vp, model; uniform vec3 cam; out vec3 rel; out vec4 c;
+  void main(){ vec4 w = model * vec4(pos, 1.); rel = w.xyz - cam; c = col; gl_Position = vp * w; }`,
+`in vec3 rel; in vec4 c; uniform vec3 fog; uniform float alpha, fogK; out vec4 o;
+  void main(){ vec3 n = normalize(cross(dFdx(rel), dFdy(rel))); if (dot(n, rel) > 0.) n = -n;
+    vec3 lit = c.rgb * (mix(vec3(.34,.35,.52), vec3(.62,.69,.92), .5 + .5 * n.y) + vec3(.5,.46,.4) * max(dot(n, normalize(vec3(-.45,.75,.5))), 0.));
+    float f = 1. - exp(-pow(length(rel) * fogK, 1.6)); o = vec4(mix(mix(lit, c.rgb, c.a), fog, f * (1. - .45 * c.a)), alpha); }`);
+const spark = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 col; layout(location=2) in float size; uniform mat4 vp; uniform float px; out vec3 c;
+  void main(){ gl_Position = vp * vec4(pos, 1.); float w = max(gl_Position.w, 1.); gl_PointSize = clamp(size * px / w, 1., 220.); c = col * exp(-w * .0011); }`,
+`in vec3 c; out vec4 o; void main(){ float d = max(0., 1. - 2. * length(gl_PointCoord - .5)); o = vec4(c * (d * d * .8 + smoothstep(.55, .8, d)), 1.); }`);
+
+class Mesh {
+  constructor() { this.d = []; this.t = [0, 0, 0, 1, 0, 1]; }
+  at(x, y, z, a, fn, sy = 1) { const o = this.t; this.t = [x, y, z, Math.cos(a), Math.sin(a), sy]; fn(this); this.t = o; return this; }
+  v(p, c, e) { const [x, y, z, k, s, sy] = this.t; this.d.push(x + p[0] * k - p[2] * s, y + p[1] * sy, z + p[0] * s + p[2] * k, c[0], c[1], c[2], e); }
+  tri(a, b, c, col, e = 0) { col = rgb(col); this.v(a, col, e); this.v(b, col, e); this.v(c, col, e); }
+  quad(a, b, c, d, col, e = 0) { this.tri(a, b, c, col, e); this.tri(a, c, d, col, e); }
+  box(x, y, z, w, h, d, col, e = 0, top = col) {
+    const X = [x - w / 2, x + w / 2], Y = [y, y + h], Z = [z - d / 2, z + d / 2], p = (i, j, k) => [X[i], Y[j], Z[k]];
+    this.quad(p(0,0,0), p(1,0,0), p(1,1,0), p(0,1,0), col, e); this.quad(p(0,0,1), p(1,0,1), p(1,1,1), p(0,1,1), col, e);
+    this.quad(p(0,0,0), p(0,0,1), p(0,1,1), p(0,1,0), col, e); this.quad(p(1,0,0), p(1,0,1), p(1,1,1), p(1,1,0), col, e);
+    this.quad(p(0,1,0), p(1,1,0), p(1,1,1), p(0,1,1), top, e); this.quad(p(0,0,0), p(1,0,0), p(1,0,1), p(0,0,1), col, e);
+  }
+  tube(x, y, z, r1, r2, h, n, col, e = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) / n * TAU, b = (i + 1.5) / n * TAU, p = (t, r, q) => [x + Math.cos(t) * r, q, z + Math.sin(t) * r];
+      this.quad(p(a, r1, y), p(b, r1, y), p(b, r2, y + h), p(a, r2, y + h), col, e); if (r2 > 0) this.tri(p(a, r2, y + h), p(b, r2, y + h), [x, y + h, z], col, e);
+    }
+  }
+  ball(x, y, z, r, col, e = 0) {
+    const p = (i, j) => { const a = i / 8 * TAU, b = j / 5 * Math.PI; return [x + r * Math.sin(b) * Math.cos(a), y + r * Math.cos(b), z + r * Math.sin(b) * Math.sin(a)]; };
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), col, e);
+  }
+  roof(x, y, z, w, h, d, col, wall) { // ridge runs along z
+    const l = x - w / 2, r = x + w / 2, f = z + d / 2, b = z - d / 2, t = y + h;
+    this.quad([l, y, b], [l, y, f], [x, t, f], [x, t, b], col); this.quad([r, y, b], [r, y, f], [x, t, f], [x, t, b], col);
+    this.tri([l, y, f], [r, y, f], [x, t, f], wall || col); this.tri([l, y, b], [r, y, b], [x, t, b], wall || col);
+  }
+  beam(a, b, w, col, e = 0) {
+    const d = b.map((q, i) => q - a[i]), l = Math.hypot(...d) || 1, u = d.map(q => q / l), s = Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let m = cr(u, s); const ml = Math.hypot(...m); m = m.map(q => q / ml * w / 2); const n = cr(u, m), o = (p, i, j) => p.map((q, k) => q + m[k] * i + n[k] * j);
+    for (const [i, j, k, q] of [[1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1], [-1, 1, 1, 1]]) this.quad(o(a, i, j), o(a, k, q), o(b, k, q), o(b, i, j), col, e);
+  }
+  done() {
+    this.n = this.d.length / 7; this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.d), gl.STATIC_DRAW); this.d = null;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    return this;
+  }
+}
+const make = fn => { const m = new Mesh(); fn(m); return m.done(); };
+
+/* ---------- buildings and figures from Rolandspurt 3D ---------- */
+const WARM = "#ffd98a", SNOW = "#e8effc", bulbs = [];
+const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
+function roland3(m, x, z) { // the Roland of Stendal with his raised sword, looking west to the road
+  const stone = "#cfc6b4", dark = "#8d8676", gold = "#ffd166"; m.box(x, 0, z, 26, 4, 26, "#9aa2b8", 0, SNOW); m.box(x, 4, z, 17, 10, 17, "#b9b0a0", 0, SNOW);
+  for (const s of [-1, 1]) { m.tube(x, 14, z + s * 4, 2.6, 3.4, 22, 8, stone); m.box(x - 2, 14, z + s * 4, 8, 2.6, 4.6, dark); m.tube(x, 24, z + s * 4, 3.7, 3.7, 3, 8, dark); }
+  m.tube(x, 34, z, 8.6, 6.6, 8, 10, dark); m.tube(x, 41, z, 6.6, 8.4, 16, 10, stone); m.tube(x, 41, z, 7.2, 7.2, 2, 10, gold, 0.4); m.tube(x, 57, z, 8.4, 3, 3, 10, stone);
+  m.ball(x, 64, z, 5, "#e2d8c4"); m.ball(x + 1.6, 65, z, 5.6, "#7a5a3c"); for (const s of [-1, 1]) { m.ball(x, 61.5, z + s * 4.6, 2.6, "#7a5a3c"); m.box(x - 4.8, 64.4, z + s * 1.8, 0.8, 1.1, 1.1, "#1d2340"); } m.box(x - 5, 61, z, 0.8, 0.8, 2.6, "#8b4a40"); // curls and face
+  m.beam([x, 55, z - 8], [x - 5, 45, z - 13], 4.4, stone); m.beam([x - 5, 45, z - 13], [x - 11, 50, z - 12], 4, stone); m.beam([x - 11, 46, z - 12], [x - 11, 96, z - 12], 2, "#eef3ff", 0.45); m.beam([x - 11, 53, z - 17], [x - 11, 53, z - 7], 1.8, gold, 0.6); m.ball(x - 11, 45, z - 12, 1.8, gold, 0.6);
+  m.beam([x, 55, z + 8], [x - 6, 44, z + 12], 4.4, stone); m.box(x - 8, 36, z + 11, 2, 16, 15, "#e6dcc4", 0.2); m.quad([x - 9, 36, z + 3.5], [x - 9, 36, z + 18.5], [x - 9, 27, z + 11], [x - 9, 27, z + 11], "#e6dcc4", 0.2); m.box(x - 8, 50.6, z + 11, 3, 1.6, 16, gold, 0.5); m.ball(x - 9, 43, z + 11, 3, gold, 0.5);
+  m.tube(x, 69, z, 4.6, 0, 9, 8, "#c42f3a"); m.tube(x, 68.4, z, 5.4, 5.4, 1.8, 8, "#fff"); m.ball(x, 78.5, z, 1.6, "#fff");
+}
+function dom3(m, x, z) { // cathedral of St. Nikolaus: two sturdy towers, a long nave and its medieval stained glass
+  const brick = "#9c4a38", band = "#d8b08c", GLASS = ["#4f8fff", "#ff5a5a", "#ffc93c", "#4fd08a", "#b57bff"];
+  m.box(x, 0, z - 42, 38, 50, 66, brick); m.roof(x, 50, z - 42, 42, 32, 68, SNOW, brick); m.tube(x, 72, z - 42, 3, 2.4, 14, 8, brick); m.tube(x, 86, z - 42, 3.4, 0, 18, 8, "#5fa593");
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const c = z - 18 - i * 12; for (let r = 0; r < 6; r++) for (const e of [-1, 1]) m.box(x + s * 19, 11 + r * 5, c + e * 1.7, 1.4, 4.4, 2.9, GLASS[(i * 2 + r + (e > 0 ? 3 : 0)) % 5], 0.95); m.box(x + s * 20, 0, c + 6, 5, 42, 2.4, brick, 0, SNOW); }
+  m.box(x, 0, z, 16, 62, 22, brick); m.roof(x, 62, z, 18, 14, 22, SNOW, brick);
+  for (const s of [-1, 1]) { const c = x + s * 17; m.box(c, 0, z, 20, 92, 24, brick); for (const y of [30, 58, 90]) m.box(c, y, z, 21.4, 2, 25.4, band); for (const y of [36, 64]) for (const e of [-4.5, 4.5]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 12, 4, 17, 1.6, WARM, 0.85); m.box(c + s * 10, y, z + e, 1.6, 17, 4, WARM, 0.85); } m.tube(c, 92, z, 16, 0, 34, 4, "#5fa593"); m.ball(c, 127, z, 1.7, "#ffd166", 0.8); }
+  m.box(x, 0, z + 11, 9, 19, 2, band); m.box(x, 0, z + 11.6, 6, 16, 2, "#4a2e20"); for (let r = 0; r < 5; r++) for (const e of [-1, 0, 1]) m.box(x + e * 3.4, 26 + r * 5, z + 11, 2.9, 4.4, 1.6, GLASS[(r * 2 + e + 1) % 5], 0.95);
+}
+function marien3(m, x, z) { // Marienkirche: brick hall church with two slender spires and its clock
+  const brick = "#a5503c", copper = "#5fa593", band = "#e0bd97"; m.box(x, 0, z - 34, 46, 46, 52, brick); m.roof(x, 46, z - 34, 50, 34, 54, SNOW, brick);
+  for (const s of [-1, 1]) for (const q of [-52, -40, -28, -16]) { m.box(x + s * 23, 10, z + q, 1.8, 27, 5.5, WARM, 0.9); m.box(x + s * 24, 0, z + q + 6, 4, 38, 2, brick, 0, SNOW); }
+  m.box(x, 0, z, 12, 80, 18, brick); m.box(x, 80, z, 12, 2, 18, band);
+  for (const s of [-1, 1]) { const c = x + s * 13; m.box(c, 0, z, 17, 98, 20, brick); for (const y of [26, 52, 76, 97]) m.box(c, y, z, 18.4, 1.8, 21.4, band); for (const y of [32, 58, 81]) { for (const e of [-3.4, 3.4]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 10, 3.2, 13, 1.6, WARM, 0.88); m.box(c + s * 8.5, y, z + e, 1.6, 13, 3.2, WARM, 0.88); } }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) m.tube(c + a * 7, 98, z + b * 8, 2, 0, 15, 6, copper); m.tube(c, 98, z, 10.5, 0, 66, 8, copper); m.ball(c, 165, z, 1.7, "#ffd166", 0.8); }
+  m.tube(x, 82, z, 4, 0, 24, 8, copper); m.box(x, 0, z + 9.6, 8, 17, 2, "#4a2e20"); // the clock
+  m.at(x, 0, z, 0, q => { q.box(0, 40, 9.6, 14, 14, 1.2, "#1d3f7a", 0.4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 46.4 + Math.sin(a) * 5.4, 10.4, 1.4, 1.4, 1, "#ffd166", 1); } q.box(0, 47, 10.6, 1.1, 4.8, 1, "#ffd166", 1); q.box(1.7, 46.4, 10.6, 3.8, 1.1, 1, "#ffd166", 1); });
+}
+function pine3(m, x, z, s) {
+  m.tube(x, 0, z, 2.2 * s, 2 * s, 7 * s, 5, "#5c4033");
+  for (let i = 0; i < 3; i++) { const r = (14 - i * 3.4) * s, y = (6 + i * 10) * s; m.tube(x, y, z, r, 0, 18 * s, 8, "#2a6b58"); m.tube(x, y + 9.2 * s, z, r * 0.53, 0, 9.5 * s, 8, SNOW); }
+}
+const VAULT = [[-42, 30], [-39, 42], [-30, 52], [-16, 59], [0, 63], [16, 59], [30, 52], [39, 42], [42, 30]]; // pointed arch, wide enough for the road
+function gate3(m) { // Uenglinger Tor: the road runs through a square brick gate with corner turrets and a round tower on top. Front faces local +z
+  const brick = "#a5503a", dark = "#7c382f", white = "#efe4d2", tile = "#b8523c", end = -100, mid = end / 2;
+  const arch = fn => { for (let i = 0; i < 8; i++) fn(VAULT[i], VAULT[i + 1]); };
+  const rib = (z, k, w, c) => { arch((a, b) => m.beam([a[0] * k, a[1] * k, z], [b[0] * k, b[1] * k, z], w, c)); for (const s of [-1, 1]) m.box(s * 41, 0, z, 2.4, 30, 4, c); };
+  for (const z of [0, end]) arch((a, b) => m.quad([a[0], a[1], z], [b[0], b[1], z], [b[0], 78, z], [a[0], 78, z], brick)); rib(0.5, 1, 3.4, white); rib(end - 0.5, 1, 3.4, white); for (let i = 0; i < 5; i++) rib(-14 - i * 18, 0.985, 2.2, "#c08d75");
+  arch((a, b) => m.quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], end], [a[0], a[1], end], "#8d5146")); m.box(0, 78, mid, 152, 3, 100 + 3, dark, 0, SNOW);
+  for (const s of [-1, 1]) {
+    const x = s * 59; m.box(x, 0, mid, 34, 78, 100, brick); m.quad([s * 36, 0.2, 0], [s * 43, 0.2, 0], [s * 43, 0.2, end], [s * 36, 0.2, end], "#8f7b70");
+    for (const [z, f] of [[0, 1], [end, -1]]) for (const y of [18, 42]) { m.box(x, y - 4, z, 34, 1.6, 2, white); for (const q of [-10.5, -3.5, 3.5, 10.5]) { m.box(x + q, y, z, 4.6, 14, 1.4, white, 0.15); m.box(x + q, y + 14, z, 2.4, 3, 1.4, white, 0.15); if ((q > 0) === (y > 20)) m.box(x + q, y + 2, z + f * 0.3, 2.6, 9, 1.6, WARM, 0.95); } }
+    for (const y of [14, 38, 62]) m.box(s * 76, y, mid, 1.6, 1.8, 100, white); for (let i = 0; i < 6; i++) for (const y of [20, 44]) m.box(s * 76, y, -10 - i * 16, 1.6, 12, 5, i % 2 ? WARM : white, i % 2 ? 0.9 : 0.15);
+    for (const z of [-7, end + 7]) { m.tube(s * 68, 62, z, 5, 9, 8, 10, dark); m.tube(s * 68, 70, z, 9, 9, 24, 10, brick); m.tube(s * 68, 90, z, 9.8, 9.8, 2, 10, white); m.tube(s * 68, 94, z, 10.4, 0, 24, 10, tile); m.ball(s * 68, 118, z, 1.5, "#ffd166", 0.8); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; m.box(s * 68 + Math.cos(a) * 8.8, 77, z + Math.sin(a) * 8.8, 2.4, 7, 2.4, WARM, 0.9); } }
+  }
+  for (const z of [0, end]) { m.box(0, 66, z, 152, 1.8, 2.4, white); for (let k = 0; k < 9; k++) m.box(-52 + k * 13, 81, z, 7, 7, 4, brick, 0, SNOW); for (let k = 0; k < 11; k++) m.box(-50 + k * 10, 69, z, 5, 6, 1.6, k % 2 ? white : WARM, k % 2 ? 0.15 : 0.9); }
+  m.tube(0, 81, mid, 35, 34, 34, 20, brick); for (const y of [86, 112]) m.tube(0, y, mid, 35.8, 35.8, 2, 20, white); m.tube(0, 115, mid, 37, 37, 3, 20, dark); // the round tower with its battlements
+  for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU, c = Math.cos(a), s = Math.sin(a); m.box(c * 33.6, 91, mid + s * 33.6, 5, 15, 5, k % 2 ? WARM : white, k % 2 ? 0.95 : 0.15); m.box(c * 33.5, 118, mid + s * 33.5, 7, 8, 7, brick, 0, SNOW); }
+  m.tube(0, 118, mid, 25, 0, 34, 16, tile); m.ball(0, 153, mid, 2.4, "#ffd166", 1);
+}
+function kneipe3(m, b) {
+  m.box(0, 0, 0, 58, 42, 40, b.c); m.roof(0, 42, 0, 60, 34, 38, SNOW, b.c);
+  for (const f of [-1, 1]) {
+    const z = f * 20;
+    for (let i = 0; i < 4; i++) m.box(0, 42 + i * 9, z, 54 - i * 14, 9, 3.5, b.c, 0, SNOW), m.box(0, 50.4 + i * 9, z, 55 - i * 14, 1.4, 4.4, SNOW);
+    m.box(0, 78, z, 10, 5, 3.5, b.c, 0, SNOW);
+    for (const x of [-20, -7, 7, 20]) m.box(x, 28, z, 8, 10, 2.4, WARM, 0.95); for (const x of [-9, 9]) m.box(x, 46, z, 7, 9, 5, WARM, 0.95);
+    for (const x of [-19, 19]) { m.box(x, 7, z, 16, 13, 2.4, "#4a2e20"); m.box(x, 8.5, z, 13, 10, 3.4, WARM, 0.95); m.box(x, 8, z, 1.2, 11, 4.2, "#4a2e20"); }
+    m.box(0, 0, z, 14, 20, 3.4, "#4a2e20"); m.box(0, 0, z, 10, 17, 4.4, "#8a5a33"); m.box(0, 22, z + f * 3, 58, 2.5, 6, "#2c6a4b");
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.ball(Math.cos(a) * 5, 64 + Math.sin(a) * 5, z + f * 2.4, 1.7, i % 3 ? "#2f8f5b" : "#e23d3d"); }
+    // beer glass sign and barrel tables
+    m.box(f * 34, 38, z, 12, 1.6, 1.6, "#33324a"); m.tube(f * 38, 19, z, 3, 3.4, 13, 8, "#ffc93c", 0.75); m.tube(f * 38, 32, z, 3.7, 3.5, 4, 8, "#fff", 0.6);
+    for (const x of [-34, 36]) { m.tube(x, 0, z + f * 8, 5, 5, 11, 9, "#8a5a33"); m.tube(x, 4, z + f * 8, 5.4, 5.4, 1.5, 9, "#33324a"); m.tube(x, 11, z + f * 8, 1.3, 1.5, 5, 7, "#ffc93c", 0.75); m.tube(x, 16, z + f * 8, 1.6, 1.6, 1.4, 7, "#fff", 0.6); }
+  }
+  for (const s of [-1, 1]) for (const z of [-9, 9]) for (const y of [8, 27]) m.box(s * 29, y, z, 2, 11, 9, WARM, 0.95);
+  m.box(17, 50, 0, 8, 34, 8, "#6b4436", 0, SNOW);
+}
+function house3(m, x, z, w, h, d, c) {
+  m.box(x, 0, z, w, h, d, c); m.roof(x, h, z, w + 1, 20, d + 2, SNOW, c);
+  for (const f of [-1, 1]) for (let r = 0; r < 4; r++) for (const q of [-0.24, 0.24]) m.box(x + q * w, 6 + r * 13, z + f * d / 2, 5, 8, 1.6, (r * 3 + x + q * 9 | 0) % 4 ? WARM : "#46507a", (r * 3 + x + q * 9 | 0) % 4 ? 0.95 : 0);
+}
+const hat3 = (m, x, y, z, r) => { m.tube(x, y, z, r * 1.1, r * 1.05, r * 0.5, 9, "#fff"); m.tube(x, y + r * 0.45, z, r, 0, r * 2, 9, "#d9434a"); m.ball(x, y + r * 2.5, z, r * 0.42, "#fff"); };
+const wheelMesh = make(m => { for (const z of [-5, 5]) for (let i = 0; i < 20; i++) { const p = k => [Math.cos(k / 20 * TAU) * WHEEL.r, Math.sin(k / 20 * TAU) * WHEEL.r, z]; m.beam(p(i), p(i + 1), 2.4, "#ffe2a0", 0.6); if (i % 2 === 0) m.beam([0, 0, z], p(i), 1.3, "#f3d9a0", 0.4); } });
+const cabins = LIGHTS.map(c => make(m => { m.box(0, -10, 0, 11, 8, 9, c, 0.45); m.tube(0, -2, 0, 9, 0, 4, 8, "#fff", 0.3); }));
+const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
+  m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, "#f08a3c"); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, "#fff"); // wild goose
+  for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
+const GEESE = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
+const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
+  m.ball(-0.62, 0.42, 0.5, 0.045, "#fff6d8", 1); for (let i = 0; i < 160; i++) { const a = seeded(0, TAU), b = seeded(0.2, 1.4), s = seeded(0.0012, 0.0028); m.box(Math.cos(a) * Math.cos(b) * 0.95, Math.sin(b) * 0.95, Math.sin(a) * Math.cos(b) * 0.95, s, s, s, "#dfe8ff", 1); } });
+
+/* ---------- camera and frame ---------- */
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+function camera(eye, to, fov, asp, up = 0) { // up: shifts the picture, 1 is half its height
+  const n3 = v => { const l = Math.hypot(...v); return v.map(q => q / l); }, f = n3(to.map((q, i) => q - eye[i])), r = n3([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], dt = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
+  const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, dt(r), dt(u), -dt(f), 1], t = 1 / Math.tan(fov / 2), n = 2, z = 4200;
+  return mul([t / asp, 0, 0, 0, 0, t, 0, 0, 0, -up, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0], V);
+}
+function model(x, y, z, a = 0, roll = 0, s = 1) { const c = Math.cos(a), q = Math.sin(a), k = Math.cos(roll), l = Math.sin(roll); return [c * k * s, l * s, q * k * s, 0, -c * l * s, k * s, -q * l * s, 0, -q * s, 0, c * s, 0, x, y, z, 1]; }
+const ID = model(0, 0, 0);
+function put(mesh, m) { gl.uniformMatrix4fv(solid.model, false, m); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.n); }
+const pvao = gl.createVertexArray(), pbuf = gl.createBuffer(); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf);
+[[0, 3, 0], [1, 3, 12], [2, 1, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, o); });
+const snow = Array.from({ length: 420 }, () => [rand(0, 400), rand(0, 200), rand(0, 400), rand(0.7, 1.8)]);
+let scale = 1, drawn = "", W = 1200, H2 = 786, look3 = { kind: "wide" }, moved = true;
+// Three arrangements: wide for computers and tablets, tall for a phone held upright, flat for a phone on its side
+function resize() {
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), a = w / h, kind = a < 0.76 ? "tall" : h < 560 && a >= 1.7 ? "flat" : "wide";
+  if (kind === "tall") { W = 600; H2 = W / a; } else if (kind === "flat") { H2 = 460; W = H2 * a; } else { W = Math.max(1200, 786 * a); H2 = W / a; }
+  const css = getComputedStyle(document.body), inset = k => (parseFloat(css["padding" + k]) || 0) * W / w, top = inset("Top"), bottom = inset("Bottom"), side = Math.max(inset("Left"), inset("Right")), handTop = H2 - bottom - (kind === "tall" ? a > 0.66 ? 184 : 304 : kind === "flat" ? 156 : 202);
+  look3 = { kind, top, bottom, side, handTop, row1: a > 0.66 }; const above = kind === "tall" ? top + 180 : kind === "flat" ? 44 : 106, below = H2 - handTop + (kind === "tall" ? 110 : kind === "flat" ? 4 : 84), room = Math.max(120, H2 - above - below);
+  look3.view = Math.max(142 * H2 / room, (kind === "tall" ? 196 : kind === "flat" ? 350 : 240) * H2 / W); look3.mid = (below - above) / H2; // so much of the world fits into the picture, and how far the table moves up
+  const d = Math.min(2, window.devicePixelRatio || 1); for (const c of [cv, view]) { c.style.width = w + "px"; c.style.height = h + "px"; c.width = Math.round(w * d); c.height = Math.round(h * d); } scale = cv.width / W; drawn = ""; moved = true;
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- card pictures, drawn once into one large picture that the table and the hand share ---------- */
+const CW = 160, CH = 240, atlas = document.createElement("canvas"), tex = gl.createTexture(); let atlasOld = true; atlas.width = CW * 8; atlas.height = CH * 5;
+function symbol(q, s, x, y, r, d = deck) { // suit signs of both decks
+  q.save(); q.translate(x, y); q.scale(r, r); q.beginPath();
+  if (s === 1) { q.fillStyle = "#c4202f"; q.moveTo(0, 0.95); q.bezierCurveTo(-1.5, -0.1, -0.85, -1.15, 0, -0.42); q.bezierCurveTo(0.85, -1.15, 1.5, -0.1, 0, 0.95); q.fill(); }
+  else if (!d) {
+    q.fillStyle = DECKS[0].ink[s]; if (!s) { q.moveTo(0, -1); q.quadraticCurveTo(0.3, -0.35, 0.74, 0); q.quadraticCurveTo(0.3, 0.35, 0, 1); q.quadraticCurveTo(-0.3, 0.35, -0.74, 0); q.quadraticCurveTo(-0.3, -0.35, 0, -1); q.fill(); }
+    else { if (s === 2) { q.moveTo(0, -1); q.bezierCurveTo(1.5, 0.1, 0.85, 1.0, 0.08, 0.42); q.lineTo(-0.08, 0.42); q.bezierCurveTo(-0.85, 1.0, -1.5, 0.1, 0, -1); q.fill(); } else for (const [a, b] of [[0, -0.5], [-0.48, 0.18], [0.48, 0.18]]) { q.beginPath(); q.arc(a, b, 0.44, 0, TAU); q.fill(); } q.beginPath(); q.moveTo(-0.09, -0.1); q.lineTo(0.09, -0.1); q.quadraticCurveTo(0.1, 0.7, 0.4, 0.95); q.lineTo(-0.4, 0.95); q.quadraticCurveTo(-0.1, 0.7, -0.09, -0.1); q.fill(); }
+  } else if (!s) { q.fillStyle = "#e0a11b"; q.arc(0, 0.05, 0.86, 0, TAU); q.fill(); q.fillStyle = "#8a5c08"; q.fillRect(-0.86, -0.06, 1.72, 0.2); q.beginPath(); q.arc(0, 0.45, 0.17, 0, TAU); q.fill(); q.fillRect(-0.05, 0.45, 0.1, 0.42); q.lineWidth = 0.14; q.strokeStyle = "#8a5c08"; q.beginPath(); q.arc(0, -0.86, 0.16, 0, TAU); q.stroke(); }
+  else if (s === 2) { q.fillStyle = "#2b8f4a"; q.moveTo(0, -1); q.bezierCurveTo(1.25, -0.4, 0.95, 0.75, 0.05, 0.5); q.lineTo(-0.05, 0.5); q.bezierCurveTo(-0.95, 0.75, -1.25, -0.4, 0, -1); q.fill(); q.lineWidth = 0.1; q.strokeStyle = "#175c2c"; q.beginPath(); q.moveTo(0, -0.7); q.quadraticCurveTo(0.05, 0.4, -0.2, 1); q.moveTo(0, 0.1); q.lineTo(0.42, -0.15); q.moveTo(0, 0.1); q.lineTo(-0.42, -0.15); q.stroke(); }
+  else { q.fillStyle = "#b07a2c"; q.ellipse(0, 0.25, 0.52, 0.74, 0, 0, TAU); q.fill(); q.fillStyle = "#2f7a3f"; q.beginPath(); q.arc(0, -0.18, 0.66, Math.PI, 0); q.quadraticCurveTo(0, 0.14, -0.66, -0.18); q.fill(); q.lineWidth = 0.16; q.strokeStyle = "#5b3a16"; q.beginPath(); q.moveTo(0, -0.8); q.quadraticCurveTo(0, -1, 0.2, -1.02); q.stroke(); }
+  q.restore();
+}
+function figure(q, s, r) { // Bube, Dame and König: half a figure, drawn twice
+  const ink = DECKS[deck].ink[s], coat = ["#e8973a", "#c4202f", "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
+  P(coat, [-46, 0], [-42, -22], [-15, -34], [15, -34], [42, -22], [46, 0]); P("#ffd98a", [-6, 0], [-9, -34], [9, -34], [6, 0]); for (const x of [-30, 30]) symbol(q, s, x, -11, 7); if (r === 4) P("#fff", [-26, -30], [0, -42], [26, -30], [0, -20]);
+  if (r === 3) { C("#a8641f", 0, -52, 21, 23); q.fillStyle = "#a8641f"; q.fillRect(-21, -52, 42, 24); } C("#ffdcbc", 0, -52, 14.5, 17); C("#20283f", -5, -54, 1.7); C("#20283f", 5, -54, 1.7);
+  if (r === 4) { C("#7a6a5c", 0, -41, 12, 10); C("#ffdcbc", 0, -47, 7, 4); C("#b3202e", 0, -43, 4, 1.6); } else { C("#c4202f", 0, -44, 3.8, 1.7); if (r === 3) { C("#f2a39a", -9, -48, 2.6); C("#f2a39a", 9, -48, 2.6); } }
+  if (r === 7) { C("#8a5a2b", -13, -52, 4, 10); C("#8a5a2b", 13, -52, 4, 10); P(coat, [-19, -62], [-15, -78], [12, -80], [20, -62]); q.fillStyle = "#fff"; q.fillRect(-20, -65, 41, 5); q.strokeStyle = "#ffc93c"; q.lineWidth = 3; q.beginPath(); q.moveTo(14, -66); q.quadraticCurveTo(30, -76, 27, -90); q.stroke(); }
+  else { const h = r === 4 ? 19 : 13; P("#ffc02e", [-16, -63], [-19, -63 - h], [-8, -70], [0, -66 - h], [8, -70], [19, -63 - h], [16, -63]); for (const x of [-10, 0, 10]) C(["#c4202f", "#2c4a86"][x ? 1 : 0], x, -66, 2); }
+}
+const PIPS = [[[0, 0], [1, 0], [0, 2], [1, 2], [0, 4], [1, 4], [0.5, 1]], [[0, 0], [1, 0], [0, 2], [1, 2], [0, 4], [1, 4], [0.5, 1], [0.5, 3]], [[0, 0], [1, 0], [0, 1.33], [1, 1.33], [0, 2.67], [1, 2.67], [0, 4], [1, 4], [0.5, 2]], 0, 0, [[0, 0], [1, 0], [0, 1.33], [1, 1.33], [0, 2.67], [1, 2.67], [0, 4], [1, 4], [0.5, 0.67], [0.5, 3.33]]];
+function paintCards() {
+  const q = atlas.getContext("2d"), D = DECKS[deck]; q.clearRect(0, 0, atlas.width, atlas.height); atlasOld = false; const plain = (x, y, c, e) => { q.save(); q.translate(x, y); q.beginPath(); q.roundRect(2, 2, CW - 4, CH - 4, 14); q.fillStyle = c; q.fill(); q.lineWidth = 2.5; q.strokeStyle = e; q.stroke(); };
+  for (let c = 0; c < 32; c++) {
+    const s = c >> 3, r = c & 7; plain((c & 7) * CW, s * CH, "#fffdf6", "#8d93a8"); q.textAlign = "center"; const L = D.ranks[r];
+    for (const f of [0, 1]) { q.save(); if (f) { q.translate(CW, CH); q.rotate(Math.PI); } q.fillStyle = D.ink[s]; q.font = `bold ${L.length > 1 ? 40 : 46}px ${FONT}`; q.fillText(L, L.length > 1 ? 27 : 25, 47); symbol(q, s, 25, 70, 16); q.restore(); }
+    if (r === 6) symbol(q, s, CW / 2, CH / 2, 50); else if (PIPS[r]) for (const [a, b] of PIPS[r]) { q.save(); q.translate(62 + a * 36, 54 + b * 33); if (b > 2) q.rotate(Math.PI); symbol(q, s, 0, 0, 14); q.restore(); }
+    else for (const f of [0, 1]) { q.save(); q.translate(CW / 2, CH / 2); if (f) q.rotate(Math.PI); q.beginPath(); q.rect(-50, -92, 100, 92); q.clip(); figure(q, s, r); q.restore(); }
+    q.restore();
+  }
+  plain(0, 4 * CH, "#a3202c", "#fff"); q.strokeStyle = "#ffd98a"; q.lineWidth = 3; q.beginPath(); q.roundRect(13, 13, CW - 26, CH - 26, 9); q.stroke(); // the back: a snowflake in a net
+  q.save(); q.clip(); q.lineWidth = 1.6; q.strokeStyle = "rgba(255,217,138,.45)"; for (let i = -12; i < 24; i++) { q.beginPath(); q.moveTo(i * 20, 0); q.lineTo(i * 20 + CH, CH); q.moveTo(i * 20, CH); q.lineTo(i * 20 + CH, 0); q.stroke(); } q.restore();
+  q.translate(CW / 2, CH / 2); q.fillStyle = "#a3202c"; q.beginPath(); q.arc(0, 0, 50, 0, TAU); q.fill(); q.strokeStyle = "#fff"; q.lineWidth = 6; q.lineCap = "round"; for (let i = 0; i < 6; i++) { q.rotate(TAU / 6); q.beginPath(); q.moveTo(0, 0); q.lineTo(0, -40); q.moveTo(0, -24); q.lineTo(-10, -35); q.moveTo(0, -24); q.lineTo(10, -35); q.stroke(); } q.restore();
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+const paper = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 uvk; uniform mat4 vp; out vec3 q; void main(){ q = uvk; gl_Position = vp * vec4(pos, 1.); }`,
+`in vec3 q; uniform sampler2D img; out vec4 o; void main(){ vec4 c = texture(img, q.xy, -.6); if (c.a < .3) discard; o = vec4(c.rgb * q.z, c.a); }`);
+const cvao = gl.createVertexArray(), cbuf = gl.createBuffer(); gl.bindVertexArray(cvao); gl.bindBuffer(gl.ARRAY_BUFFER, cbuf); [[0, 0], [1, 12]].forEach(([i, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, o); });
+let quads = []; const TOP = 40;
+function card3(c, x, y, z, yaw, lean, roll, w, shade = 1) { // c: -1 for the back. lean 0 lies flat, a quarter turn stands upright. roll turns it like a clock hand
+  const [cx, cy] = c < 0 ? [0, 4] : [c & 7, c >> 3], h = w * 1.5, sy = Math.sin(yaw), ky = Math.cos(yaw), sl = Math.sin(lean), kl = Math.cos(lean), sr = Math.sin(roll), kr = Math.cos(roll);
+  const at = (a, b) => { const p = a * w / 2, q = b * h / 2, U = p * kr + q * sr, v = q * kr - p * sr; return [x + U * ky - v * kl * sy, y + v * sl, z - U * sy - v * kl * ky, (cx + (a + 1) / 2) / 8, (cy + (1 - b) / 2) / 5, shade]; };
+  const A = at(-1, -1), B = at(1, -1), C = at(1, 1), D = at(-1, 1); quads.push(...A, ...B, ...C, ...A, ...C, ...D);
+}
+const SEAT = [[0, 62, 96], [-84, 66, -14], [0, 68, -70], [84, 66, -14]], SLOT = [[0, 31], [-29, 5], [0, -17], [29, 5]], PILE = [[34, 42], [-50, -14], [30, -40], [50, -14]], FACE = [0, 1.15, 0, -1.15]; // where the players hold, lay down and collect their cards
+const ease = t => t * t * (3 - 2 * t), blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function tableCards() {
+  quads = []; let held = 0;
+  if (state === "title") { [13, 27, 27, 31, 6].forEach((c, i) => card3(c, -24 + i * 12, TOP + 18 + (2 - Math.abs(i - 2)) * 1.5, 14, 0, 1.15, (i - 2) * 0.17, 22)); }
+  else {
+    for (const p of [2, 1, 3]) { const n = heldNow(p), [x, y, z] = SEAT[p]; for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 0.12, f = FACE[p]; card3(-1, x + Math.sin(a) * 13 * Math.cos(f), y - 14 + Math.cos(a) * 13, z - Math.sin(a) * 13 * Math.sin(f) + i * 0.12, f * 0.55, 1.35, a, 13); } }
+    held = quads.length / 6;
+    if (phase !== "over") for (const p of [2, 1, 3, 0]) for (let i = 0; i < piles[p]; i++) card3(-1, PILE[p][0] + i % 2, TOP + 1.2 + i * 0.7, PILE[p][1], (i * 7 % 5 - 2) * 0.05, 0, 0, 13, 0.9);
+    if (phase === "deal") for (const q of PACKS) { const t = (phaseT - q.t) / 0.3; if (t <= 0 || t >= 1) continue; const [x, y, z] = blend(SEAT[dealer], SEAT[(dealer + 1 + q.k) % 4], ease(t)); for (let k = 0; k < q.n; k++) card3(-1, x + k * 3, y + k * 0.15 + Math.sin(t * Math.PI) * 12, z, 0, 0.1, t * 6.28, 20); }
+    for (const q of table) { const s = SLOT[q.p], from = SEAT[q.p], t = ease(q.t); let [x, y, z] = blend(from, [s[0], TOP + 10 + q.z * 0.9, s[1]], t), w = 15 + 10 * t; y += Math.sin(t * Math.PI) * 8; if (sweep) { const u = ease(sweep.t), e = PILE[sweep.to]; [x, y, z] = blend([x, y, z], [e[0], TOP + 6, e[1]], u); w = 25 - 12 * u; } card3(q.c, x, y, z, 0, 0.42, q.tilt * t + [0, -0.1, 0, 0.1][q.p], w); }
+  }
+  gl.useProgram(paper.p); gl.uniformMatrix4fv(paper.vp, false, shownVP); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(paper.img, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(cvao); gl.bindBuffer(gl.ARRAY_BUFFER, cbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(quads), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, held);
+  gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.TRIANGLES, held, quads.length / 6 - held); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); // cards on the table lie on top of everything, the last one uppermost, so neither the cloth nor another card cuts into them
+}
+
+/* ---------- the market square of Stendal. The table stands in the middle, the picture is taken from +z ---------- */
+const TREE = [-122, -78], WHEEL_AT = [338, -330], steamAt = [[-262, 84, -118]];
+const square = make(m => {
+  const far = 2600; m.quad([-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far], "#b4c5e8");
+  for (let r = 0; r < 9; r++) for (let k = 0; k < 40; k++) { const p = (q, s) => [Math.cos(s / 40 * TAU) * q, 0.3, Math.sin(s / 40 * TAU) * q], a = 22 + r * 18; if (!r) m.tri([0, 0.3, 0], p(a, k), p(a, k + 1), "#8e9fc6"); else m.quad(p(a - 18, k), p(a - 18, k + 1), p(a, k + 1), p(a, k), ["#8e9fc6", "#8899c1", "#95a6cc"][(k + r * 2) % 3]); } // cobbles
+  // the table with green cloth, and three guests at it
+  m.tube(0, 0, 0, 26, 20, 4, 12, "#6b4027"); m.tube(0, 4, 0, 8, 10, TOP - 10, 10, "#7a4a2b"); m.tube(0, TOP - 7, 0, 64, 66, 5, 40, "#6b4027"); m.tube(0, TOP - 2, 0, 66, 65, 2.4, 40, "#8a5532"); m.tube(0, TOP + 0.1, 0, 58, 58, 0.7, 40, "#23754a", 0.12); for (let i = 0; i < 12; i++) bulb(Math.cos(i / 12 * TAU) * 66, TOP - 5, Math.sin(i / 12 * TAU) * 66, LIGHTS[i % 4], 8);
+  for (const [x, z, a] of [[-108, -30, 0.85], [0, -98, 0], [108, -30, -0.85]]) m.at(x, 0, z, -a, q => { // face to +z
+    const red = x > 0, wood = !x, coat = red ? "#c42f3a" : wood ? "#6e4a30" : "#a9b2c6", trim = red ? "#fff" : wood ? "#d9c3a0" : "#7d879f"; q.box(0, 0, -13, 34, 66, 4, "#6b4027"); q.box(0, 18, 0, 34, 4, 28, "#7a4a2b"); q.tube(0, 20, 0, 17, 11, 42, 12, coat); q.tube(0, 20, 0, 18, 18, 6, 12, trim); q.box(0, 36, 0, 28, 4, 25, red ? "#1d2340" : "#6b4027"); q.box(0, 35.5, 13, 6, 5, 2, "#ffc93c");
+    for (const s of [-1, 1]) { q.beam([s * 11, 56, 0], [s * 17, 44, 12], 8, coat); q.beam([s * 17, 44, 12], [s * 8, 51, 23], 7, coat); q.ball(s * 7, 52, 24, 4, red ? "#2f7a3f" : wood ? "#4a3222" : "#8a93a8"); }
+    q.ball(0, 71, 0, 10, red || wood ? "#ffd3b0" : "#c3cad9"); for (const s of [-1, 1]) q.ball(s * 3.6, 73, 8.8, 1.3, "#1d2340"); q.ball(0, 70, 10, 2, red || wood ? "#e8856a" : "#aab3c6");
+    if (red) { q.ball(0, 64, 5, 7.5, "#fff"); q.ball(0, 59, 6, 5, "#fff"); for (const s of [-1, 1]) q.ball(s * 3, 67.6, 9.4, 2.4, "#fff"); hat3(q, 0, 76, 0, 9); } else if (wood) { q.ball(0, 64, 4, 7.5, "#5a3a22"); q.ball(0, 58.5, 6, 5, "#5a3a22"); for (const s of [-1, 1]) q.ball(s * 3, 67.4, 9.2, 2.2, "#5a3a22"); q.tube(0, 60, -3, 13, 11.5, 14, 10, "#4f3423"); q.tube(0, 74, -2.4, 11.5, 0, 17, 10, "#4f3423"); q.tube(0, 75.4, -1, 11.6, 11.2, 2.6, 10, "#d9c3a0"); for (let k = -2; k < 3; k++) q.beam([-17 + k, 40, -8], [-24 + k * 3, 86, -12], 1.3, "#8a5a33"); } else { q.tube(0, 74, 0, 11, 10.4, 5, 12, "#8a93a8"); q.tube(0, 79, 0, 10.4, 4, 5, 12, "#9aa3b8"); q.box(0, 65, 9.5, 6, 1.6, 1.6, "#7d879f"); q.beam([17, 40, 10], [25, 96, 2], 2.4, "#dfe6f5"); q.beam([14, 56, 7], [25, 54, 10], 2, "#ffc93c"); }
+  });
+  // the stone Roland of Stendal behind the table, dressed for Christmas
+  m.at(160, 0, -96, -Math.PI / 2, q => roland3(q, 0, 0)); for (const s of [-1, 1]) for (const e of [-1, 1]) bulb(160 + s * 12, 6, -96 + e * 12, "#ffd98a", 26);
+  // the tree and the stalls of the Christmas market
+  pine3(m, ...TREE, 2.5); m.ball(TREE[0], 113, TREE[1], 4, "#ffd166", 1); bulb(TREE[0], 113, TREE[1], "#ffd166", 55); for (let i = 0; i < 56; i++) { const q = i / 56, a = i * 2.4, r = (1 - q) * 34 + 2; bulb(TREE[0] + Math.cos(a) * r, 18 + q * 86, TREE[1] + Math.sin(a) * r, LIGHTS[i % 4], 10); }
+  [[-205, -20], [-78, -128], [78, -128], [228, -84], [218, -18]].forEach(([x, z], i) => { const a = Math.atan2(-z, -x) - Math.PI / 2, q = m; q.at(x, 0, z, a, k => { k.box(0, 0, 0, 34, 10, 16, "#8a5532"); k.box(0, 10, -3, 30, 11, 8, "#ffcf7a", 0.95); for (const e of [-16, 16]) k.box(e, 0, 0, 2, 22, 18, "#6b4027"); const c = i % 2 ? "#f3f0e6" : "#d9434a"; k.quad([-19, 21, 12], [19, 21, 12], [19, 31, 0], [-19, 31, 0], c); k.quad([-19, 21, -12], [19, 21, -12], [19, 31, 0], [-19, 31, 0], SNOW); for (let n = 0; n < 5; n++) k.ball(-12 + n * 6, 12, 6, 2, LIGHTS[n % 4], 0.3); }); bulb(x, 17, z, "#ffb347", 34); });
+  // old town, churches, pub and town gate
+  ["#a8513f", "#c9785a", "#e8d5a9", "#8c4238", "#b5654d", "#6f8f6a", "#c98f3f", "#a8513f", "#d9b98c", "#8c4238", "#c9785a", "#e8d5a9", "#b5654d", "#7f86a8"].forEach((c, i) => house3(m, -182 + i * 28, -186 - (i * 7 % 5) * 2, 27, 56 + (i * 5 % 9), 34, c));
+  marien3(m, -205, -262); dom3(m, 236, -262); m.at(-370, 0, -330, 0.25, gate3, 1.2);
+  m.at(-279, 0, -118, 0.5, q => kneipe3(q, { c: "#a8513f" })); m.at(290, 0, -120, -0.5, q => kneipe3(q, { c: "#c98f3f" }));
+  m.at(WHEEL_AT[0], 0, WHEEL_AT[1], 0, q => { for (const z of [-9, 9]) for (const x of [-26, 26]) q.beam([x, 0, z * 1.5], [0, WHEEL.y, z], 4, "#eef2fb"); q.beam([0, WHEEL.y, -10], [0, WHEEL.y, 10], 6, "#c42f3a"); });
+  // light strings across the square
+  for (const [a, b] of [[[-160, 62, -70], [-250, 58, 60]], [[165, 62, -70], [250, 58, 60]], [[-160, 62, -152], [0, 74, -152]], [[0, 74, -152], [165, 62, -152]]]) { const p = t => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t - (k === 1 ? Math.sin(t * Math.PI) * 12 : 0)); for (const e of [a, b]) m.tube(e[0], 0, e[2], 1.6, 1.2, e[1], 6, "#6b4a36"); for (let k = 0; k < 10; k++) { m.beam(p(k / 10), p((k + 1) / 10), 0.6, "#2b3557"); const q = p((k + 0.5) / 10); bulb(q[0], q[1] - 1.4, q[2], LIGHTS[k % 4], 13); } }
+  // snowmen watch the game
+  [[-128, 74], [-126, 44], [-150, 8], [128, 74], [132, 40], [156, 6], [172, 40], [-172, 46]].forEach(([x, z], i) => m.at(x, 0, z, Math.atan2(-z - 20, -x), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.beam([4, 27, 0], [9, 26.6, 0], 1.3, "#f08a3c"); for (const s of [-1, 1]) { q.box(3.7, 28.4, s * 1.6, 1, 1.1, 1.1, "#1d2340"); q.beam([0, 19, s * 5], [2, 26 + i % 3 * 2, s * 12], 1, "#5c4033"); } hat3(q, 0, 29.6, 0, 3.8); }));
+  // woods and a lit skyline beyond
+  for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
+  for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
+});
+const FLOCK = GEESE.map((q, i) => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+
+function scene(cam) {
+  gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const vp = camera(cam.eye, cam.to, cam.fov, W / H2, cam.up), [ex, ey, ez] = cam.eye; shownVP = vp;
+  gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.vp, false, vp); gl.uniform3f(solid.cam, ex, ey, ez); gl.uniform3f(solid.fog, ...FOG); gl.uniform1f(solid.alpha, 1); gl.uniform1f(solid.fogK, 0);
+  gl.depthMask(false); put(skyMesh, model(ex, ey, ez, -1.2, 0, 2000)); gl.depthMask(true); gl.uniform1f(solid.fogK, 0.00085); put(square, ID);
+  put(wheelMesh, model(WHEEL_AT[0], WHEEL.y, WHEEL_AT[1], 0, time * 0.2)); for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10; put(cabins[i % 4], model(WHEEL_AT[0] + Math.cos(a) * WHEEL.r, WHEEL.y + Math.sin(a) * WHEEL.r, WHEEL_AT[1])); }
+  for (const b of FLOCK) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gooseMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
+  tableCards(); gl.enable(gl.BLEND); gl.depthMask(false);
+  gl.blendFunc(gl.ONE, gl.ONE); const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
+  for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
+  for (const b of bits) add(b.x, b.y, b.z, b.c, Math.min(1, b.t * 1.6), 6);
+  steamAt.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
+  const wrap = (q, o, l) => o - l / 2 + (((q - o) % l) + l) % l; for (const [x, y, z, s] of snow) { const sz = wrap(z, ez - 190, 400); add(wrap(x + Math.sin(time + y) * 6, ex, 400), wrap(y - time * (14 + s * 14), ey, 200), sz, [1, 1, 1], 0.6, s); }
+  gl.useProgram(spark.p); gl.uniformMatrix4fv(spark.vp, false, vp); gl.uniform1f(spark.px, view.height / Math.tan(cam.fov / 2) / 2);
+  gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, p.length / 7); gl.disable(gl.BLEND); gl.depthMask(true);
+}
+let cam = null, lastDraw = 0;
+function look() {
+  const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.6, want = state === "title" ? { eye: [Math.cos(a) * 250, 112, Math.sin(a) * 250], to: [0, 70, -20], fov: 0.95, up: 0 } : { eye: [Math.sin(time * 0.3) * 4, 178, 186], to: [0, 47, -14], fov: 2 * Math.atan(look3.view / 466), up: look3.mid }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
+  if (!cam || moved) cam = want; moved = false; const k = 1 - Math.exp(-dt * (state === "title" ? 2 : 4)), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov), up: mix(cam.up, want.up) }; return cam;
+}
+function draw() { if (atlasOld) paintCards(); gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
+
+/* ---------- menus and head-up display ---------- */
+const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = "#c42f3a", GOLD = "#ffc93c", coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
+function button(s, x, y, w, h, c, act, size = 19, ink = "#fff", key = "") { // key: the key that does the same, shown when there is a keyboard
+  rr(x, y, w, h, Math.min(12, h / 4), c); g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (w - 12) / g.measureText(s).width); text(s, x + w / 2, y + h / 2 + size * f * 0.36, size * f, ink); buttons.push({ x, y, w, h, act, key });
+}
+const tagged = (s, k) => keyed() ? `${k}: ${s}` : s;
+function lines(s, x, y, w, size, step, c = INK, al = "center", wt = "bold", show = true) { // breaks a sentence into lines
+  let row = ""; const out = () => { if (show) text(row, x, y, size, c, al, wt); y += step; }; g.font = `${wt} ${size}px ${FONT}`; for (const q of s.split(" ")) { if (row && g.measureText(row + " " + q).width > w) { out(); row = q; } else row += (row ? " " : "") + q; } out(); return y;
+}
+function snowman(x, y, r) { dot(x, y, r, GREEN); dot(x, y + r * 0.42, r * 0.5, "#fff"); dot(x, y - r * 0.2, r * 0.38, "#fff"); box(x - r * 0.36, y - r * 0.6, r * 0.72, r * 0.14, "#1d2340"); box(x - r * 0.22, y - r * 0.92, r * 0.44, r * 0.36, "#1d2340"); for (const s of [-1, 1]) dot(x + s * r * 0.13, y - r * 0.26, r * 0.06, "#1d2340"); g.fillStyle = "#f08a3c"; g.beginPath(); g.moveTo(x, y - r * 0.18); g.lineTo(x + r * 0.42, y - r * 0.1); g.lineTo(x, y - r * 0.06); g.fill(); }
+function picture(c, x, y, w) { const [a, b] = c < 0 ? [0, 4] : [c & 7, c >> 3]; g.drawImage(atlas, a * CW, b * CH, CW, CH, x, y, w, w * 1.5); }
+const verb = () => {
+  if (phase === "deal") return `${dealer ? NAMES[dealer] + " gibt" : "Du gibst"} die Karten`; if (phase === "over") return "Spiel vorbei"; if (note1 && shake) return note1;
+  if (phase === "ask") return asker() ? `${NAMES[asker()]} überlegt` : "Gesund oder Vorbehalt?"; if (phase === "choose") return "Welches Solo?"; if (phase === "call") return label;
+  if (sweep) return sweep.to ? `Stich für ${NAMES[sweep.to]}` : "Dein Stich"; if (R.trick.length === 4) { const w = R.lead + holderOf(R) & 3; return w ? `Stich für ${NAMES[w]}` : "Dein Stich"; }
+  return turnOf() ? `${NAMES[turnOf()]} überlegt` : R.trick.length ? "Du bist dran" : "Du kommst raus";
+};
+const playing = () => phase === "trick" || phase === "over";
+function roleOf(p) { // what you know about the party of a player, and what the player has announced
+  if (!playing()) return p === fore() ? "kommt raus" : p === dealer ? "Geber" : ""; const x = phase === "over" ? sideOf(R.re, p) : knownTo(R, 0)[p]; if (x < 0) return "Partei offen"; const c = R.calls; return R.solo === p && (R.open || !p || phase === "over") ? "Solo" : (x ? "Re" : "Kontra") + (c.said[x] && R.claims[p] ? c.ab[x] ? c.ab[x] > 3 ? ", schwarz" : `, keine ${LIMIT[c.ab[x]]}` : "!" : "");
+}
+function plate(p, x, y, w, h, size) { // name, party and points of a player
+  const on = phase === "ask" ? asked < 4 && asker() === p : phase === "trick" ? !sweep && R.trick.length < 4 && turnOf() === p : false; rr(x, y, w, h, 10, on ? "#ffd98a" : "rgba(255,250,240,.9)"); rr(x, y, 8, h, 4, TINT[p]); const k = playing() ? phase === "over" ? sideOf(R.re, p) : knownTo(R, 0)[p] : -1, role = roleOf(p);
+  g.font = `bold ${size}px ${FONT}`; const n = g.measureText(signed(scores[p])).width + 26, z = size * Math.min(1, (w - n - 6) / g.measureText(NAMES[p]).width); text(NAMES[p], x + 15, y + h * 0.47, z, INK, "left"); const s = size * 0.74; g.font = `bold ${s}px ${FONT}`; text(role, x + 15, y + h * 0.86, s * Math.min(1, (w - 22) / Math.max(1, g.measureText(role).width)), k === 1 ? RED : k ? FAINT : "#1f6fb2", "left", k < 0 ? "normal" : "bold"); text(signed(scores[p]), x + w - 7, y + h * 0.48, size, INK, "right");
+}
+function facts() { // what the assistant has counted
+  if (!help || phase !== "trick") return ""; const k = knownTo(R, 0), sum = x => R.eyes.reduce((s, e, p) => s + (k[p] === x ? e : 0), 0), sure = k[0] >= 0, own = sure ? sum(k[0]) : R.eyes[0], foe = sure ? sum(1 - k[0]) : 0, rest = sure ? sum(-1) : R.eyes.reduce((s, e) => s + e, 0) - own, free = unseen(R.g1, R.g2, R.a[0], R.b[0]).filter(c => KIND[R.g][c] === 4).length, both = sure && k.some((x, p) => p && x === k[0]);
+  return look3.kind === "wide" ? `Trümpfe draußen: ${free}   ${both ? "Eure" : "Deine"} Augen: ${own}   Gegner: ${foe}${k.includes(-1) ? `   Offen: ${rest}` : ""}` : `Trumpf: ${free}   ${both ? "Ihr" : "Du"}: ${own}   Gegner: ${foe}${k.includes(-1) ? `   Offen: ${rest}` : ""}`;
+}
+function fitted(s, x, y, w, size, c = FAINT, wt = "normal") { g.font = `${wt} ${size}px ${FONT}`; text(s, x, y, size * Math.min(1, w / g.measureText(s).width), c, "center", wt); }
+const contract = () => playing() && label ? label : `Spiel ${rounds + 1}`; // the game that is being played
+function title() {
+  const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", w = tall ? 560 : flat ? 760 : 640, h = tall ? 780 : flat ? 426 : 640, x = (W - w) / 2, y = tall ? Math.max(top + 10, (H2 - bottom - h) / 2) : (H2 - h) / 2, m = W / 2, big = tall ? 25 : flat ? 21 : 18, in3 = w - 60, size = flat ? 46 : tall ? 50 : 56;
+  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("Doppelkopf 3D", m, y + (flat ? 54 : 76), size, "#b3202e"); if (!tall) [3, 2, 1, 0].forEach((s, i) => symbol(g, s, m + (i < 2 ? -1 : 1) * (i % 3 ? 228 : 270), y + (flat ? 38 : 56), 17)); text("Kartenrunde auf dem Marktplatz von Stendal", m, y + (flat ? 80 : 108), flat ? 17 : tall ? 22 : 19, INK, "center", "italic");
+  let q = y + (tall ? 146 : flat ? 104 : 140); const old = cardName(OLD); q = lines(`Wer eine ${old} hat, spielt Re und braucht 121\u00a0Augen. Die anderen beiden spielen Kontra. Wer zusammengehört, zeigt sich erst im Spiel.`.replace("eine Eichel-Ober", "einen Eichel-Ober"), m, q, in3, tall ? 21 : 17, tall ? 27 : flat ? 21 : 23, INK, "center", "normal");
+  const sets = [["Stufe der anderen", LEVELS.map(l => l.name), level, setLevel], ["Blatt", ["48 Karten", "40, ohne Neunen"], nines ? 0 : 1, setNines], ["Kartenbild", DECKS.map(d => d.name), deck, setDeck], ["Assistent", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }]];
+  const row = ([name, names, on, act], a, b, wide2, bh, size, gap) => { text(name, a, b + 4, tall ? 20 : 16, FAINT, "left", "normal"); const bw = (wide2 - gap * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, a + i * (bw + gap), b + 13, bw, bh, on === i ? INK : "#e6e2d8", () => act(i), size, on === i ? "#fff" : FAINT)); };
+  if (flat) { const k = (w - 80) / 2; sets.forEach((s, i) => row(s, x + 30 + i % 2 * (k + 20), q + 4 + (i >> 1) * 82, k, 50, 19, 8)); button("Spielen", x + 30, y + h - 78, in3, 62, RED, startGame, 30); return; }
+  const bh = tall ? 62 : 38; q += tall ? 10 : 4; for (const s of sets) { row(s, x + 30, q, in3, bh, big, 10); q += bh + (tall ? 42 : 37); }
+  button(tagged("Spielen", "Enter"), x + 30, q - (tall ? 8 : 8), in3, tall ? 86 : 54, RED, startGame, tall ? 36 : 24, "#fff", "enter"); if (keyed()) text("Pfeile: Karte wählen   Leertaste: legen   H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 16, 14, FAINT, "center", "normal");
+}
+function pausePanel() {
+  box(0, 0, W, H2, "rgba(24,34,70,.55)"); const big3 = look3.kind !== "wide", w = big3 ? Math.min(540, W - 40) : 420, bh = look3.kind === "flat" ? 66 : big3 ? 78 : 54, h = bh * 4 + 134, x = (W - w) / 2, y = (H2 - h) / 2, half = (w - 60) / 2, s = big3 ? 26 : 20; rr(x, y, w, h, 18, CREAM); text("Pause", W / 2, y + 56, 40, "#b3202e"); const c = on => on ? INK : "#6f7b9c";
+  button("Weiter", x + 24, y + 76, w - 48, bh, GREEN, togglePause, s, "#fff", "enter"); button(muted ? "Ton: aus" : "Ton: an", x + 24, y + 88 + bh, half, bh, c(!muted), () => { muted = !muted; }, s); button(musicOn ? "Musik: an" : "Musik: aus", x + 36 + half, y + 88 + bh, half, bh, c(musicOn), () => { musicOn = !musicOn; }, s);
+  button(`Kartenbild: ${DECKS[deck].name}`, x + 24, y + 100 + bh * 2, w - 48, bh, INK, () => setDeck(1 - deck), s); button("Zum Menü", x + 24, y + 112 + bh * 3, w - 48, bh, RED, menu, s);
+}
+function hand() { // your cards
+  const a = handSpots(), m = marks(), my = usable(), legal = myTurn() ? legalNow() : -1;
+  a.forEach((q, i) => {
+    const hot = my && i === pick && (keyMode || finger !== null || !touchy()), sx = shake && shake.c === q.c ? Math.sin(shake.t * 50) * 7 : 0, y = q.y - (hot ? 12 : 0), x = q.x + sx, good = m && m.best === q.c && !q.twin; if (good) rr(x - 4, y - 4, q.w + 8, q.h + 8, 14, GOLD);
+    picture(q.c, x, y, q.w); if (!(legal & bit(q.c))) { g.globalAlpha = 0.42; rr(x + 1, y + 1, q.w - 2, q.h - 2, 10, "#2b3557"); g.globalAlpha = 1; }
+    if (m && q.c in m.chance) { const slim = q.see < q.w * 0.31 + 37, w = Math.min(50, slim ? q.see - 6 : q.see - q.w * 0.31 - 3), ty = slim ? y + q.h * 0.4 : y + 5; rr(x + q.see - w - 3, ty, w, 23, 6, good ? GREEN : "#dfe4f2"); text(percent(m.chance[q.c]).replace(" ", ""), x + q.see - w / 2 - 3, ty + 17, Math.min(16, w * 0.34), good ? "#fff" : INK); }
+    if (hot) { g.strokeStyle = GREEN; g.lineWidth = 4; g.beginPath(); g.roundRect(x, y, q.w, q.h, 10); g.stroke(); }
+  });
+}
+function choosing(x, y, w, h) { // which solo: a suit, only Damen, only Buben or no trump at all
+  const wide = look3.kind === "wide", tall = look3.kind === "tall", gap = 9, cols = 4, bw = (w - 28 - gap * (cols - 1)) / cols, bh = (h - 28 - gap) / 2, tip3 = tipDone() ? soloOf(tip.j.res, 0.78) : null; rr(x, y, w, h, 14, CREAM);
+  [3, 2, 1, 0, 4, 5, 6, -1].forEach((s, i) => { const a = x + 14 + i % cols * (bw + gap), b = y + 14 + (i >> 2) * (bh + gap), size = tall ? 20 : 19; if (s < 0) { button("Zurück", a, b, bw, bh, RED, () => setPhase("ask"), size, "#fff", "x"); return; } if (tip3 && tip3.g === s) rr(a - 4, b - 4, bw + 8, bh + 8, 14, GOLD); rr(a, b, bw, bh, 11, INK); buttons.push({ x: a, y: b, w: bw, h: bh, act: () => reply({ g: s }), key: String(i + 1) });
+    const chance = tipDone() ? percent(tip.j.res[s].p) : "", name = s < 4 ? suitName(s) : soloName(s).replace("-Solo", ""), c = a + bw / 2; if (s < 4) { const z = Math.min(17, bh * 0.17), e = b + bh / 2 - (chance ? 6 : -4) - z; rr(c - z, e - z, z * 2, z * 2, 7, "#fffdf6"); symbol(g, s, c, e, z * 0.76); } fitted(name, c, b + bh / 2 + (s < 4 ? chance ? 14 : 24 : chance ? 0 : 7), bw - 12, size, "#fff", "bold"); if (chance) text(chance, c, b + bh / 2 + (s < 4 ? 32 : 22), wide ? 14 : 16, "#c9d2ea", "center", "normal"); });
+}
+function overPanel() {
+  const { kind, top, bottom } = look3, tall = kind === "tall", flat = kind === "flat", w = tall ? 570 : 760, h = tall ? 640 : 410, x = (W - w) / 2, y = tall ? top + (H2 - top - bottom - h) / 2 + 40 : (H2 - h) / 2 + (flat ? 0 : 14), m = W / 2, r = result, me = sideOf(R.re, 0), s = tall ? 21 : 17, side = ["Kontra", "Re"], team = k => listed([0, 1, 2, 3].filter(p => sideOf(R.re, p) === k).map(p => NAMES[p])); rr(x, y, w, h, 16, CREAM);
+  text(r.w < 0 ? "Niemand gewinnt" : r.w === me ? "Gewonnen!" : "Verloren!", m, y + 48, 38, r.w === me ? GREEN : "#b3202e"); let q = y + (tall ? 92 : 80); text(`Re ${r.E[1]} zu ${r.E[0]} Kontra`, m, q, s + 5, INK); q += s + 13; fitted(`Re: ${team(1)}   Kontra: ${team(0)}`, m, q, w - 40, s, INK); q += s + 12;
+  const own = k => (k < 0 ? 0 : k === me ? 1 : -1), rows = [...r.names.map(([n, v]) => [n, v * own(r.w)]), ...r.special.map(e => [`${e.s} (${side[e.side]})`, own(e.side)])], cols = tall ? 1 : 2, per = Math.ceil(rows.length / cols), step = Math.min(s + 8, (tall ? 236 : 100) / Math.max(1, per)), z = Math.min(s, step * 0.86), cw = tall ? 380 : 310;
+  rows.forEach(([n, v], i) => { const a = tall ? m - cw / 2 : rows.length > 1 ? m + (i < per ? -cw - 20 : 20) : m - cw / 2, b = q + i % per * step + z; text(n, a, b, z, FAINT, "left", "normal"); text(signed(v), a + cw, b, z, v > 0 ? GREEN : RED, "right"); }); q += per * step + s + 14;
+  const total = r.score[0]; text(`${R.solo === 0 ? "Solo, zählt dreifach: " : "Zusammen: "}${signed(total)} ${Math.abs(total) === 1 ? "Punkt" : "Punkte"} für dich`, m, q, s + 2, total > 0 ? GREEN : total < 0 ? RED : INK);
+  const by = y + h - (tall ? 100 : 68), bh = tall ? 84 : 54; NAMES.forEach((n, i) => { const c = x + w * (i + 0.5) / 4; fitted(`${n}: ${signed(scores[i])}`, c, by - (tall ? 24 : 18), w / 4 - 8, s, TINT[i], "bold"); }); button(tagged("Nächstes Spiel", "Enter"), x + 20, by, w * 0.62 - 20, bh, GREEN, nextDeal, tall ? 30 : 24, "#fff", "enter"); button("Menü", x + w * 0.62 + 10, by, w * 0.38 - 30, bh, INK, menu, tall ? 28 : 22);
+}
+function talk(x, y, w, room) { // the words of the assistant, as large as the box allows. room: the height of the box
+  rr(x, y, w, room, 12, CREAM); const s = advice(), slim = look3.kind === "flat", r = slim ? 0 : Math.min(24, room / 2 - 6), left = slim ? 0 : r * 2 + 10; if (left) snowman(x + r + 7, y + room / 2, r); let size = look3.kind === "tall" ? 24 : 19; const n = z => (lines(s, 0, 0, w - left - 22, z, 1, INK, "left", "bold", false)); while (size > 11 && n(size) * size * 1.24 > room - 10) size -= 0.5; const step = size * 1.24, k = n(size); lines(s, x + left + 11, y + room / 2 - k * step / 2 + size * 0.95, w - left - 22, size, step, INK, "left");
+}
+function ui() {
+  buttons = []; if (state === "title") { title(); return; }
+  const { kind, top, bottom, side, handTop } = look3, wide = kind === "wide", tall = kind === "tall", my = mine(), sees = help && my && phase !== "over", tipsC = help ? GREEN : INK, small = facts(), game3 = contract(), k3 = canCall(), adviseCall = myCall() >= 0;
+  for (const p of [2, 1, 3, 0]) { const b = bubbles[p]; if (!b || phase === "over") continue; const at = p ? project(SEAT[p][0] * 1.28, p === 2 ? 92 : 104, p === 2 ? -98 : -30) : { x: W / 2, y: handTop - (help ? tall ? 190 : 118 : 70) }, s = wide ? 25 : tall ? 27 : 21; g.font = `bold ${s}px ${FONT}`; const w = Math.min(g.measureText(b.s).width + 30, 330), lo = kind === "flat" ? side + 210 : 8, off = p === 2 ? w / 2 + (tall ? 44 : 50) : kind === "flat" && p ? (p === 1 ? -1 : 1) * (w / 2 - 20) : 0, x = clamp(at.x + off - w / 2, lo, W - lo - w), y = Math.max(tall ? top + 190 : kind === "flat" ? 46 : 114, at.y - 46), z = Math.min(1, b.age * 8); g.globalAlpha = z * Math.min(1, (b.t - b.age) * 4); if (p) { g.fillStyle = "#fff"; g.beginPath(); if (p === 2) { g.moveTo(x + 4, y + 14); g.lineTo(x + 4, y + 32); g.lineTo(x - 14, y + 26); } else { const c = clamp(at.x, x + 20, x + w - 20); g.moveTo(c - 9, y + 40); g.lineTo(c + 9, y + 40); g.lineTo(c, y + 58); } g.fill(); } rr(x, y, w, 46, 14, "#fff"); text(b.s, x + w / 2, y + 32, s, TINT[p]); g.globalAlpha = 1; }
+  if (phase !== "over") hand();
+  const asking = my && phase === "ask", solo3 = my && phase === "choose", three = (x, y, w, h, s) => { const l = [...(bothOld(0) ? [[tagged("Hochzeit", "J"), GREEN, () => reply({ wed: true }), "j"], [tagged("Allein, still", "G"), INK, () => reply(null), "g"]] : [[tagged("Gesund", "J"), GREEN, () => reply(null), "j"]]), [tagged("Solo …", "X"), RED, () => { setPhase("choose"); }, "x"]], a = (w - 10 * (l.length - 1)) / l.length; l.forEach(([n, c, act, key], i) => button(n, x + i * (a + 10), y, a, h, c, act, s, "#fff", key)); };
+  const callB = (x, y, w, h, s) => { if (k3 < 0) return; if (adviseCall) rr(x - 5, y - 5, w + 10, h + 10, 15, GOLD); button(tagged(`${callName(k3)} ansagen`, "R"), x, y, w, h, sideOf(R.re, 0) ? RED : "#1f6fb2", () => callOut(0), s, "#fff", "r"); }, pill = (cx, y, w, h, s) => { g.font = `bold ${s}px ${FONT}`; const f = Math.min(1, (w - 40) / g.measureText(verb()).width), v = g.measureText(verb()).width * f + 40; rr(cx - v / 2, y, v, h, h / 2, "rgba(28,39,71,.78)"); text(verb(), cx, y + h * 0.7, s * f, "#fff"); };
+  if (wide) {
+    [0, 1, 2, 3].forEach(p => plate(p, 12 + p * 170, 8, 162, 50, 19)); const x = 700, w = W - x - 142; rr(x, 8, w, 50, 10, "rgba(255,250,240,.9)"); fitted(game3, x + w / 2, small ? 29 : 40, w - 16, small ? 18 : 21, INK, "bold"); if (small) fitted(small, x + w / 2, 49, w - 14, 14); button(tagged("Pause", "P"), W - 130, 8, 118, 50, INK, togglePause, 19);
+    const y = handTop - 78; if (phase !== "over") { pill(W / 2, 66, 700, 40, 23); button(tagged("Assistent", "H"), 14, y + 4, 156, 52, tipsC, toggleHelp, 19, "#fff", "h"); callB(W - 196, y + 4, 182, 52, 19); } if (sees) talk(W / 2 - 410, y, 800, 60); if (asking) three(W / 2 - 290, y - (help ? 66 : 0), 580, 58, 21); if (solo3) choosing(W / 2 - 390, y - 202 + (help ? 0 : 60), 780, 190);
+  } else if (tall) {
+    [0, 1, 2, 3].forEach(p => plate(p, 6 + p * 148, top + 8, 143, 62, 20)); rr(6, top + 78, 430, 50, 10, "rgba(255,250,240,.9)"); fitted(game3, 221, top + (small ? 99 : 111), 410, small ? 20 : 23, INK, "bold"); if (small) fitted(small, 221, top + 121, 414, 19); button("Pause", 446, top + 78, 146, 50, INK, togglePause, 23);
+    const y = handTop - 104; if (phase !== "over") { pill(W / 2, top + 138, W - 20, 42, 25); button("Hilfe", 8, y, 92, 88, tipsC, toggleHelp, 24); if (!solo3) callB(W - 244, y - 66, 236, 56, 23); } if (sees) talk(108, y, W - 116, 88); if (asking) three(8, y - 86, W - 16, 78, 26); if (solo3) choosing(8, y - 248, W - 16, 238);
+  } else {
+    const x = side + 8, w = 190, r = W - side - 8 - 150; [0, 1, 2, 3].forEach(p => plate(p, x, 6 + p * 39, w, 36, 16)); rr(x, 163, w, 42, 9, "rgba(255,250,240,.9)"); fitted(game3, x + w / 2, small ? 181 : 190, w - 10, 17, INK, "bold"); if (small) fitted(small, x + w / 2, 198, w - 10, 14);
+    if (phase !== "over") { button("Pause", r, 8, 150, 62, INK, togglePause, 23); button("Hilfe", r, 78, 150, 62, tipsC, toggleHelp, 23); callB(r, 152, 150, 62, 20); if (sees) talk(x, 209, w, handTop - 214); }
+    const cx = x + w + 10, cw = r - cx - 10; if (phase !== "over" && !solo3) pill(cx + cw / 2, 8, cw, 34, 21); if (asking) three(cx, handTop - 80, cw, 66, 23); if (solo3) choosing(cx, 50, cw, 236);
+  }
+  if (phase === "over") overPanel(); if (state === "pause") { buttons = []; pausePanel(); }
+}
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt); playMusic();
+  const shown = state + muted + musicOn + deck; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; // a paused picture is drawn once
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
