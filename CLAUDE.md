@@ -22,6 +22,7 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 | `blackjack-3d.html` | Blackjack 3D, cloned from Doppelkopf 3D: against Nikolaus as the bank, with Roland and Ruprecht as optional guests, play money only. A tutorial (A) teaches the rules with prepared rounds (`TUT`). The assistant (H) works out exact odds for every move |
 | `schach-3d.html` | Schach 3D, cloned from Blackjack 3D: chess against Nikolaus (three levels) or for 2 players. The function `chess()` holds the rules and the search; a copy of it runs in a worker, so it must not use anything from outside. A tutorial (A) teaches the moves with small positions (`TUT`), the assistant (H) is saved per player |
 | `budenzauber-3d.html` | Budenzauber 3D, built on Schach 3D: an original trading board game on the Christmas market of Stendal for 1 to 4 players, people or computers. Buy streets, build stalls, swap. Keep its own name, board and card texts: well-known games of this kind are trademarks. A tutorial (A, `TUT`) and an assistant (H, saved per player) |
+| `santa-diorama.html` | Santa Selfie Diorama, a small Christmas scene in WebGL 2 to look at, turn and tap. Not a game: no score, no players |
 | `brasswreck.html` | Brasswreck, a 2D dungeon crawler with random rooms: a brass diver with a rivet gun in a sunken ship |
 
 The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
@@ -49,7 +50,7 @@ https://winstonsmith77.github.io/Slop-Games/
 There is no test suite. Check changes in headless Chrome:
 
 - Flags: `--headless=new --mute-audio --use-angle=swiftshader --enable-unsafe-swiftshader --no-first-run --remote-debugging-port=<port> --remote-allow-origins=* --user-data-dir=<temp folder>`
-- `--dump-dom` and `--screenshot` give no output on this machine. Drive the page over the DevTools protocol instead, with a WebSocket from PowerShell 7. Python, Node and `gh` were not found here.
+- `--dump-dom` and `--screenshot` give no output on this machine. Drive the page over the DevTools protocol instead, with a WebSocket from Node.js (built in, no package needed) or PowerShell 7.
 - Top-level names such as `startRace`, `update`, `draw`, `sleds` and `track` can be used from `Runtime.evaluate`, but only in the source `name_.html`: the minified page has shorter names. Test the minified page with real keys and touches. Step a race with `update(1 / 60)` rather than waiting for it in real time.
 - After a change, run a full race, check for script errors, and look at screenshots of whatever changed. Software rendering is slow, so its frame rate says nothing about real speed.
 - Close the test browser with `Browser.close`, and keep test files out of the repo.

@@ -20,6 +20,15 @@
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
+// repeated colours
+const C_fff27a = '#fff27a', C_8affd0 = '#8affd0', C_ff9a5a = '#ff9a5a', C_fff = '#fff', C_050b10 = '#050b10',
+  A_0_0_0_p28 = 'rgba(0,0,0,.28)', A_255_255_255_p18 = 'rgba(255,255,255,.18)',
+  A_190_240_255_p35 = 'rgba(190,240,255,.35)', A_0_0_0_p25 = 'rgba(0,0,0,.25)',
+  A_0_0_0_p35 = 'rgba(0,0,0,.35)', A_0_0_0_p3 = 'rgba(0,0,0,.3)',
+  A_255_255_255_p2 = 'rgba(255,255,255,.2)', A_60_36_12_p6 = 'rgba(60,36,12,.6)',
+  A_90_58_24_p7 = 'rgba(90,58,24,.7)', A_0_0_0_p4 = 'rgba(0,0,0,.4)', C_c9a45a = '#c9a45a',
+  A_255_255_255_p5 = 'rgba(255,255,255,.5)', C_9c3a1c = '#9c3a1c',
+  A_190_240_255_p2 = 'rgba(190,240,255,.2)', C_f0c468 = '#f0c468', A_3_16_26_p72 = 'rgba(3,16,26,.72)';
 const W = 960, H = 600, C = 48, NX = 15, NY = 9, X0 = 120, Y0 = 112;
 const X1 = X0 + NX * C, Y1 = Y0 + NY * C, MX = (X0 + X1) / 2, MY = (Y0 + Y1) / 2;
 const cv = document.getElementById("c"), screen2d = cv.getContext("2d");
@@ -208,7 +217,7 @@ const ITEMS = {
   magnet:  { name: "Magnetkern", text: "Nieten fliegen auf Tiere zu", col: "#d8485a", get: p => p.homing = true },
   rubber:  { name: "Gumminieten", text: "Sie prallen ab", col: "#e58ad0", get: p => p.bounce += 2 },
   drill:   { name: "Bohrspitzen", text: "Sie gehen glatt durch", col: "#b8c4d8", get: p => p.pierce = true },
-  spark:   { name: "Funkenspule", text: "Treffer springen auf Nachbarn über", col: "#fff27a", get: p => p.chain = true },
+  spark:   { name: "Funkenspule", text: "Treffer springen auf Nachbarn über", col: C_fff27a, get: p => p.chain = true },
   ice:     { name: "Eisnieten", text: "Treffer machen Tiere langsamer", col: "#a8e6ff", get: p => p.ice = true },
   plate:   { name: "Kreisende Luke", text: "Umkreist dich und fängt Schüsse ab", col: "#b98b3e", get: p => p.plates++ },
   ink:     { name: "Tintenflasche", text: "Wirst du verletzt, wird alles langsamer", col: "#7a5ad0", get: p => p.ink = true },
@@ -501,7 +510,7 @@ const AI = {
       e.a = turn(e.a, aimAt(e, player), 2 * dt); e.x += Math.cos(e.a) * 75 * dt; e.y += Math.sin(e.a) * 75 * dt;
       if (e.wait < 0) { e.n = (e.n + 1) % 3; e.mode = e.n + 1; e.wait = [2.4, 0.7, 0.8][e.n]; e.k = 0; e.lunge = rage ? 3 : 2; }
     } else if (e.mode === 1) { // spiral
-      e.k += dt; while (e.k > 0.09) { e.k -= 0.09; e.ph += 0.37; dart(e.x, e.y, e.ph, 165, 6, "#8affd0"); if (rage) dart(e.x, e.y, e.ph + Math.PI, 165, 6, "#8affd0"); }
+      e.k += dt; while (e.k > 0.09) { e.k -= 0.09; e.ph += 0.37; dart(e.x, e.y, e.ph, 165, 6, C_8affd0); if (rage) dart(e.x, e.y, e.ph + Math.PI, 165, 6, C_8affd0); }
       if (e.wait < 0) { e.mode = 0; e.wait = 1.3; }
     } else if (e.mode === 2) { // lunges
       if (e.wait > 0.35) e.a = turn(e.a, aimAt(e, player), 8 * dt);
@@ -511,7 +520,7 @@ const AI = {
       if (e.wait < 0 || e.touch) { if (--e.lunge > 0) { e.mode = 2; e.wait = 0.6; } else { e.mode = 0; e.wait = 1.2; } }
     } else if (e.wait < 0) {
       if (enemies.length < 7) for (let i = 0; i < (rage ? 4 : 3); i++) spawn("shrimp", e.x + Math.cos(i * 2) * 45, e.y + Math.sin(i * 2) * 45);
-      ring(e, 10, 150, 0, "#8affd0"); e.mode = 0; e.wait = 1.6;
+      ring(e, 10, 150, 0, C_8affd0); e.mode = 0; e.wait = 1.6;
     }
   },
   moray(e, dt) { // a long body that snakes through the room
@@ -540,8 +549,8 @@ const AI = {
     if (e.mode) {
       e.c -= dt;
       if (e.c < 0) {
-        if (e.mode === 1) { e.c = 0.55; e.ph += 0.2; ring(e, rage ? 18 : 14, 150, e.ph, "#ff9a5a"); }
-        if (e.mode === 2) { e.c = 0.28; const a = aimAt(e, player); for (const s of [-0.12, 0.12]) dart(e.x, e.y + 20, a + s, 260, 7, "#ff9a5a"); }
+        if (e.mode === 1) { e.c = 0.55; e.ph += 0.2; ring(e, rage ? 18 : 14, 150, e.ph, C_ff9a5a); }
+        if (e.mode === 2) { e.c = 0.28; const a = aimAt(e, player); for (const s of [-0.12, 0.12]) dart(e.x, e.y + 20, a + s, 260, 7, C_ff9a5a); }
         if (e.mode === 3) { e.c = 0.1; dart(e.x, e.y + 20, Math.PI / 2 + Math.sin(e.t * 3) * 1.25, 200, 6, "#ffd05a"); }
       }
       if (e.wait < 0) { e.mode = 0; e.wait = rage ? 0.9 : 1.5; if (rage && enemies.length < 4 && Math.random() < 0.5) spawn("jelly", e.x, e.y + 60); }
@@ -556,16 +565,16 @@ function damage(e, d, quiet) {
   e.hp -= d; e.hit = 0.1; if (!quiet) sfx.hit();
   if (e.hp > 0) return;
   e.dead = true; kills++; sfx.die();
-  burst(e.x, e.y, e.boss ? 60 : 14, COLORS[e.kind] || "#fff", e.boss ? 260 : 150);
+  burst(e.x, e.y, e.boss ? 60 : 14, COLORS[e.kind] || C_fff, e.boss ? 260 : 150);
   if (e.kind === "puffer") ring(e, 8, 185, 0, "#ffe07a");
-  if (e.boss) { shake = 18; flash = 0.5; sfx.boom(); for (const o of enemies) if (o !== e) { o.dead = true; burst(o.x, o.y, 8, "#fff", 120); } hazards = []; darts = []; }
+  if (e.boss) { shake = 18; flash = 0.5; sfx.boom(); for (const o of enemies) if (o !== e) { o.dead = true; burst(o.x, o.y, 8, C_fff, 120); } hazards = []; darts = []; }
 }
 const COLORS = { crab: "#e0653a", jelly: "#e58ad8", shrimp: "#ff9a7a", squid: "#9a6ae0", puffer: "#e8c24a", eel: "#4ac0a0", clam: "#c8a8c0", urchin: "#6a4a9a",
   pincer: "#d8552e", maw: "#3a7a6a", moray: "#8fae3a", kraken: "#b8432e" };
 function burst(x, y, n, col, v) {
   for (let i = 0; i < n && bits.length < 400; i++) { const a = rand(0, TAU), s = rand(0.2, 1) * v; bits.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: rand(1.5, 4.5), t: rand(0.3, 0.8), col }); }
 }
-const say = (x, y, s, col = "#fff") => texts.push({ x, y, s, col, t: 1.1 });
+const say = (x, y, s, col = C_fff) => texts.push({ x, y, s, col, t: 1.1 });
 
 function hurtPlayer() {
   if (player.safe > 0 || state !== "play") return;
@@ -854,7 +863,7 @@ function update(dt) {
   }
   darts = darts.filter(d => d.t > 0);
   for (const h of hazards) {
-    if (h.warn > 0) { h.warn -= dt; if (h.warn <= 0) { shake = 5; burst(h.x, h.y, 10, "#ff9a5a", 130); } continue; }
+    if (h.warn > 0) { h.warn -= dt; if (h.warn <= 0) { shake = 5; burst(h.x, h.y, 10, C_ff9a5a, 130); } continue; }
     h.life -= dt; if (h.life > 0.15 && dist(h, player) < h.r + player.r - 8) hurtPlayer();
   }
   hazards = hazards.filter(h => h.life > 0);
@@ -898,17 +907,17 @@ function paintRoom(r) {
   const c = newCanvas(cv.width, cv.height), keep = g, D = DECKS[deck - 1], rnd = seeded(r.seed);
   g = c.getContext("2d"); g.scale(scale, scale);
   if (iso) { paintHull(D); onFloor(() => paintFloor(r, D, rnd)); g = keep; return c; }
-  g.fillStyle = "#050b10"; g.fillRect(0, 0, W, H);
+  g.fillStyle = C_050b10; g.fillRect(0, 0, W, H);
   // hull
   const wx = 62, wy = 62;
   g.fillStyle = D.wall; g.fillRect(wx, wy, W - 2 * wx, Y1 + 46 - wy);
-  g.fillStyle = "rgba(0,0,0,.28)";
+  g.fillStyle = A_0_0_0_p28;
   g.beginPath(); g.moveTo(wx, wy); g.lineTo(X0, Y0); g.lineTo(X0, Y1); g.lineTo(wx, Y1 + 46); g.fill();
   g.beginPath(); g.moveTo(W - wx, wy); g.lineTo(X1, Y0); g.lineTo(X1, Y1); g.lineTo(W - wx, Y1 + 46); g.fill();
   g.fillStyle = "rgba(0,0,0,.42)"; g.beginPath(); g.moveTo(wx, Y1 + 46); g.lineTo(X0, Y1); g.lineTo(X1, Y1); g.lineTo(W - wx, Y1 + 46); g.fill();
-  for (let i = 0; i <= NX; i++) { line("rgba(0,0,0,.22)", 1.5, X0 + i * C, wy, X0 + i * C, Y0); for (let k = 0; k < 2; k++) disc(X0 + i * C, wy + 10 + k * 28, 2.2, "rgba(255,255,255,.18)"); }
+  for (let i = 0; i <= NX; i++) { line("rgba(0,0,0,.22)", 1.5, X0 + i * C, wy, X0 + i * C, Y0); for (let k = 0; k < 2; k++) disc(X0 + i * C, wy + 10 + k * 28, 2.2, A_255_255_255_p18); }
   for (const i of [2, 5, 9, 12]) { // portholes
-    const x = X0 + (i + 0.5) * C; disc(x, 87, 17, D.trim); disc(x, 87, 12.5, "#0b3345"); disc(x - 4, 83, 4, "rgba(190,240,255,.35)");
+    const x = X0 + (i + 0.5) * C; disc(x, 87, 17, D.trim); disc(x, 87, 12.5, "#0b3345"); disc(x - 4, 83, 4, A_190_240_255_p35);
   }
   paintFloor(r, D, rnd);
   g = keep;
@@ -930,7 +939,7 @@ function paintFloor(r, D, rnd) {
     if (Math.abs(x - MX) < 50) continue;
     for (let k = -1; k < 2; k++) { g.strokeStyle = ["#2f7a5a", "#3c8f5c", "#246650"][k + 1]; g.lineWidth = 3; g.lineCap = "round"; g.beginPath(); g.moveTo(x + k * 5, y); g.quadraticCurveTo(x + k * 10, y - (top ? -8 : 8), x + k * 8, y - (top ? -18 : 18)); g.stroke(); }
   }
-  g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(X0, Y0, NX * C, 9); g.fillRect(X0, Y0, 6, NY * C);
+  g.fillStyle = A_0_0_0_p25; g.fillRect(X0, Y0, NX * C, 9); g.fillRect(X0, Y0, 6, NY * C);
   g.strokeStyle = D.trim; g.lineWidth = 3; g.strokeRect(X0 - 1.5, Y0 - 1.5, NX * C + 3, NY * C + 3);
   if (r.type === "treasure") { g.strokeStyle = "rgba(255,215,120,.35)"; g.lineWidth = 4; g.beginPath(); g.arc(MX, MY, 74, 0, TAU); g.stroke(); g.beginPath(); g.arc(MX, MY, 86, 0, TAU); g.stroke(); }
   if (r.type === "shop") {
@@ -952,7 +961,7 @@ function paintFloor(r, D, rnd) {
       if (iso && open(-1, 0)) { g.fillStyle = "#142126"; g.fillRect(l + 3, t + 3, 9, C - 3); }
     } else if (iso) continue; // crates and coral stand up in this view
     else if (k === "#") {
-      g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(l + 3, t + 8, C, C - 5);
+      g.fillStyle = A_0_0_0_p35; g.fillRect(l + 3, t + 8, C, C - 5);
       g.fillStyle = "#5f4120"; g.fillRect(l + 2, t + 2, C - 4, C - 4);
       g.fillStyle = rnd() < 0.5 ? "#a0703a" : "#936632"; g.fillRect(l + 2, t + 2, C - 4, C - 13);
       g.strokeStyle = "#6d4a24"; g.lineWidth = 4; g.strokeRect(l + 5, t + 5, C - 10, C - 19); line("#6d4a24", 4, l + 7, t + 7, l + C - 7, t + C - 16);
@@ -963,7 +972,7 @@ function paintFloor(r, D, rnd) {
   }
 }
 function drawCoral(x0, y0, rnd) {
-  oval(x0, y0 + 9, 21, 11, "rgba(0,0,0,.3)");
+  oval(x0, y0 + 9, 21, 11, A_0_0_0_p3);
   for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + rnd(), q = 17 + rnd() * 6; line("#ff6f7d", 5, x0, y0, x0 + Math.cos(a) * q, y0 + Math.sin(a) * q * 0.85); disc(x0 + Math.cos(a) * q, y0 + Math.sin(a) * q * 0.85, 2.4, "#ffe0d8"); }
   disc(x0, y0, 9, "#d8485e");
 }
@@ -972,13 +981,13 @@ const up = (p, h) => ({ x: p.x, y: p.y - h });
 function onWall(p, side, f) { g.save(); g.transform(IA, IB * side, 0, 1, p.x, p.y); f(); g.restore(); } // x runs along the wall, y is height
 function paintHull(D) { // the isometric ship: two high walls at the back, the cut edge of the deck in front
   const n = P(X0, Y0), e = P(X1, Y0), s = P(X1, Y1), w = P(X0, Y1), T = 12;
-  shape(D.wall, w, s, up(s, -20), up(w, -20)); shape("rgba(0,0,0,.35)", w, s, up(s, -20), up(w, -20));
+  shape(D.wall, w, s, up(s, -20), up(w, -20)); shape(A_0_0_0_p35, w, s, up(s, -20), up(w, -20));
   shape(D.wall, s, e, up(e, -20), up(s, -20)); shape("rgba(0,0,0,.55)", s, e, up(e, -20), up(s, -20));
   const side = (len, holes) => {
     g.fillStyle = D.wall; g.fillRect(0, -WALL, len, WALL);
-    for (let x = 0; x <= len; x += C) { line("rgba(0,0,0,.25)", 1.5, x, -WALL, x, 0); disc(x, -WALL + 9, 2.2, "rgba(255,255,255,.2)"); disc(x, -9, 2.2, "rgba(255,255,255,.2)"); }
-    for (const i of holes) { const x = (i + 0.5) * C; disc(x, -34, 17, D.trim); disc(x, -34, 12.5, "#0b3345"); disc(x - 4, -38, 4, "rgba(190,240,255,.35)"); }
-    g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, -7, len, 7);
+    for (let x = 0; x <= len; x += C) { line(A_0_0_0_p25, 1.5, x, -WALL, x, 0); disc(x, -WALL + 9, 2.2, A_255_255_255_p2); disc(x, -9, 2.2, A_255_255_255_p2); }
+    for (const i of holes) { const x = (i + 0.5) * C; disc(x, -34, 17, D.trim); disc(x, -34, 12.5, "#0b3345"); disc(x - 4, -38, 4, A_190_240_255_p35); }
+    g.fillStyle = A_0_0_0_p25; g.fillRect(0, -7, len, 7);
   };
   onWall(n, 1, () => side(NX * C, [2, 4, 10, 12]));
   onWall(w, -1, () => { side(NY * C, [1, 7]); g.fillStyle = "rgba(0,0,0,.24)"; g.fillRect(0, -WALL, NY * C, WALL); });
@@ -988,12 +997,12 @@ function paintHull(D) { // the isometric ship: two high walls at the back, the c
 }
 function drawCrate(l, t) {
   const a = P(l, t), b = P(l + C, t), c = P(l + C, t + C), d = P(l, t + C);
-  const face = () => { g.strokeStyle = "rgba(60,36,12,.6)"; g.lineWidth = 4; g.strokeRect(4, 4 - CRATE, C - 8, CRATE - 8); line("rgba(60,36,12,.6)", 4, 6, -6, C - 6, 6 - CRATE); };
-  shape("rgba(0,0,0,.28)", d, c, b, { x: b.x + 7, y: b.y + 6 }, { x: c.x + 3, y: c.y + 7 }, { x: d.x + 2, y: d.y + 5 });
+  const face = () => { g.strokeStyle = A_60_36_12_p6; g.lineWidth = 4; g.strokeRect(4, 4 - CRATE, C - 8, CRATE - 8); line(A_60_36_12_p6, 4, 6, -6, C - 6, 6 - CRATE); };
+  shape(A_0_0_0_p28, d, c, b, { x: b.x + 7, y: b.y + 6 }, { x: c.x + 3, y: c.y + 7 }, { x: d.x + 2, y: d.y + 5 });
   shape("#93632f", d, c, up(c, CRATE), up(d, CRATE)); onWall(d, 1, face);
   shape("#6b4620", c, b, up(b, CRATE), up(c, CRATE)); onWall(c, -1, face);
   shape("#b98548", up(a, CRATE), up(b, CRATE), up(c, CRATE), up(d, CRATE));
-  g.save(); g.translate(0, -CRATE); onFloor(() => { g.strokeStyle = "rgba(90,58,24,.7)"; g.lineWidth = 4; g.strokeRect(l + 5, t + 5, C - 10, C - 10); line("rgba(90,58,24,.7)", 4, l + 8, t + 24, l + 40, t + 24); }); g.restore();
+  g.save(); g.translate(0, -CRATE); onFloor(() => { g.strokeStyle = A_90_58_24_p7; g.lineWidth = 4; g.strokeRect(l + 5, t + 5, C - 10, C - 10); line(A_90_58_24_p7, 4, l + 8, t + 24, l + 40, t + 24); }); g.restore();
 }
 function props() { // the crates and corals of the isometric view, to be sorted in with everything else
   const list = [];
@@ -1020,29 +1029,29 @@ function drawDoors() {
     }
     g.fillStyle = col; g.beginPath(); g.roundRect(-33, -42, 66, 45, 12); g.fill();
     g.fillStyle = "#04101a"; g.beginPath(); g.roundRect(-25, -36, 50, 39, 8); g.fill();
-    for (const x of [-29, 29]) for (const y of [-32, -18, -4]) disc(x, y, 2, "rgba(0,0,0,.4)");
+    for (const x of [-29, 29]) for (const y of [-32, -18, -4]) disc(x, y, 2, A_0_0_0_p4);
     if (!room.cleared) {
       g.fillStyle = "#56646c"; g.beginPath(); g.roundRect(-24, -35, 48, 37, 7); g.fill();
-      g.strokeStyle = "#c9a45a"; g.lineWidth = 3.5; g.beginPath(); g.arc(0, -17, 10, 0, TAU); g.stroke();
-      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3 + 0.3; line("#c9a45a", 2.5, -Math.cos(a) * 13, -17 - Math.sin(a) * 13, Math.cos(a) * 13, -17 + Math.sin(a) * 13); }
+      g.strokeStyle = C_c9a45a; g.lineWidth = 3.5; g.beginPath(); g.arc(0, -17, 10, 0, TAU); g.stroke();
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3 + 0.3; line(C_c9a45a, 2.5, -Math.cos(a) * 13, -17 - Math.sin(a) * 13, Math.cos(a) * 13, -17 + Math.sin(a) * 13); }
     }
     g.restore();
   }
 }
 
 /* ---------- drawing: creatures ---------- */
-function eyes(x, y, gap, r, look) { for (const s of [-1, 1]) { disc(x + s * gap, y, r, "#fff"); disc(x + s * gap + Math.cos(look) * r * 0.4, y + Math.sin(look) * r * 0.4, r * 0.5, "#111"); } }
+function eyes(x, y, gap, r, look) { for (const s of [-1, 1]) { disc(x + s * gap, y, r, C_fff); disc(x + s * gap + Math.cos(look) * r * 0.4, y + Math.sin(look) * r * 0.4, r * 0.5, "#111"); } }
 const LOOK = {
   crab(e, col, look) {
     const w = e.mode ? Math.sin(e.t * 16) * 4 : 0;
     for (const s of [-1, 1]) { for (let i = -1; i < 2; i++) line("#a8431f", 3.5, s * 9, i * 5 + 2, s * 20, i * 7 + 5 + w * (i % 2 ? 1 : -1)); oval(s * 17, -10, 7, 5.5, col, s * 0.7 + w * 0.05); }
-    oval(0, 0, 16, 12, col); oval(0, -3, 11, 6, "rgba(255,255,255,.18)"); eyes(0, -11, 5, 3.6, look);
+    oval(0, 0, 16, 12, col); oval(0, -3, 11, 6, A_255_255_255_p18); eyes(0, -11, 5, 3.6, look);
   },
   jelly(e, col) {
     const p = e.pulse || 0, w = 15 - p * 3, h = 13 + p * 5;
     for (let i = -2; i < 3; i++) { g.strokeStyle = "rgba(255,190,245,.7)"; g.lineWidth = 2.4; g.beginPath(); g.moveTo(i * 5, 2); g.quadraticCurveTo(i * 5 + Math.sin(e.t * 6 + i) * 6, 12, i * 5 + Math.sin(e.t * 5 + i) * 5, 23); g.stroke(); }
     g.globalAlpha *= 0.88; g.fillStyle = col; g.beginPath(); g.ellipse(0, 2, w, h, 0, Math.PI, TAU); g.quadraticCurveTo(0, 8, -w, 2); g.fill(); g.globalAlpha /= 0.88;
-    oval(-4, -6, 4, 2.6, "rgba(255,255,255,.5)", -0.5); disc(-4, 0, 1.8, "#3a1040"); disc(5, 0, 1.8, "#3a1040");
+    oval(-4, -6, 4, 2.6, A_255_255_255_p5, -0.5); disc(-4, 0, 1.8, "#3a1040"); disc(5, 0, 1.8, "#3a1040");
   },
   shrimp(e, col) {
     g.rotate(sa(e.a)); for (let i = 0; i < 4; i++) disc(4 - i * 5, Math.sin(e.t * 14 + i) * 1.6, 6 - i, col);
@@ -1062,22 +1071,22 @@ const LOOK = {
     g.rotate(sa(e.a)); const j = e.mode === 1 ? rand(-2, 2) : 0;
     for (let i = 9; i >= 0; i--) disc(8 - i * 5.5, Math.sin(e.t * (e.mode === 2 ? 30 : 9) - i * 0.7) * i * 0.8 + j, 11 - i * 0.85, i % 2 ? col : "#35987e");
     if (e.mode === 1) { disc(20, 0, 5, "#fffbb0"); }
-    disc(12, -5, 2.4, "#fff27a"); disc(12, 5, 2.4, "#fff27a");
+    disc(12, -5, 2.4, C_fff27a); disc(12, 5, 2.4, C_fff27a);
   },
   clam(e, col) {
     const o = e.mode ? 13 : 1; oval(0, 9, 21, 10, "#9a7a92");
-    if (e.mode) { oval(0, 3, 17, 8, "#5a2a48"); disc(0, 1, 6.5, "#fff4fa"); disc(-2, -1, 2, "#fff"); }
+    if (e.mode) { oval(0, 3, 17, 8, "#5a2a48"); disc(0, 1, 6.5, "#fff4fa"); disc(-2, -1, 2, C_fff); }
     g.save(); g.translate(0, -o); g.fillStyle = col; g.beginPath(); g.ellipse(0, 5, 21, 17, 0, Math.PI, TAU); g.fill(); for (let i = -2; i < 3; i++) line("rgba(90,50,80,.45)", 2, i * 3, -10 + Math.abs(i), i * 8, 4); g.restore();
   },
   urchin(e, col) { g.rotate(e.a); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; line("#b090e0", 2.6, 0, 0, Math.cos(a) * 20, Math.sin(a) * 20); } disc(0, 0, 12, col); disc(-3, -3, 3, "rgba(255,255,255,.25)"); },
   pincer(e, col, look) {
     const w = Math.sin(e.t * (e.mode === 2 ? 30 : 9)) * 6, open = e.mode === 1 || e.mode === 3 ? 0.5 : 0.2;
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) line("#9c3a1c", 8, s * 20, 12 + i * 4, s * (52 - i * 5), 14 + i * 15 + w * (i % 2 ? 1 : -1));
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) line(C_9c3a1c, 8, s * 20, 12 + i * 4, s * (52 - i * 5), 14 + i * 15 + w * (i % 2 ? 1 : -1));
     // a ship's funnel for a shell
     g.save(); g.translate(0, -16); g.rotate(-0.12); g.fillStyle = "#23333c"; g.beginPath(); g.roundRect(-27, -44, 54, 52, 8); g.fill(); g.fillStyle = "#c23b32"; g.fillRect(-27, -28, 54, 14); g.fillStyle = "#e8dcc0"; g.fillRect(-27, -14, 54, 5); oval(0, -43, 27, 8, "#0b151a"); g.restore();
     oval(0, 8, 40, 25, col); oval(0, 0, 28, 11, "rgba(255,255,255,.15)");
-    for (const s of [-1, 1]) { const x = s * 48, y = -4 + w * 0.5; line("#9c3a1c", 9, s * 32, 8, x, y); for (const q of [-1, 1]) oval(x + s * 10, y - 8 + q * 7, 18, 8, col, s * (-0.5 + q * open)); }
-    line("#9c3a1c", 4, -11, -8, -13, -20); line("#9c3a1c", 4, 11, -8, 13, -20); eyes(0, -21, 13, 7, look); line("#4a1408", 4, -12, 18, 0, 14, 12, 18);
+    for (const s of [-1, 1]) { const x = s * 48, y = -4 + w * 0.5; line(C_9c3a1c, 9, s * 32, 8, x, y); for (const q of [-1, 1]) oval(x + s * 10, y - 8 + q * 7, 18, 8, col, s * (-0.5 + q * open)); }
+    line(C_9c3a1c, 4, -11, -8, -13, -20); line(C_9c3a1c, 4, 11, -8, 13, -20); eyes(0, -21, 13, 7, look); line("#4a1408", 4, -12, 18, 0, 14, 12, 18);
   },
   maw(e, col) {
     g.rotate(sa(e.a)); const f = Math.cos(sa(e.a)) < 0 ? -1 : 1; g.scale(1, f);
@@ -1086,7 +1095,7 @@ const LOOK = {
     oval(-4, 0, 42, 34, col); g.fillStyle = "#1a0c14"; g.beginPath(); g.moveTo(-6, 4); g.arc(-2, 2, 42, -jaw, jaw + 0.25); g.fill();
     for (let i = 0; i < 5; i++) { const q = 8 + i * 7; g.fillStyle = "#f4f0d8"; for (const s of [-1, 1]) { const y = 4 + s * Math.tan(jaw) * q; g.beginPath(); g.moveTo(q - 3, y); g.lineTo(q + 3, y); g.lineTo(q, y - s * 9); g.fill(); } }
     disc(8, -19, 7, "#f8ffd0"); disc(10, -19, 3, "#111");
-    g.strokeStyle = "#3a7a6a"; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -32); g.quadraticCurveTo(22, -62, 46, -38); g.stroke(); disc(46, -36, 9 + Math.sin(e.t * 6) * 1.5, "#e0ffb0"); disc(46, -36, 5, "#fff");
+    g.strokeStyle = "#3a7a6a"; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -32); g.quadraticCurveTo(22, -62, 46, -38); g.stroke(); disc(46, -36, 9 + Math.sin(e.t * 6) * 1.5, "#e0ffb0"); disc(46, -36, 5, C_fff);
   },
   moray(e, col) {
     g.rotate(sa(e.a)); oval(4, 0, 32, 23, col); oval(2, -7, 20, 7, "rgba(255,255,255,.13)"); line("#2c3a0c", 3.5, 34, 0, 12, 3);
@@ -1105,9 +1114,9 @@ const FLOAT = { jelly: 20, squid: 18, puffer: 20, shrimp: 14, maw: 26 };
 const liftOf = e => iso ? FLOAT[e.kind] || e.r * 0.5 : 0;
 function drawFoe(e) {
   const col = COLORS[e.kind], look = sa(aimAt(e, player)), lift = liftOf(e);
-  if (e.body) for (let i = 104; i > 6; i -= 5) { const q = e.body[i], p = P(q.x, q.y), r = 23 - i * 0.14; if (iso) { oval(p.x, p.y + 7, r, r * 0.5, "rgba(0,0,0,.25)"); p.y -= 12; } disc(p.x, p.y, r + 1.5, "#3f5016"); disc(p.x, p.y - 2, r - 1, (i / 5 | 0) % 3 ? col : "#b8d05a"); }
+  if (e.body) for (let i = 104; i > 6; i -= 5) { const q = e.body[i], p = P(q.x, q.y), r = 23 - i * 0.14; if (iso) { oval(p.x, p.y + 7, r, r * 0.5, A_0_0_0_p25); p.y -= 12; } disc(p.x, p.y, r + 1.5, "#3f5016"); disc(p.x, p.y - 2, r - 1, (i / 5 | 0) % 3 ? col : "#b8d05a"); }
   const at = P(e.x, e.y);
-  if (!e.body) oval(at.x, at.y + e.r * (iso ? 0.35 : 0.95), e.r * 1.05, e.r * (iso ? 0.52 : 0.4), "rgba(0,0,0,.28)");
+  if (!e.body) oval(at.x, at.y + e.r * (iso ? 0.35 : 0.95), e.r * 1.05, e.r * (iso ? 0.52 : 0.4), A_0_0_0_p28);
   g.save(); g.translate(at.x, at.y - lift);
   if (e.born > 0) { g.globalAlpha = 1 - e.born; g.scale(1 - e.born * 0.6, 1 - e.born * 0.6); }
   if (e.hit > 0) g.filter = "brightness(2.2)"; else if (e.slow > 0 || inkT > 0) g.filter = "hue-rotate(40deg) brightness(1.15)";
@@ -1117,7 +1126,7 @@ function drawFoe(e) {
 function drawDiver(p, still) {
   const a = still ? p.aim : sa(p.aim), w = Math.sin(p.walk) * 5, bx = -Math.cos(a) * p.recoil * 0.5, by = -Math.sin(a) * p.recoil * 0.5;
   if (p.safe > 0 && !still && Math.floor(p.safe * 14) % 2) return;
-  oval(p.x, p.y + 17, 15, 6, "rgba(0,0,0,.35)");
+  oval(p.x, p.y + 17, 15, 6, A_0_0_0_p35);
   g.save(); g.translate(p.x + bx, p.y + by);
   oval(-6, 15 + w * 0.5, 5.5, 4.5, "#5a4632"); oval(6, 15 - w * 0.5, 5.5, 4.5, "#5a4632");
   const gun = () => { g.save(); g.translate(0, 4); g.rotate(a); g.fillStyle = "#3c4850"; g.fillRect(8, -4, 17, 8); g.fillStyle = "#8d9aa2"; g.fillRect(21, -5.5, 5, 11); disc(9, 0, 5, "#c9b48a"); g.restore(); };
@@ -1128,7 +1137,7 @@ function drawDiver(p, still) {
   oval(0, 4, 11, 3.5, "#a87428");
   // the window turns with the aim; from behind you see the valve
   const c = Math.cos(a), s = Math.sin(a);
-  if (s > -0.6) { oval(c * 8, -7 + s * 2.5, 8.5 - Math.abs(c) * 2.5, 8, "#7a4e18"); oval(c * 8, -7 + s * 2.5, 6.5 - Math.abs(c) * 2, 6, "#9ff0ff"); disc(c * 8 - 1.5, -9.5 + s * 2.5, 1.7, "#fff"); }
+  if (s > -0.6) { oval(c * 8, -7 + s * 2.5, 8.5 - Math.abs(c) * 2.5, 8, "#7a4e18"); oval(c * 8, -7 + s * 2.5, 6.5 - Math.abs(c) * 2, 6, "#9ff0ff"); disc(c * 8 - 1.5, -9.5 + s * 2.5, 1.7, C_fff); }
   else { disc(0, -9, 4, "#8a5a1e"); line("#e8c070", 2, -5, -9, 5, -9); }
   disc(0, -23, 2.8, "#b9842f");
   if (Math.sin(a) >= 0) gun();
@@ -1160,18 +1169,18 @@ function drawItem(id, x, y, s = 1) {
   }
   g.restore();
 }
-function drawPearl(x, y, r = 6) { disc(x, y, r, "#e9dfe8"); disc(x - r * 0.3, y - r * 0.3, r * 0.4, "#fff"); }
-function drawCharge(x, y, s = 1, lit) { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = lit ? "#ffdc9a" : "#4c5a62"; g.beginPath(); g.roundRect(-8, -9, 16, 19, 4); g.fill(); g.fillStyle = "#d8553a"; g.fillRect(-8, -3, 16, 5); disc(0, -11, 3, "#c9a45a"); g.restore(); }
+function drawPearl(x, y, r = 6) { disc(x, y, r, "#e9dfe8"); disc(x - r * 0.3, y - r * 0.3, r * 0.4, C_fff); }
+function drawCharge(x, y, s = 1, lit) { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = lit ? "#ffdc9a" : "#4c5a62"; g.beginPath(); g.roundRect(-8, -9, 16, 19, 4); g.fill(); g.fillStyle = "#d8553a"; g.fillRect(-8, -3, 16, 5); disc(0, -11, 3, C_c9a45a); g.restore(); }
 function drawTank(x, y, fill, s = 1) { // 0, 1 or 2 halves full
   g.save(); g.translate(x, y); g.scale(s, s);
-  g.fillStyle = "#c9a45a"; g.fillRect(-3, -14, 6, 5); g.fillStyle = "#1a2c36"; g.beginPath(); g.roundRect(-8, -10, 16, 24, 6); g.fill();
-  if (fill) { g.save(); g.beginPath(); g.roundRect(-6, -8, 12, 20, 4); g.clip(); g.fillStyle = "#6fe0f8"; g.fillRect(-6, fill === 2 ? -8 : 2, 12, 20); g.fillStyle = "rgba(255,255,255,.5)"; g.fillRect(-4, -6, 2.5, 16); g.restore(); }
-  g.strokeStyle = "#c9a45a"; g.lineWidth = 1.8; g.beginPath(); g.roundRect(-8, -10, 16, 24, 6); g.stroke(); g.restore();
+  g.fillStyle = C_c9a45a; g.fillRect(-3, -14, 6, 5); g.fillStyle = "#1a2c36"; g.beginPath(); g.roundRect(-8, -10, 16, 24, 6); g.fill();
+  if (fill) { g.save(); g.beginPath(); g.roundRect(-6, -8, 12, 20, 4); g.clip(); g.fillStyle = "#6fe0f8"; g.fillRect(-6, fill === 2 ? -8 : 2, 12, 20); g.fillStyle = A_255_255_255_p5; g.fillRect(-4, -6, 2.5, 16); g.restore(); }
+  g.strokeStyle = C_c9a45a; g.lineWidth = 1.8; g.beginPath(); g.roundRect(-8, -10, 16, 24, 6); g.stroke(); g.restore();
 }
 function drawPickup(q) {
   const bob = Math.sin(time * 3 + q.x) * 2.5;
-  if (q.kind === "hatch") { disc(q.x, q.y, 27, "#c9a45a"); disc(q.x, q.y, 21, "#020a10"); for (let i = 0; i < 4; i++) line("#8a7340", 3, q.x - 8, q.y - 12 + i * 8, q.x + 8, q.y - 12 + i * 8); label("down", q.x, q.y - 38, 15, "#ffe2a0"); return; }
-  oval(q.x, q.y + 14, 13, 5, "rgba(0,0,0,.3)");
+  if (q.kind === "hatch") { disc(q.x, q.y, 27, C_c9a45a); disc(q.x, q.y, 21, "#020a10"); for (let i = 0; i < 4; i++) line("#8a7340", 3, q.x - 8, q.y - 12 + i * 8, q.x + 8, q.y - 12 + i * 8); label("down", q.x, q.y - 38, 15, "#ffe2a0"); return; }
+  oval(q.x, q.y + 14, 13, 5, A_0_0_0_p3);
   if (q.kind === "item") {
     if (!q.price) { g.fillStyle = "#6f7f86"; g.beginPath(); g.roundRect(q.x - 17, q.y + 2, 34, 17, 4); g.fill(); g.fillStyle = "#94a5ac"; g.fillRect(q.x - 19, q.y, 38, 6); }
     drawItem(q.id, q.x, q.y - 17 + bob, 1.15);
@@ -1179,11 +1188,11 @@ function drawPickup(q) {
   if (q.kind === "pearl") drawPearl(q.x, q.y + bob);
   if (q.kind === "air") drawTank(q.x, q.y + bob, 2);
   if (q.kind === "charge") drawCharge(q.x, q.y + bob);
-  if (q.price) { drawPearl(q.x - 12, q.y + 33, 6); label(q.price, q.x + 5, q.y + 34, 17, player.pearls >= q.price ? "#fff" : "#ff9a9a", "center", "bold"); }
+  if (q.price) { drawPearl(q.x - 12, q.y + 33, 6); label(q.price, q.x + 5, q.y + 34, 17, player.pearls >= q.price ? C_fff : "#ff9a9a", "center", "bold"); }
 }
 function drawKeeper() { // the octopus who runs the shop
   const x = MX, y = MY - 62, t = time;
-  oval(x, y + 24, 40, 10, "rgba(0,0,0,.3)");
+  oval(x, y + 24, 40, 10, A_0_0_0_p3);
   for (let i = -3; i < 4; i++) { g.strokeStyle = "#d07a3e"; g.lineWidth = 9; g.lineCap = "round"; g.beginPath(); g.moveTo(x + i * 6, y + 8); g.quadraticCurveTo(x + i * 13, y + 26, x + i * 15 + Math.sin(t * 2 + i) * 4, y + 20); g.stroke(); }
   oval(x, y - 6, 25, 27, "#e8934e"); eyes(x, y - 2, 9, 6, sa(aimAt({ x, y }, player)));
   g.fillStyle = "#1c2f4a"; g.beginPath(); g.roundRect(x - 22, y - 34, 44, 11, 4); g.fill(); g.fillStyle = "#f4efe0"; g.beginPath(); g.ellipse(x, y - 34, 24, 12, 0, Math.PI, TAU); g.fill(); disc(x, y - 30, 4, "#e8c04a");
@@ -1212,7 +1221,7 @@ function drawRoom() {
   if (room.cur && !room.cleared) onFloor(() => { for (let i = 0; i < 26; i++) { // the current shows as drifting streaks
     const v = 150 + (i * 37 % 70), L = room.cur.x ? NX * C : NY * C, along = (i * 91 + time * v) % L, s = room.cur.x + room.cur.y;
     const u = (room.cur.x ? X0 : Y0) + (s > 0 ? along : L - along), q = (i * 0.618 % 1) * (room.cur.x ? NY : NX) * C + (room.cur.x ? Y0 : X0), e = clamp(u - s * 34, room.cur.x ? X0 : Y0, room.cur.x ? X1 : Y1);
-    if (room.cur.x) line("rgba(190,240,255,.2)", 2, u, q, e, q); else line("rgba(190,240,255,.2)", 2, q, u, q, e);
+    if (room.cur.x) line(A_190_240_255_p2, 2, u, q, e, q); else line(A_190_240_255_p2, 2, q, u, q, e);
   } });
   onFloor(() => { for (const h of hazards) if (h.warn > 0) { g.strokeStyle = "#ff8a5a"; g.lineWidth = 3; g.beginPath(); g.arc(h.x, h.y, h.r, 0, TAU); g.stroke(); disc(h.x, h.y, h.r * (1 - h.warn), "rgba(255,110,70,.35)"); } });
   if (room.type === "shop") standing({ x: MX, y: MY - 62 }, drawKeeper, 12);
@@ -1222,20 +1231,20 @@ function drawRoom() {
   if (state !== "over") list.push({ y: depth(player), f: () => { standing(player, () => drawDiver(player), 9); for (let i = 0; i < player.pets; i++) { const q = petAt(i); standing(q, () => drawItem("horse", q.x, q.y, 0.9), LIFT); } } });
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
   for (let i = 0; i < player.plates; i++) { const q = plateAt(i); standing(q, () => drawItem("plate", q.x, q.y), LIFT); }
-  if (iso) for (const o of [...shots, ...darts]) { const p = P(o.x, o.y); oval(p.x, p.y + 3, o.r, o.r * 0.5, "rgba(0,0,0,.35)"); }
-  for (const o of shots) { const s = { ...lifted(o), r: o.r }, v = sa(Math.atan2(o.vy, o.vx)), col = player.ice ? "#a8e6ff" : player.homing ? "#ff9aa8" : "#ffdf9a"; line("rgba(255,235,190,.35)", s.r, s.x - Math.cos(v) * 14, s.y - Math.sin(v) * 14, s.x, s.y); disc(s.x, s.y, s.r, col); disc(s.x - 1, s.y - 1, s.r * 0.45, "#fff"); }
+  if (iso) for (const o of [...shots, ...darts]) { const p = P(o.x, o.y); oval(p.x, p.y + 3, o.r, o.r * 0.5, A_0_0_0_p35); }
+  for (const o of shots) { const s = { ...lifted(o), r: o.r }, v = sa(Math.atan2(o.vy, o.vx)), col = player.ice ? "#a8e6ff" : player.homing ? "#ff9aa8" : "#ffdf9a"; line("rgba(255,235,190,.35)", s.r, s.x - Math.cos(v) * 14, s.y - Math.sin(v) * 14, s.x, s.y); disc(s.x, s.y, s.r, col); disc(s.x - 1, s.y - 1, s.r * 0.45, C_fff); }
   for (const b of bits) { g.globalAlpha = Math.min(1, b.t * 2.5); { const p = lifted(b); disc(p.x, p.y, b.r, b.col); } } g.globalAlpha = 1;
   drawLight();
-  for (const o of darts) { const d = { ...lifted(o), r: o.r, col: o.col }; disc(d.x, d.y, d.r + 2.5, "rgba(20,0,20,.55)"); disc(d.x, d.y, d.r, d.col); disc(d.x, d.y, d.r * 0.45, "#fff"); }
+  for (const o of darts) { const d = { ...lifted(o), r: o.r, col: o.col }; disc(d.x, d.y, d.r + 2.5, "rgba(20,0,20,.55)"); disc(d.x, d.y, d.r, d.col); disc(d.x, d.y, d.r * 0.45, C_fff); }
   for (const o of arcs) { const p = lifted(o), p2 = o.blast ? p : lifted({ x: o.x2, y: o.y2 }), a = { ...o, x: p.x, y: p.y, x2: p2.x, y2: p2.y }; if (a.blast) { g.globalAlpha = a.t / 0.3 * 0.7; disc(a.x, a.y, a.R * (1.1 - a.t), "#ffd9a0"); g.globalAlpha = 1; }
     else line("#fff9a0", 3, a.x, a.y, (a.x + a.x2) / 2 + rand(-12, 12), (a.y + a.y2) / 2 + rand(-12, 12), a.x2, a.y2); }
   for (const t of texts) { g.globalAlpha = Math.min(1, t.t * 2); const p = lifted(t); label(t.s, p.x, p.y, 16, t.col, "center", "bold"); } g.globalAlpha = 1;
 }
 function drawHud() {
   const p = player;
-  g.fillStyle = "#050b10"; g.fillRect(0, 0, W, 58);
+  g.fillStyle = C_050b10; g.fillRect(0, 0, W, 58);
   for (let i = 0; i < p.maxAir / 2; i++) drawTank(30 + i * 23, 29, clamp(p.air - i * 2, 0, 2), 1.15);
-  const x = 52 + p.maxAir / 2 * 23; drawPearl(x, 20, 7); label(p.pearls, x + 14, 21, 18, "#fff", "left"); drawCharge(x, 44, 0.75); label(p.charges, x + 14, 44, 18, "#fff", "left");
+  const x = 52 + p.maxAir / 2 * 23; drawPearl(x, 20, 7); label(p.pearls, x + 14, 21, 18, C_fff, "left"); drawCharge(x, 44, 0.75); label(p.charges, x + 14, 44, 18, C_fff, "left");
   // map
   let x0 = 99, x1 = -99, y0 = 99, y1 = -99;
   for (const r of rooms.values()) if (r.seen) { x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x); y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y); }
@@ -1251,11 +1260,11 @@ function drawHud() {
   else found.forEach((id, i) => drawItem(id, MX + (i - (found.length - 1) / 2) * 23, 44, 0.62));
   if (muted) label("Ton aus (M)", 14, 590, 13, "#8aa", "left");
   if (touchUsed && !demo) {
-    g.globalAlpha = 0.6; g.strokeStyle = "#c9a45a"; g.lineWidth = 3;
+    g.globalAlpha = 0.6; g.strokeStyle = C_c9a45a; g.lineWidth = 3;
     g.beginPath(); g.arc(BOMB_BTN.x, BOMB_BTN.y, BOMB_BTN.r, 0, TAU); g.stroke(); drawCharge(BOMB_BTN.x, BOMB_BTN.y, 1.5);
-    g.beginPath(); g.arc(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.r, 0, TAU); g.stroke(); g.fillStyle = "#c9a45a"; g.fillRect(PAUSE_BTN.x - 9, PAUSE_BTN.y - 10, 6, 20); g.fillRect(PAUSE_BTN.x + 3, PAUSE_BTN.y - 10, 6, 20);
-    g.beginPath(); g.arc(TURN_BTN.x, TURN_BTN.y, TURN_BTN.r, 0, TAU); g.stroke(); label(iso ? "2D" : "3D", TURN_BTN.x, TURN_BTN.y + 1, 20, "#c9a45a", "center", "bold");
-    for (const s of Object.values(sticks)) if (s) { const q = toGame({ clientX: s.x0, clientY: s.y0 }); g.beginPath(); g.arc(q.x, q.y, 46, 0, TAU); g.stroke(); disc(q.x + s.x * 40, q.y + s.y * 40, 20, "#c9a45a"); }
+    g.beginPath(); g.arc(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.r, 0, TAU); g.stroke(); g.fillStyle = C_c9a45a; g.fillRect(PAUSE_BTN.x - 9, PAUSE_BTN.y - 10, 6, 20); g.fillRect(PAUSE_BTN.x + 3, PAUSE_BTN.y - 10, 6, 20);
+    g.beginPath(); g.arc(TURN_BTN.x, TURN_BTN.y, TURN_BTN.r, 0, TAU); g.stroke(); label(iso ? "2D" : "3D", TURN_BTN.x, TURN_BTN.y + 1, 20, C_c9a45a, "center", "bold");
+    for (const s of Object.values(sticks)) if (s) { const q = toGame({ clientX: s.x0, clientY: s.y0 }); g.beginPath(); g.arc(q.x, q.y, 46, 0, TAU); g.stroke(); disc(q.x + s.x * 40, q.y + s.y * 40, 20, C_c9a45a); }
     g.globalAlpha = 1;
   }
 }
@@ -1272,15 +1281,15 @@ function drawTitle() {
   g.fillStyle = "#03101a"; g.beginPath(); g.moveTo(0, 545); g.quadraticCurveTo(300, 505, 600, 550); g.quadraticCurveTo(800, 575, W, 530); g.lineTo(W, H); g.lineTo(0, H); g.fill();
   for (let i = 0; i < 34; i++) { const y = H - ((time * (18 + i * 7 % 30) + i * 71) % (H + 40)); g.strokeStyle = "rgba(200,245,255,.3)"; g.lineWidth = 1.5; g.beginPath(); g.arc((i * 137) % W + Math.sin(time + i) * 8, y, 2 + i % 5, 0, TAU); g.stroke(); }
   g.save(); g.translate(150, 330 + Math.sin(time * 1.2) * 9); g.scale(3.2, 3.2); drawDiver({ x: 0, y: 0, aim: 0.35, walk: time * 2, recoil: 0, safe: 0 }, true); g.restore();
-  label("BRASSWRECK", W / 2 + 3, 113, 84, "rgba(0,0,0,.4)", "center", "bold"); label("BRASSWRECK", W / 2, 110, 84, "#f0c468", "center", "bold");
+  label("BRASSWRECK", W / 2 + 3, 113, 84, A_0_0_0_p4, "center", "bold"); label("BRASSWRECK", W / 2, 110, 84, C_f0c468, "center", "bold");
   label("Vier geflutete Decks. Ein Messingtaucher. Jedes Mal ein anderes Schiff.", W / 2, 176, 21, "#d8eef4");
-  g.fillStyle = "rgba(3,16,26,.72)"; g.beginPath(); g.roundRect(230, 215, 520, 158, 12); g.fill();
+  g.fillStyle = A_3_16_26_p72; g.beginPath(); g.roundRect(230, 215, 520, 158, 12); g.fill();
   const how = touchUsed ? [["Linker Daumen", "schwimmen"], ["Rechter Daumen", "schießen"], ["Runder Knopf", "Wasserbombe werfen"]] : [["W A S D", "schwimmen"], ["Pfeiltasten oder Maus", "schießen"], ["Leertaste", "Wasserbombe werfen"], ["P  V  N  M", "Pause, 3D, Musik, Ton"]];
-  how.forEach((h, i) => { label(h[0], 470, 243 + i * 34, 19, "#f0c468", "right"); label(h[1], 490, 243 + i * 34, 19, "#fff", "left"); });
-  g.globalAlpha = 0.75 + Math.sin(time * 3) * 0.25; label(go("Abtauchen"), W / 2, 408, 27, "#fff", "center", "bold"); g.globalAlpha = 1;
+  how.forEach((h, i) => { label(h[0], 470, 243 + i * 34, 19, C_f0c468, "right"); label(h[1], 490, 243 + i * 34, 19, C_fff, "left"); });
+  g.globalAlpha = 0.75 + Math.sin(time * 3) * 0.25; label(go("Abtauchen"), W / 2, 408, 27, C_fff, "center", "bold"); g.globalAlpha = 1;
   for (const [b, s] of [[DEMO_BTN, touchUsed ? "Vorführung" : "D: Vorführung"], [VIEW_BTN, (touchUsed ? "" : "V: ") + "3D-Ansicht: " + (iso ? "an" : "aus")]]) {
-    g.fillStyle = "rgba(3,16,26,.72)"; g.strokeStyle = "#c9a45a"; g.lineWidth = 2; g.beginPath(); g.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 10); g.fill(); g.stroke();
-    label(s, b.x, b.y + 1, 19, "#f0c468");
+    g.fillStyle = A_3_16_26_p72; g.strokeStyle = C_c9a45a; g.lineWidth = 2; g.beginPath(); g.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 10); g.fill(); g.stroke();
+    label(s, b.x, b.y + 1, 19, C_f0c468);
   }
   if (record.deck) label(record.wins ? "Krake besiegt: " + record.wins + "    Schnellster Tauchgang: " + clock(record.time) : "Am tiefsten bisher: " + DECKS[record.deck - 1].name, W / 2, 574, 17, "#a9c4cc");
 }
@@ -1288,7 +1297,7 @@ function draw() {
   homeLink.hidden = state !== "title" && state !== "pause";
   g.setTransform(scale, 0, 0, scale, 0, 0);
   if (state === "title") { drawTitle(); return; }
-  g.fillStyle = "#050b10"; g.fillRect(0, 0, W, H);
+  g.fillStyle = C_050b10; g.fillRect(0, 0, W, H);
   g.save();
   if (shake > 0.3) g.translate(rand(-shake, shake) * 0.6, rand(-shake, shake) * 0.6);
   if (trans) {
@@ -1303,27 +1312,27 @@ function draw() {
   drawHud();
   if (banner && (state === "play")) {
     g.globalAlpha = Math.min(1, banner.t * 2); g.fillStyle = "rgba(3,14,24,.82)"; g.fillRect(0, 128, W, banner.text ? 82 : 60);
-    label(banner.title, W / 2, 158, 33, "#f0c468", "center", "bold"); if (banner.text) label(banner.text, W / 2, 190, 19, "#e6f4f8"); g.globalAlpha = 1;
+    label(banner.title, W / 2, 158, 33, C_f0c468, "center", "bold"); if (banner.text) label(banner.text, W / 2, 190, 19, "#e6f4f8"); g.globalAlpha = 1;
   }
   if (state === "pause") {
-    veil(0.78); label("Pause", W / 2, 130, 50, "#f0c468", "center", "bold");
+    veil(0.78); label("Pause", W / 2, 130, 50, C_f0c468, "center", "bold");
     if (!found.length) label("Noch nichts geborgen", W / 2, 260, 20, "#cfe0e6");
-    found.forEach((id, i) => { const x = i % 2 ? 510 : 100, y = 200 + (i >> 1) * 38; drawItem(id, x, y, 0.85); label(ITEMS[id].name, x + 24, y - 7, 17, "#fff", "left"); label(ITEMS[id].text, x + 24, y + 11, 14, "#a9c4cc", "left"); });
-    label(go("Weiter").replace("Enter", "P, Enter"), W / 2, 550, 21, "#fff");
+    found.forEach((id, i) => { const x = i % 2 ? 510 : 100, y = 200 + (i >> 1) * 38; drawItem(id, x, y, 0.85); label(ITEMS[id].name, x + 24, y - 7, 17, C_fff, "left"); label(ITEMS[id].text, x + 24, y + 11, 14, "#a9c4cc", "left"); });
+    label(go("Weiter").replace("Enter", "P, Enter"), W / 2, 550, 21, C_fff);
   }
   if (state === "over" || state === "win") {
     veil(Math.min(0.8, endT)); g.globalAlpha = clamp(endT - 0.4, 0, 1);
-    label(state === "win" ? "Das Schiff ist dein" : "Keine Luft mehr", W / 2, 190, 60, "#f0c468", "center", "bold");
+    label(state === "win" ? "Das Schiff ist dein" : "Keine Luft mehr", W / 2, 190, 60, C_f0c468, "center", "bold");
     label(state === "win" ? "Der Kesselkrake versinkt für immer." : "Verschollen: " + DECKS[deck - 1].name, W / 2, 250, 23, "#e6f4f8");
     label("Zeit " + clock(runTime) + "     Tiere " + kills, W / 2, 300, 21, "#cfe0e6");
     found.forEach((id, i) => drawItem(id, W / 2 + (i - (found.length - 1) / 2) * 38, 360, 1));
-    if (endT > 1 && !demo) label(go("Nochmal tauchen"), W / 2, 440, 25, "#fff", "center", "bold");
+    if (endT > 1 && !demo) label(go("Nochmal tauchen"), W / 2, 440, 25, C_fff, "center", "bold");
     g.globalAlpha = 1;
   }
   if (demo) {
     g.fillStyle = "rgba(3,14,24,.85)"; g.beginPath(); g.roundRect(W - 326, H - 38, 316, 30, 8); g.fill();
     if (time % 1.4 < 1) disc(W - 310, H - 23, 5, "#e0483e");
-    label("DEMO   Ende: " + (touchUsed ? "tippen" : "Taste oder Klick"), W - 296, H - 22, 16, "#f0c468", "left", "bold");
+    label("DEMO   Ende: " + (touchUsed ? "tippen" : "Taste oder Klick"), W - 296, H - 22, 16, C_f0c468, "left", "bold");
   }
 }
 

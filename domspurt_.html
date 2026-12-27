@@ -19,6 +19,11 @@
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
+// repeated colours
+const C_e23d3d = '#e23d3d', C_fff = '#fff', C_ffd166 = '#ffd166', C_24304f = '#24304f',
+  A_20_30_65_p3 = 'rgba(20,30,65,.3)', C_eef4ff = '#eef4ff', C_ffd98a = '#ffd98a', C_2b2f4b = '#2b2f4b',
+  C_ffe3a0 = '#ffe3a0', C_2f8f5b = '#2f8f5b', C_4a2e20 = '#4a2e20', C_33324a = '#33324a',
+  C_fffaf0 = '#fffaf0', C_d9434a = '#d9434a', C_b3202e = '#b3202e', C_5a678c = '#5a678c';
 const W = 1200, BAR = 46, MH = 740, H = BAR + MH, TAU = Math.PI * 2, LAPS = 5;
 const cv = document.getElementById("c");
 const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
@@ -73,8 +78,8 @@ const sfx = {
 
 /* ---------- race state ---------- */
 const TEAMS = [
-  { name: "Rot", main: "#e23d3d", dark: "#8b1f2b", hat: "#fff" }, { name: "Grün", main: "#2fae63", dark: "#14613a", hat: "#ffe08a" },
-  { name: "Gold", main: "#f0b429", dark: "#94640c", hat: "#e23d3d" }, { name: "Violett", main: "#9a6be0", dark: "#52318c", hat: "#fff" }
+  { name: "Rot", main: C_e23d3d, dark: "#8b1f2b", hat: C_fff }, { name: "Grün", main: "#2fae63", dark: "#14613a", hat: "#ffe08a" },
+  { name: "Gold", main: "#f0b429", dark: "#94640c", hat: C_e23d3d }, { name: "Violett", main: "#9a6be0", dark: "#52318c", hat: C_fff }
 ];
 const HEARTS = [[45, -14], [95, 12], [135, -12], [190, 14], [250, -10], [305, 12], [365, -14], [420, 10], [470, -6]];
 const ICE = [[118, 4], [212, -8], [330, 8], [440, -4]];
@@ -185,7 +190,7 @@ function moveSled(c, dt) {
     }
   }
   if ((deep || Math.abs(side) > 45) && Math.random() < dt * 40) spray(c, 1);
-  if (c.boost > 0) bits.push({ x: c.x - fx * 14, y: c.y - fy * 14, vx: rand(-20, 20), vy: rand(-20, 20), t: 0.45, color: "#ffd166" });
+  if (c.boost > 0) bits.push({ x: c.x - fx * 14, y: c.y - fy * 14, vx: rand(-20, 20), vy: rand(-20, 20), t: 0.45, color: C_ffd166 });
   c.wrong = Math.cos(c.a - p.a) < -0.3 && fwd > 20 ? c.wrong + dt : 0;
 
   c.lapT += dt;
@@ -199,7 +204,7 @@ function moveSled(c, dt) {
     if (c.lap >= LAPS) { c.done = clock; if (c.human) { firstDone = firstDone || clock; sfx.end(); } }
   }
 }
-function spray(c, n) { for (let i = 0; i < n; i++) bits.push({ x: c.x, y: c.y, vx: rand(-60, 60), vy: rand(-60, 60), t: rand(0.2, 0.5), color: "#fff" }); }
+function spray(c, n) { for (let i = 0; i < n; i++) bits.push({ x: c.x, y: c.y, vx: rand(-60, 60), vy: rand(-60, 60), t: rand(0.2, 0.5), color: C_fff }); }
 function update(dt) {
   if (state === "pause") return;
   time += dt;
@@ -232,11 +237,11 @@ const poly = (pts, c) => { g.fillStyle = c; g.beginPath(); pts.forEach((p, i) =>
 const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); }
-function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
+function text(s, x, y, size, c = C_24304f, al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
 function glow(x, y, r, c) { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c); q.addColorStop(1, "rgba(255,200,100,0)"); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
 function heart(x, y, s) {
   const shape = (k, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, y + 9 * k); g.bezierCurveTo(x - 15 * k, y - 1 * k, x - 7 * k, y - 12 * k, x, y - 4 * k); g.bezierCurveTo(x + 7 * k, y - 12 * k, x + 15 * k, y - 1 * k, x, y + 9 * k); g.fill(); };
-  shape(s * 1.2, "#fff6e6"); shape(s, "#a8622d"); dot(x, y - s, 2 * s, "#e23d3d");
+  shape(s * 1.2, "#fff6e6"); shape(s, "#a8622d"); dot(x, y - s, 2 * s, C_e23d3d);
 }
 
 /* ---------- the city, painted once per resize ---------- */
@@ -251,21 +256,21 @@ for (let i = 0; i < 900 && pines.length < 60; i++) {
   if ((x < RIVER[0] - 30 || x > RIVER[1] + 30) && clearOf(x, y - 8, 66) && taken.every(t => Math.hypot(t[0] - x, t[1] - y) > t[2]) && pines.every(p => Math.hypot(p.x - x, p.y - y) > 26)) pines.push({ x, y, s: seeded(0.7, 1.2) });
 }
 pines.sort((a, b) => a.y - b.y);
-const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"], bulbs = [];
+const LIGHTS = [C_ffd166, "#ff6b6b", "#7ee0a1", "#8ecbff"], bulbs = [];
 for (let i = 0; i < N; i += 5) if (!onBridge(at(i))) for (const s of [-1, 1]) bulbs.push({ ...lane(i, s * (ROAD + 5)), c: LIGHTS[(i / 5) % 4], p: i });
 const flakes = Array.from({ length: 110 }, () => ({ x: rand(0, W), y: rand(BAR, H), v: rand(18, 55), r: rand(0.8, 2.4), p: rand(0, TAU) }));
 
 function pine(x, y, s) {
-  g.fillStyle = "rgba(20,30,65,.3)"; g.beginPath(); g.ellipse(x + 4 * s, y + 2, 13 * s, 4 * s, 0, 0, TAU); g.fill();
+  g.fillStyle = A_20_30_65_p3; g.beginPath(); g.ellipse(x + 4 * s, y + 2, 13 * s, 4 * s, 0, 0, TAU); g.fill();
   box(x - 2 * s, y - 5 * s, 4 * s, 7 * s, "#5c4033");
   for (let i = 0; i < 3; i++) {
     const w = (13 - i * 3) * s, b = y - (4 + i * 9) * s;
-    poly([[x - w, b], [x + w, b], [x, b - 15 * s]], "#24594c"); poly([[x - w * 0.5, b - 7.5 * s], [x + w * 0.35, b - 9 * s], [x, b - 15 * s]], "#eef4ff");
+    poly([[x - w, b], [x + w, b], [x, b - 15 * s]], "#24594c"); poly([[x - w * 0.5, b - 7.5 * s], [x + w * 0.35, b - 9 * s], [x, b - 15 * s]], C_eef4ff);
   }
 }
 function dom(x, y) { // twin-spired cathedral, base at y
-  const wall = "#565b7d", dk = "#3a3f60", li = "#747aa0", win = "#ffd98a";
-  g.fillStyle = "rgba(20,30,65,.3)"; g.beginPath(); g.ellipse(x + 8, y + 2, 92, 12, 0, 0, TAU); g.fill();
+  const wall = "#565b7d", dk = "#3a3f60", li = "#747aa0", win = C_ffd98a;
+  g.fillStyle = A_20_30_65_p3; g.beginPath(); g.ellipse(x + 8, y + 2, 92, 12, 0, 0, TAU); g.fill();
   box(x - 80, y - 62, 160, 62, dk); poly([[x - 80, y - 62], [x - 62, y - 84], [x + 62, y - 84], [x + 80, y - 62]], "#dfe8f8");
   for (const s of [-1, 1]) { for (let i = 0; i < 2; i++) { box(x + s * (69 - i * 0) - 4, y - 48, 8, 34, i ? win : dk); } poly([[x + s * 80 - 4, y - 62], [x + s * 80 + 4, y - 62], [x + s * 80, y - 80]], li); }
   box(x - 20, y - 92, 40, 92, wall); poly([[x - 22, y - 92], [x + 22, y - 92], [x, y - 124]], li);
@@ -274,42 +279,42 @@ function dom(x, y) { // twin-spired cathedral, base at y
     const c = x + s * 38;
     box(c - 20, y - 122, 40, 122, wall); box(c - 20, y - 122, 5, 122, li); box(c + 15, y - 122, 5, 122, dk);
     for (const h of [110, 72]) for (const q of [-6, 6]) { box(c + q - 3, y - h, 6, 24, win); poly([[c + q - 3, y - h], [c + q + 3, y - h], [c + q, y - h - 7]], win); }
-    box(c - 21, y - 82, 42, 3, "#eef4ff"); box(c - 21, y - 124, 42, 4, "#eef4ff");
+    box(c - 21, y - 82, 42, 3, C_eef4ff); box(c - 21, y - 124, 42, 4, C_eef4ff);
     for (const q of [-18, 18]) poly([[c + q - 4, y - 124], [c + q + 4, y - 124], [c + q, y - 150]], li);
     poly([[c - 15, y - 124], [c + 15, y - 124], [c, y - 200]], wall); poly([[c - 15, y - 124], [c - 5, y - 124], [c, y - 200]], li);
     for (let i = 1; i < 5; i++) { const w = 15 * (1 - i / 5.5); box(c - w, y - 124 - i * 13, w * 2, 2, dk); }
-    box(c - 1.5, y - 211, 3, 14, "#ffd98a"); box(c - 5, y - 207, 10, 3, "#ffd98a");
+    box(c - 1.5, y - 211, 3, 14, C_ffd98a); box(c - 5, y - 207, 10, 3, C_ffd98a);
   }
-  for (const [q, w] of [[-38, 9], [0, 11], [38, 9]]) { box(x + q - w, y - 24, w * 2, 24, "#2b2f4b"); poly([[x + q - w, y - 24], [x + q + w, y - 24], [x + q, y - 41]], "#2b2f4b"); box(x + q - w + 4, y - 20, w * 2 - 8, 20, "#8a4b32"); }
+  for (const [q, w] of [[-38, 9], [0, 11], [38, 9]]) { box(x + q - w, y - 24, w * 2, 24, C_2b2f4b); poly([[x + q - w, y - 24], [x + q + w, y - 24], [x + q, y - 41]], C_2b2f4b); box(x + q - w + 4, y - 20, w * 2 - 8, 20, "#8a4b32"); }
 }
 function stall(x, y, c) {
   glow(x, y - 8, 30, "rgba(255,190,90,.45)");
   box(x - 14, y - 16, 28, 16, "#7a4a2c"); box(x - 11, y - 13, 22, 8, "#ffdf9a");
   poly([[x - 18, y - 15], [x + 18, y - 15], [x + 11, y - 27], [x - 11, y - 27]], c);
-  poly([[x - 13, y - 24], [x + 13, y - 24], [x + 11, y - 28], [x - 11, y - 28]], "#fff");
+  poly([[x - 13, y - 24], [x + 13, y - 24], [x + 11, y - 28], [x - 11, y - 28]], C_fff);
 }
 function house(x, y, w, h, c) {
   box(x, y - h, w, h, c); poly([[x - 1, y - h], [x + w + 1, y - h], [x + w / 2, y - h - 18]], c);
-  g.strokeStyle = "#fff"; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 1, y - h); g.lineTo(x + w / 2, y - h - 18); g.lineTo(x + w + 1, y - h); g.stroke();
-  for (let r = 0; r < 3; r++) for (const q of [0.28, 0.72]) box(x + w * q - 2.5, y - h + 4 + r * 13, 5, 7, (r + q * 100 | 0) % 3 ? "#ffe3a0" : "#46507a");
+  g.strokeStyle = C_fff; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 1, y - h); g.lineTo(x + w / 2, y - h - 18); g.lineTo(x + w + 1, y - h); g.stroke();
+  for (let r = 0; r < 3; r++) for (const q of [0.28, 0.72]) box(x + w * q - 2.5, y - h + 4 + r * 13, 5, 7, (r + q * 100 | 0) % 3 ? C_ffe3a0 : "#46507a");
 }
 function kolsch(x, y, s) { // slim straight glass with a head of foam
-  box(x - 2.5 * s, y - 6 * s, 5 * s, 12 * s, "#ffc93c"); box(x - 3 * s, y - 8 * s, 6 * s, 4 * s, "#fff"); box(x - 1.5 * s, y - 3 * s, s, 7 * s, "#ffe79a");
+  box(x - 2.5 * s, y - 6 * s, 5 * s, 12 * s, "#ffc93c"); box(x - 3 * s, y - 8 * s, 6 * s, 4 * s, C_fff); box(x - 1.5 * s, y - 3 * s, s, 7 * s, "#ffe79a");
 }
 function brauhaus({ x, y, c, name }) {
   glow(x, y - 14, 58, "rgba(255,190,90,.4)");
-  g.fillStyle = "rgba(20,30,65,.3)"; g.beginPath(); g.ellipse(x + 4, y + 1, 38, 6, 0, 0, TAU); g.fill();
-  box(x + 13, y - 72, 8, 24, "#6b4436"); box(x + 12, y - 74, 10, 4, "#fff");
+  g.fillStyle = A_20_30_65_p3; g.beginPath(); g.ellipse(x + 4, y + 1, 38, 6, 0, 0, TAU); g.fill();
+  box(x + 13, y - 72, 8, 24, "#6b4436"); box(x + 12, y - 74, 10, 4, C_fff);
   box(x - 30, y - 42, 60, 42, c);
-  for (let i = 0; i < 4; i++) { const w = 26 - i * 7; box(x - w, y - 50 - i * 8, w * 2, 9, c); box(x - w - 1, y - 52 - i * 8, 8, 3, "#fff"); box(x + w - 7, y - 52 - i * 8, 8, 3, "#fff"); }
-  box(x - 5, y - 80, 10, 3, "#fff");
-  dot(x, y - 58, 5, "#2f8f5b"); dot(x, y - 58, 2.4, c); dot(x, y - 53.5, 1.8, "#e23d3d"); // wreath
-  for (const q of [-21, -7, 7, 21]) { box(x + q - 4, y - 41, 8, 10, "#4a2e20"); box(x + q - 3, y - 40, 6, 8, "#ffe3a0"); }
+  for (let i = 0; i < 4; i++) { const w = 26 - i * 7; box(x - w, y - 50 - i * 8, w * 2, 9, c); box(x - w - 1, y - 52 - i * 8, 8, 3, C_fff); box(x + w - 7, y - 52 - i * 8, 8, 3, C_fff); }
+  box(x - 5, y - 80, 10, 3, C_fff);
+  dot(x, y - 58, 5, C_2f8f5b); dot(x, y - 58, 2.4, c); dot(x, y - 53.5, 1.8, C_e23d3d); // wreath
+  for (const q of [-21, -7, 7, 21]) { box(x + q - 4, y - 41, 8, 10, C_4a2e20); box(x + q - 3, y - 40, 6, 8, C_ffe3a0); }
   rr(x - 29, y - 28, 58, 5, 2, "#2c6a4b"); for (let i = 0; i < 10; i++) dot(x - 26 + i * 5.8, y - 23, 1.5, LIGHTS[i % 4]);
-  for (const q of [-19, 19]) { box(x + q - 8, y - 19, 16, 13, "#4a2e20"); box(x + q - 6.5, y - 17.5, 13, 10, "#ffd98a"); box(x + q - 0.75, y - 17.5, 1.5, 10, "#4a2e20"); }
-  rr(x - 7, y - 19, 14, 19, 3, "#4a2e20"); dot(x + 3, y - 9, 1.2, "#ffd98a");
-  box(x + 29, y - 45, 13, 2, "#33324a"); rr(x + 32, y - 43, 14, 20, 3, "#fffaf0"); kolsch(x + 39, y - 31, 0.95); // hanging sign
-  rr(x - 43, y - 12, 12, 13, 4, "#8a5a33"); box(x - 43, y - 9, 12, 1.5, "#33324a"); box(x - 43, y - 3, 12, 1.5, "#33324a"); kolsch(x - 37, y - 17, 0.7); // barrel table
+  for (const q of [-19, 19]) { box(x + q - 8, y - 19, 16, 13, C_4a2e20); box(x + q - 6.5, y - 17.5, 13, 10, C_ffd98a); box(x + q - 0.75, y - 17.5, 1.5, 10, C_4a2e20); }
+  rr(x - 7, y - 19, 14, 19, 3, C_4a2e20); dot(x + 3, y - 9, 1.2, C_ffd98a);
+  box(x + 29, y - 45, 13, 2, C_33324a); rr(x + 32, y - 43, 14, 20, 3, C_fffaf0); kolsch(x + 39, y - 31, 0.95); // hanging sign
+  rr(x - 43, y - 12, 12, 13, 4, "#8a5a33"); box(x - 43, y - 9, 12, 1.5, C_33324a); box(x - 43, y - 3, 12, 1.5, C_33324a); kolsch(x - 37, y - 17, 0.7); // barrel table
   label(name, x, y + 17);
 }
 const roadPath = () => { g.beginPath(); track.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p.x, p.y)); g.closePath(); };
@@ -327,36 +332,36 @@ function paintCity() {
   roadPath(); g.strokeStyle = "#aebcd9"; g.lineWidth = ROAD * 2; g.stroke();
   roadPath(); g.strokeStyle = "#bac7e1"; g.lineWidth = ROAD * 1.3; g.stroke();
   g.setLineDash([14, 20]); roadPath(); g.strokeStyle = "rgba(255,255,255,.6)"; g.lineWidth = 2; g.stroke(); g.setLineDash([]);
-  for (const [i, o] of ICE) { const p = lane(i / 480 * N, o); g.fillStyle = "#d3f3ff"; g.beginPath(); g.ellipse(p.x, p.y, 25, 16, p.a, 0, TAU); g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x - 10, p.y + 3); g.lineTo(p.x + 2, p.y - 6); g.moveTo(p.x, p.y + 7); g.lineTo(p.x + 11, p.y - 2); g.stroke(); }
+  for (const [i, o] of ICE) { const p = lane(i / 480 * N, o); g.fillStyle = "#d3f3ff"; g.beginPath(); g.ellipse(p.x, p.y, 25, 16, p.a, 0, TAU); g.fill(); g.strokeStyle = C_fff; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x - 10, p.y + 3); g.lineTo(p.x + 2, p.y - 6); g.moveTo(p.x, p.y + 7); g.lineTo(p.x + 11, p.y - 2); g.stroke(); }
   // Hohenzollern bridge: three steel arches and padlocks on the railing
   g.strokeStyle = "#7f8fb8"; const span = (RIVER[1] - RIVER[0]) / 3;
   for (let k = 0; k < 3; k++) {
     const x = RIVER[0] + span * (k + 0.5); g.lineWidth = 5; g.beginPath(); g.ellipse(x, 92, span / 2, 40, 0, Math.PI, TAU); g.stroke();
     g.lineWidth = 1.5; for (let q = -2; q <= 2; q++) { const h = 40 * Math.sqrt(1 - (q / 3) ** 2); g.beginPath(); g.moveTo(x + q * span / 6, 92); g.lineTo(x + q * span / 6, 92 - h); g.stroke(); }
   }
-  for (const y of [93, 167]) { box(RIVER[0] - 6, y - 2, RIVER[1] - RIVER[0] + 12, 4, "#7f8fb8"); for (let x = RIVER[0]; x < RIVER[1]; x += 6) dot(x, y, 2, ["#ffd166", "#ff6b6b", "#8ecbff", "#e8e8e8"][(x | 0) % 4]); }
+  for (const y of [93, 167]) { box(RIVER[0] - 6, y - 2, RIVER[1] - RIVER[0] + 12, 4, "#7f8fb8"); for (let x = RIVER[0]; x < RIVER[1]; x += 6) dot(x, y, 2, [C_ffd166, "#ff6b6b", "#8ecbff", "#e8e8e8"][(x | 0) % 4]); }
   for (const y of [633, 707]) box(RIVER[0] - 6, y - 2, RIVER[1] - RIVER[0] + 12, 4, "#5fa37f");
   // Start line
-  { const p = at(0); g.save(); g.translate(p.x, p.y); g.rotate(p.a); for (let r = 0; r < 2; r++) for (let k = 0; k < 10; k++) box(r * 7 - 7, -ROAD + k * 7, 7, 7, (r + k) % 2 ? "#fff" : "#24304f"); g.restore(); }
+  { const p = at(0); g.save(); g.translate(p.x, p.y); g.rotate(p.a); for (let r = 0; r < 2; r++) for (let k = 0; k < 10; k++) box(r * 7 - 7, -ROAD + k * 7, 7, 7, (r + k) % 2 ? C_fff : C_24304f); g.restore(); }
   // Television tower
-  box(56, 170, 8, 145, "#c8d2e8"); poly([[42, 190], [78, 190], [70, 206], [50, 206]], "#e7edf9"); box(44, 182, 32, 8, "#ffd98a"); box(58, 120, 4, 52, "#e23d3d");
+  box(56, 170, 8, 145, "#c8d2e8"); poly([[42, 190], [78, 190], [70, 206], [50, 206]], "#e7edf9"); box(44, 182, 32, 8, C_ffd98a); box(58, 120, 4, 52, C_e23d3d);
   // Hahnentor, the medieval gate
-  box(178, 478, 64, 52, "#a58d78"); box(198, 500, 24, 30, "#2b2f4b"); g.fillStyle = "#2b2f4b"; g.beginPath(); g.arc(210, 500, 12, Math.PI, TAU); g.fill();
-  for (const x of [168, 232]) { box(x, 460, 22, 70, "#bba38c"); for (let k = 0; k < 3; k++) box(x + k * 8, 453, 6, 8, "#eef4ff"); box(x + 8, 478, 6, 12, "#ffd98a"); }
-  for (let k = 0; k < 5; k++) box(192 + k * 9, 471, 6, 8, "#eef4ff");
+  box(178, 478, 64, 52, "#a58d78"); box(198, 500, 24, 30, C_2b2f4b); g.fillStyle = C_2b2f4b; g.beginPath(); g.arc(210, 500, 12, Math.PI, TAU); g.fill();
+  for (const x of [168, 232]) { box(x, 460, 22, 70, "#bba38c"); for (let k = 0; k < 3; k++) box(x + k * 8, 453, 6, 8, C_eef4ff); box(x + 8, 478, 6, 12, C_ffd98a); }
+  for (let k = 0; k < 5; k++) box(192 + k * 9, 471, 6, 8, C_eef4ff);
   // Pines sit behind the larger landmarks
   pines.forEach(p => pine(p.x, p.y, p.s));
   // Market on the cathedral square
   dom(545, 415);
-  [[325, 330, "#d9434a"], [325, 385, "#f3f0e6"], [365, 418, "#d9434a"], [415, 418, "#2f8f5b"], [447, 370, "#f3f0e6"], [440, 318, "#d9434a"]].forEach(s => stall(...s));
+  [[325, 330, C_d9434a], [325, 385, "#f3f0e6"], [365, 418, C_d9434a], [415, 418, C_2f8f5b], [447, 370, "#f3f0e6"], [440, 318, C_d9434a]].forEach(s => stall(...s));
   pine(385, 382, 2.7);
   BRAUHAUS.forEach(brauhaus);
   // Old town gables and a four-turreted church tower
   ["#e0a458", "#c95d63", "#7fa99b", "#e8d5a9", "#8f8fc0"].forEach((c, i) => house(612 + i * 22, 580, 21, 42, c));
   box(645, 460, 40, 52, "#c2ad94"); poly([[650, 460], [680, 460], [665, 412]], "#8c96b8"); for (const x of [643, 677]) { box(x, 446, 10, 66, "#d6c3aa"); poly([[x - 1, 446], [x + 11, 446], [x + 5, 424]], "#8c96b8"); }
-  box(660, 474, 10, 18, "#ffd98a");
+  box(660, 474, 10, 18, C_ffd98a);
   // Deutz tower block
-  box(935, 520, 44, 84, "#8fb3d9"); for (let r = 0; r < 7; r++) for (let k = 0; k < 4; k++) box(939 + k * 10, 526 + r * 11, 6, 6, (r * 3 + k * 5) % 4 ? "#ffe3a0" : "#5d7fa8"); box(933, 516, 48, 5, "#fff");
+  box(935, 520, 44, 84, "#8fb3d9"); for (let r = 0; r < 7; r++) for (let k = 0; k < 4; k++) box(939 + k * 10, 526 + r * 11, 6, 6, (r * 3 + k * 5) % 4 ? C_ffe3a0 : "#5d7fa8"); box(933, 516, 48, 5, C_fff);
   label("Kölner Dom", 545, 438); label("Weihnachtsmarkt", 385, 440); label("Altstadt", 667, 598); label("Hahnentor", 210, 547); label("Deutz", 957, 508); label("Colonius", 60, 332);
   g.save(); g.translate(822, 400); g.rotate(-Math.PI / 2); text("Rhein", 0, 0, 30, "#7d9bd6", "center", "italic"); g.restore();
 }
@@ -378,22 +383,22 @@ function wheel(x, y, r) {
 function boat(y, dir) {
   const x = dir > 0 ? 780 : 848; g.save(); g.translate(x, y); g.scale(1, dir);
   g.fillStyle = "#f4f7ff"; g.beginPath(); g.moveTo(0, -40); g.quadraticCurveTo(15, -20, 12, 34); g.lineTo(-12, 34); g.quadraticCurveTo(-15, -20, 0, -40); g.fill();
-  rr(-8, -12, 16, 38, 3, dir > 0 ? "#c23b46" : "#2f8f5b"); for (let i = 0; i < 4; i++) box(-5, -8 + i * 9, 10, 4, "#ffe3a0"); g.restore();
+  rr(-8, -12, 16, 38, 3, dir > 0 ? "#c23b46" : C_2f8f5b); for (let i = 0; i < 4; i++) box(-5, -8 + i * 9, 10, 4, C_ffe3a0); g.restore();
 }
 function drawSled(c) {
   g.save(); g.translate(c.x, c.y); g.rotate(c.a);
   g.fillStyle = "rgba(20,30,65,.35)"; g.fillRect(-14, -7, 30, 19);
   g.strokeStyle = "#5b3a22"; g.lineWidth = 2.5; for (const s of [-9, 9]) { g.beginPath(); g.moveTo(-15, s); g.lineTo(13, s); g.quadraticCurveTo(19, s, 18, s * 0.5); g.stroke(); }
   rr(-14, -8, 29, 16, 5, c.dark); rr(-12, -6, 26, 12, 4, c.main);
-  box(-13, -5, 8, 10, "#c98b4e"); box(-10, -5, 2, 10, "#fff"); box(-13, -1, 8, 2, "#fff");
-  dot(2, 0, 5.5, "#ffd9b8"); g.fillStyle = c.hat === "#fff" ? c.dark : c.hat; g.beginPath(); g.arc(1, 0, 5.5, Math.PI / 2, Math.PI * 1.5); g.fill(); dot(-6, 0, 2.6, "#fff");
+  box(-13, -5, 8, 10, "#c98b4e"); box(-10, -5, 2, 10, C_fff); box(-13, -1, 8, 2, C_fff);
+  dot(2, 0, 5.5, "#ffd9b8"); g.fillStyle = c.hat === C_fff ? c.dark : c.hat; g.beginPath(); g.arc(1, 0, 5.5, Math.PI / 2, Math.PI * 1.5); g.fill(); dot(-6, 0, 2.6, C_fff);
   dot(14, -4, 2, "#fff3b8"); dot(14, 4, 2, "#fff3b8"); g.restore();
 }
 function hud() {
-  box(0, 0, W, BAR, "#24304f");
+  box(0, 0, W, BAR, C_24304f);
   const rk = ranking();
   const side = (c, x, al, dir) => {
-    text(`${c.name}   Runde ${Math.min(LAPS, c.lap + 1)}/${LAPS}   Platz ${rk.indexOf(c) + 1}`, x, 30, 20, "#fff", al);
+    text(`${c.name}   Runde ${Math.min(LAPS, c.lap + 1)}/${LAPS}   Platz ${rk.indexOf(c) + 1}`, x, 30, 20, C_fff, al);
     for (let i = 0; i < 3; i++) { g.globalAlpha = i < c.hearts ? 1 : 0.2; heart(x + dir * (278 + i * 25), 23, 0.85); } g.globalAlpha = 1;
     dot(x + dir * 6, 24, 0.1, c.main); box(al === "left" ? 0 : W - 8, 0, 8, BAR, c.main);
   };
@@ -402,53 +407,53 @@ function hud() {
   else text(best ? `Runde ${num(sleds[0].lapT, 1)}   Bestzeit ${num(best, 2)}` : `Runde ${num(sleds[0].lapT, 1)}`, W - 22, 30, 18, "#cdd8f2", "right");
   text(muted ? "Pause: P (Ton aus)" : "Pause: P", W / 2, 29, 14, "#9fb0d6", "center", "normal");
 }
-function button(b, s, c) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + 7, 19, "#fff"); }
-function big(s, y, size) { g.font = `bold ${size}px ${FONT}`; g.textAlign = "center"; g.lineWidth = 12; g.lineJoin = "round"; g.strokeStyle = "#24304f"; g.strokeText(s, W / 2, y); text(s, W / 2, y, size, "#fff"); }
+function button(b, s, c) { rr(b.x, b.y, b.w, b.h, 9, c); text(s, b.x + b.w / 2, b.y + b.h / 2 + 7, 19, C_fff); }
+function big(s, y, size) { g.font = `bold ${size}px ${FONT}`; g.textAlign = "center"; g.lineWidth = 12; g.lineJoin = "round"; g.strokeStyle = C_24304f; g.strokeText(s, W / 2, y); text(s, W / 2, y, size, C_fff); }
 function draw() {
   homeLink.hidden = state !== "title" && state !== "pause";
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#24304f"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(city, 0, Math.round(BAR * scale));
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = C_24304f; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(city, 0, Math.round(BAR * scale));
   g.setTransform(scale, 0, 0, scale, 0, BAR * scale);
   boat(250 + ((time * 9) % 300), 1); boat(560 - ((time * 7) % 290), -1);
   // Redraw nothing over the bridges: boats stay between them
   wheel(985, 280, 50);
-  BRAUHAUS.forEach((b, i) => { for (let k = 0; k < 4; k++) { const t = (time * 0.3 + k / 4 + i * 0.13) % 1; g.globalAlpha = 0.4 * (1 - t); dot(b.x + 17 + Math.sin(t * 5 + i) * 4 + t * 6, b.y - 76 - t * 26, 2.5 + t * 4, "#fff"); } }); g.globalAlpha = 1;
+  BRAUHAUS.forEach((b, i) => { for (let k = 0; k < 4; k++) { const t = (time * 0.3 + k / 4 + i * 0.13) % 1; g.globalAlpha = 0.4 * (1 - t); dot(b.x + 17 + Math.sin(t * 5 + i) * 4 + t * 6, b.y - 76 - t * 26, 2.5 + t * 4, C_fff); } }); g.globalAlpha = 1;
   for (const b of bulbs) { const on = Math.sin(time * 2.5 + b.p) > -0.35; g.globalAlpha = on ? 1 : 0.45; dot(b.x, b.y, 2.8, b.c); }
   g.globalAlpha = 1;
   for (let i = 0; i < 24; i++) { const q = i / 24, a = i * 2.4, r = (1 - q) * 29; if (Math.sin(time * 3 + i * 2) > -0.5) dot(385 + Math.cos(a) * r, 372 - q * 72, 2.4, LIGHTS[i % 4]); }
-  glow(385, 285, 26, "rgba(255,220,120,.8)"); g.save(); g.translate(385, 287); poly(Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 4 : 10, a = i * Math.PI / 5 - Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r]; }), "#ffd166"); g.restore();
+  glow(385, 285, 26, "rgba(255,220,120,.8)"); g.save(); g.translate(385, 287); poly(Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 4 : 10, a = i * Math.PI / 5 - Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r]; }), C_ffd166); g.restore();
   if (state !== "title") {
     hearts.forEach((h, i) => { if (h.t <= 0) heart(h.x, h.y + Math.sin(time * 3 + i) * 2, 1); });
     sleds.forEach(drawSled);
     bits.forEach(b => { g.globalAlpha = Math.min(1, b.t * 2.5); dot(b.x, b.y, 3, b.color); }); g.globalAlpha = 1;
     sleds.filter(c => c.human).forEach(c => {
-      if (count > 0 || clock < 3) { poly([[c.x - 6, c.y - 28], [c.x + 6, c.y - 28], [c.x, c.y - 19]], c.main); text(c.name, c.x, c.y - 32, 14, "#24304f"); }
-      if (c.wrong > 0.6) { rr(c.x - 62, c.y - 42, 124, 22, 6, "#fff"); text("Falsche Richtung", c.x, c.y - 26, 14, "#b3202e"); }
+      if (count > 0 || clock < 3) { poly([[c.x - 6, c.y - 28], [c.x + 6, c.y - 28], [c.x, c.y - 19]], c.main); text(c.name, c.x, c.y - 32, 14, C_24304f); }
+      if (c.wrong > 0.6) { rr(c.x - 62, c.y - 42, 124, 22, 6, C_fff); text("Falsche Richtung", c.x, c.y - 26, 14, C_b3202e); }
     });
   }
   g.setTransform(scale, 0, 0, scale, 0, 0);
-  for (const f of flakes) { g.globalAlpha = 0.75; dot(f.x, f.y, f.r, "#fff"); } g.globalAlpha = 1;
+  for (const f of flakes) { g.globalAlpha = 0.75; dot(f.x, f.y, f.r, C_fff); } g.globalAlpha = 1;
   if (state === "title") {
-    box(0, 0, W, H, "rgba(24,34,70,.45)"); rr(330, 130, 540, 500, 16, "#fffaf0"); box(330, 210, 540, 0, "#fff");
-    text("Domspurt", W / 2, 208, 64, "#b3202e"); text("Ein weihnachtliches Schlittenrennen durch Köln", W / 2, 242, 19, "#24304f", "center", "italic");
-    [`${LAPS} Runden am Dom vorbei, über den Rhein und zurück.`, "Sammle Lebkuchenherzen und gib damit Schwung.", "Tiefschnee bremst dich. Auf Eis rutschst du."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, "#24304f", "center", "normal"));
+    box(0, 0, W, H, "rgba(24,34,70,.45)"); rr(330, 130, 540, 500, 16, C_fffaf0); box(330, 210, 540, 0, C_fff);
+    text("Domspurt", W / 2, 208, 64, C_b3202e); text("Ein weihnachtliches Schlittenrennen durch Köln", W / 2, 242, 19, C_24304f, "center", "italic");
+    [`${LAPS} Runden am Dom vorbei, über den Rhein und zurück.`, "Sammle Lebkuchenherzen und gib damit Schwung.", "Tiefschnee bremst dich. Auf Eis rutschst du."].forEach((s, i) => text(s, W / 2, 290 + i * 25, 17, C_24304f, "center", "normal"));
     text("1 Person: WASD oder Pfeiltasten, Schwung: Leertaste", W / 2, 385, 16); text("2 Personen, Rot: WASD und Leertaste", W / 2, 413, 16, TEAMS[0].dark); text("2 Personen, Grün: Pfeiltasten und Eingabetaste", W / 2, 438, 16, TEAMS[1].dark);
     button(BTN.one, "1 Person", "#c42f3a"); button(BTN.two, "2 Personen", "#23824b");
-    text("Drücke 1 oder 2, oder tippe auf einen Knopf", W / 2, 556, 15, "#5a678c", "center", "normal"); text("P: Pause   M: Ton   Touch: nur für 1 Person", W / 2, 582, 15, "#5a678c", "center", "normal");
-    if (best) text(`Beste Runde ${num(best, 2)} s`, W / 2, 610, 15, "#5a678c");
+    text("Drücke 1 oder 2, oder tippe auf einen Knopf", W / 2, 556, 15, C_5a678c, "center", "normal"); text("P: Pause   M: Ton   Touch: nur für 1 Person", W / 2, 582, 15, C_5a678c, "center", "normal");
+    if (best) text(`Beste Runde ${num(best, 2)} s`, W / 2, 610, 15, C_5a678c);
     return;
   }
   hud();
-  if (touchMode && players === 1 && state === "race") { g.globalAlpha = 0.6; button(BTN.left, "Links", "#24304f"); button(BTN.right, "Rechts", "#24304f"); button(BTN.boost, "Schwung", "#c42f3a"); g.globalAlpha = 1; }
+  if (touchMode && players === 1 && state === "race") { g.globalAlpha = 0.6; button(BTN.left, "Links", C_24304f); button(BTN.right, "Rechts", C_24304f); button(BTN.boost, "Schwung", "#c42f3a"); g.globalAlpha = 1; }
   if (state === "race" && count > 0.6) big(String(Math.ceil(count - 0.6)), 340, 110); else if (state === "race" && clock < 1) big("Loss jonn!", 340, 84);
   if (state === "pause" || (state === "over" && overT > 1)) {
-    box(0, 0, W, H, "rgba(24,34,70,.5)"); rr(380, 200, 440, 430, 16, "#fffaf0");
-    if (state === "pause") { text("Pause", W / 2, 300, 44, "#b3202e"); text("Weiter: Leertaste oder tippen", W / 2, 350, 18, "#5a678c", "center", "normal"); }
+    box(0, 0, W, H, "rgba(24,34,70,.5)"); rr(380, 200, 440, 430, 16, C_fffaf0);
+    if (state === "pause") { text("Pause", W / 2, 300, 44, C_b3202e); text("Weiter: Leertaste oder tippen", W / 2, 350, 18, C_5a678c, "center", "normal"); }
     else {
-      const rk = ranking(); text(players === 1 ? (rk[0].human ? "Jewonne!" : `Du bist auf Platz ${rk.indexOf(sleds[0]) + 1}`) : `${rk.find(c => c.human).name} schlägt ${rk.filter(c => c.human)[1].name}!`, W / 2, 262, 36, "#b3202e");
-      rk.forEach((c, i) => { const y = 312 + i * 36; rr(430, y - 21, 340, 30, 6, c.human ? "#ffeccb" : "#f3efe6"); dot(450, y - 6, 8, c.main); text(`${i + 1}. ${c.name}${c.human ? "" : " (Computer)"}`, 468, y, 17, "#24304f", "left"); text(c.done ? num(c.done, 2) + " s" : "fährt noch", 758, y, 16, "#24304f", "right", "normal"); });
-      text(record ? `Neue beste Runde: ${num(best, 2)} s` : `Beste Runde: ${num(best, 2)} s`, W / 2, 478, 17, record ? "#23824b" : "#5a678c"); text("Nochmal: Leertaste oder tippen", W / 2, 520, 18, "#5a678c", "center", "normal");
+      const rk = ranking(); text(players === 1 ? (rk[0].human ? "Jewonne!" : `Du bist auf Platz ${rk.indexOf(sleds[0]) + 1}`) : `${rk.find(c => c.human).name} schlägt ${rk.filter(c => c.human)[1].name}!`, W / 2, 262, 36, C_b3202e);
+      rk.forEach((c, i) => { const y = 312 + i * 36; rr(430, y - 21, 340, 30, 6, c.human ? "#ffeccb" : "#f3efe6"); dot(450, y - 6, 8, c.main); text(`${i + 1}. ${c.name}${c.human ? "" : " (Computer)"}`, 468, y, 17, C_24304f, "left"); text(c.done ? num(c.done, 2) + " s" : "fährt noch", 758, y, 16, C_24304f, "right", "normal"); });
+      text(record ? `Neue beste Runde: ${num(best, 2)} s` : `Beste Runde: ${num(best, 2)} s`, W / 2, 478, 17, record ? "#23824b" : C_5a678c); text("Nochmal: Leertaste oder tippen", W / 2, 520, 18, C_5a678c, "center", "normal");
     }
-    text("Zum Menü: Esc", W / 2, 545, 14, "#5a678c", "center", "normal"); button(BTN.menu, "Menü", "#24304f");
+    text("Zum Menü: Esc", W / 2, 545, 14, C_5a678c, "center", "normal"); button(BTN.menu, "Menü", C_24304f);
   }
 }
 let last = performance.now();

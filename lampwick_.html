@@ -20,6 +20,9 @@
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
+// repeated colours
+const C_e7a6c8 = '#e7a6c8', C_ffd27a = '#ffd27a', C_f4e9d0 = '#f4e9d0', C_f59a3c = '#f59a3c',
+  C_fff6d8 = '#fff6d8', C_173c38 = '#173c38', C_ffe08a = '#ffe08a', C_b9c3d6 = '#b9c3d6';
 const W = 480, H = 640, GROUND = 604, FENCE = 545;
 const cv = document.getElementById("c"), g = cv.getContext("2d");
 const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
@@ -129,7 +132,7 @@ function burst(x, y, color, n = 10, sp = 110) {
     bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: rand(0.3, 0.8), color, r: rand(1, 3) });
   }
 }
-const BUGCOL = { moth: "#d9c7ee", beetle: "#4fc3a1", hornet: "#f08a5d", queen: "#e7a6c8" };
+const BUGCOL = { moth: "#d9c7ee", beetle: "#4fc3a1", hornet: "#f08a5d", queen: C_e7a6c8 };
 function damage(b, n) {
   b.hp -= n; b.hit = 0.1;
   if (b.hp > 0) { sfx.tap(); return; }
@@ -146,7 +149,7 @@ function damage(b, n) {
 function hurt() {
   if (player.safe > 0 || state !== "play") return;
   lives--; player.safe = 2.2; shake = 0.4; dust = [];
-  burst(player.x, GROUND - 24, "#ffd27a", 30, 200);
+  burst(player.x, GROUND - 24, C_ffd27a, 30, 200);
   sfx.hurt();
   if (lives <= 0) gameOver();
 }
@@ -255,7 +258,7 @@ function update(dt) {
       b.y += (110 + Math.min(110, wave * 9) + b.dive.t * 30) * dt;
       if (b.y > H + 30) { b.y = -40; b.dive.home = true; }
     }
-    if (!b.dive && b.y + KINDS[b.kind].r > FENCE) { burst(player.x, GROUND - 24, "#ffd27a", 40, 220); lives = 0; gameOver(); return; }
+    if (!b.dive && b.y + KINDS[b.kind].r > FENCE) { burst(player.x, GROUND - 24, C_ffd27a, 40, 220); lives = 0; gameOver(); return; }
     if (Math.abs(b.x - player.x) < KINDS[b.kind].r + 11 && Math.abs(b.y - (GROUND - 20)) < KINDS[b.kind].r + 18 && player.safe <= 0) {
       damage(b, 5); hurt();
       if (state !== "play") return;
@@ -291,7 +294,7 @@ function update(dt) {
     s.y -= 480 * dt;
     if (s.y < -10) s.dead = true;
     for (const c of caps) if (!s.dead && c.hp > 0 && Math.abs(s.x - c.x) < capW(c) && Math.abs(s.y - c.y) < 12) {
-      s.dead = true; burst(s.x, s.y, "#ffd27a", 3, 60); // mushrooms absorb your own shots unharmed
+      s.dead = true; burst(s.x, s.y, C_ffd27a, 3, 60); // mushrooms absorb your own shots unharmed
     }
     for (const b of bugs) if (!s.dead && !b.dead && Math.hypot(s.x - b.x, s.y - b.y) < KINDS[b.kind].r + 4) {
       s.dead = true; damage(b, 1);
@@ -331,7 +334,7 @@ function glow(x, y, r, color) {
   gr.addColorStop(0, color); gr.addColorStop(1, "rgba(255,190,90,0)");
   g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
 }
-function text(s, x, y, size, color = "#f4e9d0", align = "center", style = "") {
+function text(s, x, y, size, color = C_f4e9d0, align = "center", style = "") {
   g.font = `${style} ${size}px ${FONT}`; g.textAlign = align; g.textBaseline = "alphabetic";
   g.fillStyle = color; g.fillText(s, x, y);
 }
@@ -341,7 +344,7 @@ function drawScene() {
   g.fillStyle = sky; g.fillRect(-20, -20, W + 40, H + 40);
   for (const s of stars) {
     g.globalAlpha = 0.45 + 0.35 * Math.sin(time * 1.5 + s.p);
-    g.fillStyle = "#f4e9d0"; ell(s.x, s.y, s.r, s.r);
+    g.fillStyle = C_f4e9d0; ell(s.x, s.y, s.r, s.r);
   }
   g.globalAlpha = 1;
   // Hills and garden fence
@@ -374,8 +377,8 @@ function drawLantern(x, y) {
     g.restore();
   }
   g.fillStyle = "#ffe3a0"; g.fillRect(x - 9, y - 31, 18, 22);
-  g.fillStyle = "#f59a3c"; ell(x, y - 18, 4.5, 8 + Math.sin(time * 14));
-  g.fillStyle = "#fff6d8"; ell(x, y - 16, 2, 4);
+  g.fillStyle = C_f59a3c; ell(x, y - 18, 4.5, 8 + Math.sin(time * 14));
+  g.fillStyle = C_fff6d8; ell(x, y - 16, 2, 4);
   g.fillStyle = "#c79a55";
   g.fillRect(x - 12, y - 12, 24, 4); g.fillRect(x - 11, y - 31, 3, 20); g.fillRect(x + 8, y - 31, 3, 20);
   g.beginPath(); g.moveTo(x - 14, y - 30); g.lineTo(x - 4, y - 40); g.lineTo(x + 4, y - 40); g.lineTo(x + 14, y - 30); g.fill();
@@ -400,53 +403,53 @@ function drawBug(b) {
     for (const s of [-1, 1]) {
       g.save(); g.scale(s * fl, 1);
       g.fillStyle = col(q ? "#a85c8c" : "#8f7ab8"); ell(7, 5, 6, 5, 0.5);
-      g.fillStyle = col(q ? "#e7a6c8" : "#d9c7ee"); ell(8, -3, 9, 6, -0.45);
+      g.fillStyle = col(q ? C_e7a6c8 : "#d9c7ee"); ell(8, -3, 9, 6, -0.45);
       g.fillStyle = col(q ? "#5b2850" : "#5c4a85"); ell(9, -3, 2.4, 2.4);
       g.restore();
-      g.strokeStyle = col("#f4e9d0"); g.lineWidth = 1; g.beginPath(); g.moveTo(s, -7); g.quadraticCurveTo(s * 3, -12, s * 6, -12); g.stroke();
+      g.strokeStyle = col(C_f4e9d0); g.lineWidth = 1; g.beginPath(); g.moveTo(s, -7); g.quadraticCurveTo(s * 3, -12, s * 6, -12); g.stroke();
     }
-    g.fillStyle = col("#f4e9d0"); ell(0, 0, 3, 8);
+    g.fillStyle = col(C_f4e9d0); ell(0, 0, 3, 8);
     g.fillStyle = "#1d1a2b"; ell(-1.3, -5, 0.9, 1.1); ell(1.3, -5, 0.9, 1.1);
     if (q) { g.fillStyle = "#f3c14b"; g.beginPath(); g.moveTo(-4, -8); g.lineTo(-4, -12); g.lineTo(-2, -10); g.lineTo(0, -13); g.lineTo(2, -10); g.lineTo(4, -12); g.lineTo(4, -8); g.fill(); }
   } else if (b.kind === "beetle") {
-    g.strokeStyle = col("#173c38"); g.lineWidth = 2; g.beginPath();
+    g.strokeStyle = col(C_173c38); g.lineWidth = 2; g.beginPath();
     for (const s of [-1, 1]) for (const y of [-4, 2, 8]) { g.moveTo(s * 8, y); g.lineTo(s * 14, y + 2 + f * 2); }
     g.stroke();
-    g.fillStyle = col("#173c38"); ell(0, 9, 7, 5);
+    g.fillStyle = col(C_173c38); ell(0, 9, 7, 5);
     g.fillStyle = col(b.hp < b.max ? "#2f7f6b" : "#4fc3a1"); ell(0, -1, 11, 11);
-    g.strokeStyle = "#173c38"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -12); g.lineTo(0, 8);
+    g.strokeStyle = C_173c38; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -12); g.lineTo(0, 8);
     if (b.hp < b.max) { g.moveTo(-8, -5); g.lineTo(-4, -1); g.lineTo(-7, 3); }
     g.stroke();
     g.fillStyle = "#c9f2df"; ell(-4, -6, 3, 1.8, -0.6);
-    g.fillStyle = "#f4e9d0"; ell(-3, 11, 1.6, 1.6); ell(3, 11, 1.6, 1.6);
+    g.fillStyle = C_f4e9d0; ell(-3, 11, 1.6, 1.6); ell(3, 11, 1.6, 1.6);
   } else {
     g.fillStyle = "rgba(220,235,255,.6)"; ell(-9, -4 + f * 2, 8, 3.5, 0.5); ell(9, -4 + f * 2, 8, 3.5, -0.5);
     g.fillStyle = col("#f08a5d"); ell(0, 2, 6, 10);
     g.fillStyle = col("#4a2030"); g.fillRect(-5.5, 0, 11, 2.5); g.fillRect(-5, 5, 10, 2.5);
     g.beginPath(); g.moveTo(-2, 11); g.lineTo(0, 17); g.lineTo(2, 11); g.fill();
     ell(0, -8, 5, 4.5);
-    g.fillStyle = "#ffe08a"; ell(-2.2, -8, 1.5, 1.8); ell(2.2, -8, 1.5, 1.8);
+    g.fillStyle = C_ffe08a; ell(-2.2, -8, 1.5, 1.8); ell(2.2, -8, 1.5, 1.8);
   }
   g.restore();
 }
 function drawHud() {
-  text(String(score), 16, 30, 22, "#f4e9d0", "left");
-  text("Rekord " + Math.max(best, score), W - 16, 28, 15, "#b9c3d6", "right");
-  text(state === "play" ? "Nacht " + wave + (muted ? " (Ton aus)" : "") : "", W / 2, 28, 15, "#b9c3d6");
+  text(String(score), 16, 30, 22, C_f4e9d0, "left");
+  text("Rekord " + Math.max(best, score), W - 16, 28, 15, C_b9c3d6, "right");
+  text(state === "play" ? "Nacht " + wave + (muted ? " (Ton aus)" : "") : "", W / 2, 28, 15, C_b9c3d6);
   for (let i = 0; i < 3; i++) {
     g.globalAlpha = i < lives ? 1 : 0.25;
-    g.fillStyle = "#f59a3c"; ell(22 + i * 20, H - 15, 5, 8);
-    g.fillStyle = "#fff6d8"; ell(22 + i * 20, H - 12, 2.2, 4);
+    g.fillStyle = C_f59a3c; ell(22 + i * 20, H - 15, 5, 8);
+    g.fillStyle = C_fff6d8; ell(22 + i * 20, H - 12, 2.2, 4);
   }
   g.globalAlpha = 1;
   for (let i = 0; i < 5; i++) {
-    g.fillStyle = i < flare ? "#ffe08a" : "#2d4336"; ell(W - 20 - i * 15, H - 15, 5, 5);
+    g.fillStyle = i < flare ? C_ffe08a : "#2d4336"; ell(W - 20 - i * 15, H - 15, 5, 5);
   }
-  if (flare >= 5) text("Leuchtkugel bereit", W - 98, H - 10, 14, Math.sin(time * 8) > 0 ? "#ffe08a" : "#f59a3c", "right");
+  if (flare >= 5) text("Leuchtkugel bereit", W - 98, H - 10, 14, Math.sin(time * 8) > 0 ? C_ffe08a : C_f59a3c, "right");
   const q = bugs.find(b => b.kind === "queen");
   if (q && state === "play") {
     g.fillStyle = "#1b293c"; g.fillRect(120, 42, 240, 6);
-    g.fillStyle = "#e7a6c8"; g.fillRect(120, 42, 240 * clamp(q.hp / q.max, 0, 1), 6);
+    g.fillStyle = C_e7a6c8; g.fillRect(120, 42, 240 * clamp(q.hp / q.max, 0, 1), 6);
   }
 }
 function veil(a) { g.fillStyle = `rgba(13,20,32,${a})`; g.fillRect(-20, -20, W + 40, H + 40); }
@@ -459,29 +462,29 @@ function draw() {
     drawGround();
     drawLantern(W / 2, GROUND);
     text("Lampwick", W / 2, 150, 64);
-    text("Lass die letzte Laterne bis zum Morgen brennen.", W / 2, 184, 17, "#b9c3d6", "center", "italic");
+    text("Lass die letzte Laterne bis zum Morgen brennen.", W / 2, 184, 17, C_b9c3d6, "center", "italic");
     [["moth", "Motte, 10"], ["beetle", "Käfer, 25 (zwei Treffer)"], ["hornet", "Hornisse, 40 (stürzt herab)"]].forEach(([kind, s], i) => {
       drawBug({ kind, x: 160, y: 240 + i * 42, ph: i, hit: 0, hp: 2, max: 2 });
-      text(s, 192, 246 + i * 42, 17, "#f4e9d0", "left");
+      text(s, 192, 246 + i * 42, 17, C_f4e9d0, "left");
     });
-    text("Im Sturzflug zählen sie doppelt.", W / 2, 372, 15, "#b9c3d6");
-    text("5 Pollen fangen lädt eine Leuchtkugel.", W / 2, 394, 15, "#b9c3d6");
+    text("Im Sturzflug zählen sie doppelt.", W / 2, 372, 15, C_b9c3d6);
+    text("5 Pollen fangen lädt eine Leuchtkugel.", W / 2, 394, 15, C_b9c3d6);
     text("Pfeile oder A/D: bewegen   Leertaste: Schuss   X: Leuchtkugel", W / 2, 434, 15);
     text("P: Pause   M: Ton   Touch: ziehen bewegt und schießt", W / 2, 456, 15);
-    text("Start: Leertaste oder tippen", W / 2, 510, 21, "#ffe08a");
-    if (best) text("Rekord " + best, W - 16, 28, 15, "#b9c3d6", "right");
+    text("Start: Leertaste oder tippen", W / 2, 510, 21, C_ffe08a);
+    if (best) text("Rekord " + best, W - 16, 28, 15, C_b9c3d6, "right");
     return;
   }
   caps.forEach(drawMushroom);
   drawGround();
   if (lives > 0 && (player.safe <= 0 || Math.sin(time * 28) > -0.2)) drawLantern(player.x, GROUND);
-  for (const p of pollen) { glow(p.x, p.y, 16, "rgba(255,224,138,.5)"); g.fillStyle = "#ffe08a"; ell(p.x, p.y, 4.5, 4.5); g.fillStyle = "#fff6d8"; ell(p.x - 1, p.y - 1, 1.8, 1.8); }
+  for (const p of pollen) { glow(p.x, p.y, 16, "rgba(255,224,138,.5)"); g.fillStyle = C_ffe08a; ell(p.x, p.y, 4.5, 4.5); g.fillStyle = C_fff6d8; ell(p.x - 1, p.y - 1, 1.8, 1.8); }
   bugs.forEach(drawBug);
-  for (const s of sparks) { glow(s.x, s.y, 14, "rgba(255,190,90,.7)"); g.fillStyle = "#fff6d8"; ell(s.x, s.y, 2.4, 7); }
+  for (const s of sparks) { glow(s.x, s.y, 14, "rgba(255,190,90,.7)"); g.fillStyle = C_fff6d8; ell(s.x, s.y, 2.4, 7); }
   for (const d of dust) { g.fillStyle = "#1d1a2b"; ell(d.x, d.y, 5.5, 5.5); g.fillStyle = "#c8e06a"; ell(d.x, d.y, 4, 4); }
   for (const p of bits) { g.globalAlpha = Math.min(1, p.t * 2.5); g.fillStyle = p.color; ell(p.x, p.y, p.r, p.r); }
   g.globalAlpha = 1;
-  texts.forEach(t => text(t.s, t.x, t.y, 14, "#ffe08a"));
+  texts.forEach(t => text(t.s, t.x, t.y, 14, C_ffe08a));
   if (flash > 0) { g.fillStyle = `rgba(255,232,170,${flash * 0.75})`; g.fillRect(-20, -20, W + 40, H + 40); }
   drawHud();
   if (state === "play" && banner > 0) {
@@ -490,13 +493,13 @@ function draw() {
     g.globalAlpha = 1;
   }
   if (state === "play" && clearT > 0.3) text("Garten gerettet", W / 2, 300, 32);
-  if (state === "pause") { veil(0.65); text("Pause", W / 2, 300, 44); text("Weiter: P oder tippen", W / 2, 336, 17, "#ffe08a"); }
+  if (state === "pause") { veil(0.65); text("Pause", W / 2, 300, 44); text("Weiter: P oder tippen", W / 2, 336, 17, C_ffe08a); }
   if (state === "over") {
     veil(Math.min(0.72, overT));
     text("Die Laterne ist aus", W / 2, 260, 38);
-    text(`${score} Punkte, gekommen bis Nacht ${wave}`, W / 2, 300, 18, "#b9c3d6");
-    if (score && score === best) text("Neuer Rekord!", W / 2, 332, 20, "#f59a3c");
-    if (overT > 0.8) text("Nochmal: Leertaste oder tippen", W / 2, 384, 19, "#ffe08a");
+    text(`${score} Punkte, gekommen bis Nacht ${wave}`, W / 2, 300, 18, C_b9c3d6);
+    if (score && score === best) text("Neuer Rekord!", W / 2, 332, 20, C_f59a3c);
+    if (overT > 0.8) text("Nochmal: Leertaste oder tippen", W / 2, 384, 19, C_ffe08a);
   }
 }
 

@@ -19,6 +19,8 @@
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
+// repeated colours
+const C_8f2a2a = '#8f2a2a', C_fdf6e3 = '#fdf6e3', C_5d6a5f = '#5d6a5f';
 const COLS = 24, ROWS = 16, S = 32, TOP = 56, W = COLS * S, H = ROWS * S + TOP;
 const cv = document.getElementById("c"), g = cv.getContext("2d");
 const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
@@ -27,7 +29,7 @@ const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // right, down, left, up
 const MIN_LOAD = 3, ROUND_POINTS = 40, ROUNDS_TO_WIN = 3;
 const LIVERY = [
-  { name: "Rot",  main: "#d6453d", dark: "#8f2a2a", light: "#f3a08f" },
+  { name: "Rot",  main: "#d6453d", dark: C_8f2a2a, light: "#f3a08f" },
   { name: "Blau", main: "#2f6fc4", dark: "#1d4379", light: "#9cc4ef" }
 ];
 
@@ -269,7 +271,7 @@ function drawTrain(t) {
       g.fillStyle = "#f2c14e"; g.beginPath(); g.moveTo(12, -10); g.lineTo(18, 0); g.lineTo(12, 10); g.fill();
       g.fillStyle = L.main; rr(-14, -11, 28, 22, 5); g.fill();
       g.fillStyle = L.dark; rr(-14, -11, 12, 22, 4); g.fill();
-      g.fillStyle = "#fdf6e3"; g.fillRect(-11, -7, 6, 14);
+      g.fillStyle = C_fdf6e3; g.fillRect(-11, -7, 6, 14);
       g.fillStyle = "#2b2b2b"; dot(7, 0, 5); g.fillStyle = "#777"; dot(7, 0, 2.5);
     }
     g.restore();
@@ -298,14 +300,14 @@ function drawTree(c) {
   g.fillStyle = "#62a873"; dot(x - 3, y - 4, 5);
 }
 function drawBar() {
-  g.fillStyle = "#fdf6e3"; g.fillRect(0, 0, W, TOP); g.fillStyle = "#d9c9a3"; g.fillRect(0, TOP - 4, W, 4);
+  g.fillStyle = C_fdf6e3; g.fillRect(0, 0, W, TOP); g.fillStyle = "#d9c9a3"; g.fillRect(0, TOP - 4, W, 4);
   const side = (t, x, al) => {
     const load = t.body.length - 1, sum = load * (load + 1) / 2;
     text(mode === 1 ? "Punkte " + t.score : `${LIVERY[t.id].name} ${t.score}/${ROUND_POINTS}`, x, 25, 19, LIVERY[t.id].dark, al);
-    text(load >= MIN_LOAD ? `Ladung ${load}, bringt ${sum}` : `Ladung ${load}, Depot ab ${MIN_LOAD}`, x, 43, 13, "#5d6a5f", al, "normal");
+    text(load >= MIN_LOAD ? `Ladung ${load}, bringt ${sum}` : `Ladung ${load}, Depot ab ${MIN_LOAD}`, x, 43, 13, C_5d6a5f, al, "normal");
   };
   side(trains[0], 16, "left");
-  if (mode === 1) text("Rekord " + Math.max(best, trains[0].score), W - 16, 32, 17, "#5d6a5f", "right");
+  if (mode === 1) text("Rekord " + Math.max(best, trains[0].score), W - 16, 32, 17, C_5d6a5f, "right");
   else {
     side(trains[1], W - 16, "right");
     for (let p = 0; p < 2; p++) for (let i = 0; i < ROUNDS_TO_WIN; i++) {
@@ -314,7 +316,7 @@ function drawBar() {
   }
   text(muted ? "Pause: P (Ton aus)" : "Pause: P", W / 2, 43, 12, "#8a8570", "center", "normal");
 }
-function panel(x, y, w, h) { g.fillStyle = "rgba(35,55,42,.45)"; g.fillRect(0, 0, W, H); g.fillStyle = "#fdf6e3"; rr(x, y, w, h, 14); g.fill(); }
+function panel(x, y, w, h) { g.fillStyle = "rgba(35,55,42,.45)"; g.fillRect(0, 0, W, H); g.fillStyle = C_fdf6e3; rr(x, y, w, h, 14); g.fill(); }
 function button(b, s, color) { g.fillStyle = color; rr(b.x, b.y, b.w, b.h, 9); g.fill(); text(s, b.x + b.w / 2, b.y + b.h / 2 + 6, 18, "#fff"); }
 function draw() {
   homeLink.hidden = state !== "title" && state !== "pause";
@@ -322,33 +324,33 @@ function draw() {
   if (state === "title") {
     g.fillStyle = "#a9cf86"; g.fillRect(0, 0, W, TOP); drawField();
     panel(W / 2 - 270, 70, 540, 440);
-    text("Branch Line", W / 2, 140, 54, "#8f2a2a");
+    text("Branch Line", W / 2, 140, 54, C_8f2a2a);
     const rows = ["Sammle Pakete. Jedes hängt einen Wagen an deinen Zug.", "Ab 3 Paketen bringst du sie zum Depot, das gibt Punkte.", "Viel Ladung lohnt sich: 3 Wagen geben 6, 10 geben 55.", "Meide den Rand, die Bäume und alle Züge."];
     rows.forEach((s, i) => text(s, W / 2, 182 + i * 25, 17, "#2c3a33", "center", "normal"));
-    text("Allein: WASD oder Pfeiltasten, der Wald wächst immer weiter", W / 2, 292, 15, "#5d6a5f", "center", "normal");
-    text(`Zu zweit: Runde ab ${ROUND_POINTS} Punkten oder Unfall des Gegners, bis ${ROUNDS_TO_WIN} Siege`, W / 2, 315, 15, "#5d6a5f", "center", "normal");
+    text("Allein: WASD oder Pfeiltasten, der Wald wächst immer weiter", W / 2, 292, 15, C_5d6a5f, "center", "normal");
+    text(`Zu zweit: Runde ab ${ROUND_POINTS} Punkten oder Unfall des Gegners, bis ${ROUNDS_TO_WIN} Siege`, W / 2, 315, 15, C_5d6a5f, "center", "normal");
     button(BUTTONS[0], "1 Person", LIVERY[0].main); button(BUTTONS[1], "2 Personen", LIVERY[1].main);
-    text("Drücke 1 oder 2, oder tippe auf einen Knopf", W / 2, 426, 15, "#5d6a5f", "center", "normal");
+    text("Drücke 1 oder 2, oder tippe auf einen Knopf", W / 2, 426, 15, C_5d6a5f, "center", "normal");
     text("Rot: WASD     Blau: Pfeiltasten", W / 2, 452, 16);
-    text("Touch: zum Lenken wischen (zu zweit: jeder auf seiner Hälfte)", W / 2, 478, 14, "#5d6a5f", "center", "normal");
+    text("Touch: zum Lenken wischen (zu zweit: jeder auf seiner Hälfte)", W / 2, 478, 14, C_5d6a5f, "center", "normal");
     return;
   }
   drawField();
   trains.forEach(drawTrack); drawDepot(); trees.forEach(drawTree); parcels.forEach(drawParcel); trains.forEach(drawTrain);
   for (const p of puffs) { g.globalAlpha = Math.min(0.75, p.t); g.fillStyle = p.color; dot(p.x, p.y, 4 + (1 - p.t) * 6); }
   g.globalAlpha = 1;
-  texts.forEach(t => { g.lineWidth = 5; g.strokeStyle = "#fdf6e3"; g.font = `bold 24px ${FONT}`; g.textAlign = "center"; g.strokeText(t.s, t.x, t.y); text(t.s, t.x, t.y, 24, "#b5541c"); });
+  texts.forEach(t => { g.lineWidth = 5; g.strokeStyle = C_fdf6e3; g.font = `bold 24px ${FONT}`; g.textAlign = "center"; g.strokeText(t.s, t.x, t.y); text(t.s, t.x, t.y, 24, "#b5541c"); });
   drawBar();
   if (state === "play" && count > 0) {
     const s = count > 0.6 ? String(Math.ceil((count - 0.6) / 0.6)) : "Los!";
-    g.lineWidth = 10; g.strokeStyle = "#fdf6e3"; g.font = `bold 72px ${FONT}`; g.textAlign = "center"; g.strokeText(s, W / 2, 230); text(s, W / 2, 230, 72, "#8f2a2a");
+    g.lineWidth = 10; g.strokeStyle = C_fdf6e3; g.font = `bold 72px ${FONT}`; g.textAlign = "center"; g.strokeText(s, W / 2, 230); text(s, W / 2, 230, 72, C_8f2a2a);
   }
   if (state === "pause" || (state === "over" && overT > 0.7)) {
     panel(W / 2 - 220, 190, 440, 260);
-    text(state === "pause" ? "Pause" : result, W / 2, 246, 34, "#8f2a2a");
+    text(state === "pause" ? "Pause" : result, W / 2, 246, 34, C_8f2a2a);
     if (state === "over") text(mode === 1 ? `${trains[0].score} Punkte${newBest ? ", neuer Rekord!" : ""}` : `Runden: Rot ${wins[0]}, Blau ${wins[1]}`, W / 2, 288, 19);
-    text(state === "pause" ? "Weiter: Leertaste oder tippen" : matchDone() ? "Nochmal: Leertaste oder tippen" : "Nächste Runde: Leertaste oder tippen", W / 2, 334, 17, "#5d6a5f", "center", "normal");
-    text("Zum Menü: Esc", W / 2, 360, 15, "#5d6a5f", "center", "normal");
+    text(state === "pause" ? "Weiter: Leertaste oder tippen" : matchDone() ? "Nochmal: Leertaste oder tippen" : "Nächste Runde: Leertaste oder tippen", W / 2, 334, 17, C_5d6a5f, "center", "normal");
+    text("Zum Menü: Esc", W / 2, 360, 15, C_5d6a5f, "center", "normal");
     button(MENU, "Menü", LIVERY[1].main);
   }
 }

@@ -18,10 +18,15 @@
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
 <canvas id="c" aria-label="Skat 3D auf dem Marktplatz von Stendal gegen Roland und Nikolaus, mit Assistent. Zum Starten Enter drücken."></canvas>
-<small>v1.4</small>
+<small>v1.5</small>
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
+// repeated colours
+const C_c4202f = '#c4202f', C_b3202e = '#b3202e', C_ffd166 = '#ffd166', C_fff = '#fff', C_ffd98a = '#ffd98a',
+  C_1d2340 = '#1d2340', C_c42f3a = '#c42f3a', C_ffc93c = '#ffc93c', C_5fa593 = '#5fa593',
+  C_4a2e20 = '#4a2e20', C_f08a3c = '#f08a3c', C_6b4027 = '#6b4027', C_a8513f = '#a8513f',
+  A_255_250_240_p9 = 'rgba(255,250,240,.9)', C_e6e2d8 = '#e6e2d8', A_28_39_71_p78 = 'rgba(28,39,71,.78)';
 const TAU = Math.PI * 2;
 const cv = document.getElementById("c");
 const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
@@ -221,8 +226,8 @@ function* pickCard(R, me, L) {
 }
 
 /* ---------- names ---------- */
-const DECKS = [{ name: "Französisch", suits: ["Karo", "Herz", "Pik", "Kreuz"], ranks: ["7", "8", "9", "D", "K", "10", "A", "B"], words: ["7", "8", "9", "Dame", "König", "10", "Ass", "Bube"], ink: ["#d9730d", "#c4202f", "#1d7a3c", "#1c2230"] }, { name: "Deutsch", suits: ["Schellen", "Rot", "Grün", "Eichel"], ranks: ["7", "8", "9", "O", "K", "10", "A", "U"], words: ["7", "8", "9", "Ober", "König", "10", "Ass", "Unter"], ink: ["#b86f00", "#c4202f", "#1d7a3c", "#6b4318"] }];
-const NAMES = ["Du", "Roland", "Nikolaus"], TINT = ["#1f6fb2", "#5d6b88", "#b3202e"];
+const DECKS = [{ name: "Französisch", suits: ["Karo", "Herz", "Pik", "Kreuz"], ranks: ["7", "8", "9", "D", "K", "10", "A", "B"], words: ["7", "8", "9", "Dame", "König", "10", "Ass", "Bube"], ink: ["#d9730d", C_c4202f, "#1d7a3c", "#1c2230"] }, { name: "Deutsch", suits: ["Schellen", "Rot", "Grün", "Eichel"], ranks: ["7", "8", "9", "O", "K", "10", "A", "U"], words: ["7", "8", "9", "Ober", "König", "10", "Ass", "Unter"], ink: ["#b86f00", C_c4202f, "#1d7a3c", "#6b4318"] }];
+const NAMES = ["Du", "Roland", "Nikolaus"], TINT = ["#1f6fb2", "#5d6b88", C_b3202e];
 let deck = 0, level = 1, help = true; const store = (k, v) => { try { localStorage.setItem("skat3d." + k, v); } catch (e) {} }, stored = k => { try { return localStorage.getItem("skat3d." + k); } catch (e) { return null; } };
 deck = stored("deck") === "1" ? 1 : 0; level = clamp(Math.round(+(stored("level") ?? 1)) || 0, 0, 2); help = stored("help") !== "0"; // the assistant is on until it is switched off
 const setLevel = l => { level = clamp(l, 0, 2); store("level", level); }, setDeck = d => { deck = d; store("deck", d); atlasOld = true; }, toggleHelp = () => { help = !help; store("help", +help); };
@@ -384,11 +389,11 @@ function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, 
 function text(s, x, y, size, c = "#24304f", al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
 
 const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
-const LIGHTS = ["#ffd166", "#ff6b6b", "#7ee0a1", "#8ecbff"];
+const LIGHTS = [C_ffd166, "#ff6b6b", "#7ee0a1", "#8ecbff"];
 const WHEEL = { r: 62, y: 80 };
 /* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
 const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
-if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = "#fff"; throw new Error("WebGL 2 unavailable"); }
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = C_fff; throw new Error("WebGL 2 unavailable"); }
 const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
 const FOG = [0.30, 0.36, 0.58];
 function program(vs, fs) {
@@ -453,33 +458,33 @@ class Mesh {
 const make = fn => { const m = new Mesh(); fn(m); return m.done(); };
 
 /* ---------- buildings and figures from Rolandspurt 3D ---------- */
-const WARM = "#ffd98a", SNOW = "#e8effc", bulbs = [];
+const WARM = C_ffd98a, SNOW = "#e8effc", bulbs = [];
 const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
 function roland3(m, x, z) { // the Roland of Stendal with his raised sword, looking west to the road
-  const stone = "#cfc6b4", dark = "#8d8676", gold = "#ffd166"; m.box(x, 0, z, 26, 4, 26, "#9aa2b8", 0, SNOW); m.box(x, 4, z, 17, 10, 17, "#b9b0a0", 0, SNOW);
+  const stone = "#cfc6b4", dark = "#8d8676", gold = C_ffd166; m.box(x, 0, z, 26, 4, 26, "#9aa2b8", 0, SNOW); m.box(x, 4, z, 17, 10, 17, "#b9b0a0", 0, SNOW);
   for (const s of [-1, 1]) { m.tube(x, 14, z + s * 4, 2.6, 3.4, 22, 8, stone); m.box(x - 2, 14, z + s * 4, 8, 2.6, 4.6, dark); m.tube(x, 24, z + s * 4, 3.7, 3.7, 3, 8, dark); }
   m.tube(x, 34, z, 8.6, 6.6, 8, 10, dark); m.tube(x, 41, z, 6.6, 8.4, 16, 10, stone); m.tube(x, 41, z, 7.2, 7.2, 2, 10, gold, 0.4); m.tube(x, 57, z, 8.4, 3, 3, 10, stone);
-  m.ball(x, 64, z, 5, "#e2d8c4"); m.ball(x + 1.6, 65, z, 5.6, "#7a5a3c"); for (const s of [-1, 1]) { m.ball(x, 61.5, z + s * 4.6, 2.6, "#7a5a3c"); m.box(x - 4.8, 64.4, z + s * 1.8, 0.8, 1.1, 1.1, "#1d2340"); } m.box(x - 5, 61, z, 0.8, 0.8, 2.6, "#8b4a40"); // curls and face
+  m.ball(x, 64, z, 5, "#e2d8c4"); m.ball(x + 1.6, 65, z, 5.6, "#7a5a3c"); for (const s of [-1, 1]) { m.ball(x, 61.5, z + s * 4.6, 2.6, "#7a5a3c"); m.box(x - 4.8, 64.4, z + s * 1.8, 0.8, 1.1, 1.1, C_1d2340); } m.box(x - 5, 61, z, 0.8, 0.8, 2.6, "#8b4a40"); // curls and face
   m.beam([x, 55, z - 8], [x - 5, 45, z - 13], 4.4, stone); m.beam([x - 5, 45, z - 13], [x - 11, 50, z - 12], 4, stone); m.beam([x - 11, 46, z - 12], [x - 11, 96, z - 12], 2, "#eef3ff", 0.45); m.beam([x - 11, 53, z - 17], [x - 11, 53, z - 7], 1.8, gold, 0.6); m.ball(x - 11, 45, z - 12, 1.8, gold, 0.6);
   m.beam([x, 55, z + 8], [x - 6, 44, z + 12], 4.4, stone); m.box(x - 8, 36, z + 11, 2, 16, 15, "#e6dcc4", 0.2); m.quad([x - 9, 36, z + 3.5], [x - 9, 36, z + 18.5], [x - 9, 27, z + 11], [x - 9, 27, z + 11], "#e6dcc4", 0.2); m.box(x - 8, 50.6, z + 11, 3, 1.6, 16, gold, 0.5); m.ball(x - 9, 43, z + 11, 3, gold, 0.5);
-  m.tube(x, 69, z, 4.6, 0, 9, 8, "#c42f3a"); m.tube(x, 68.4, z, 5.4, 5.4, 1.8, 8, "#fff"); m.ball(x, 78.5, z, 1.6, "#fff");
+  m.tube(x, 69, z, 4.6, 0, 9, 8, C_c42f3a); m.tube(x, 68.4, z, 5.4, 5.4, 1.8, 8, C_fff); m.ball(x, 78.5, z, 1.6, C_fff);
 }
 function dom3(m, x, z) { // cathedral of St. Nikolaus: two sturdy towers, a long nave and its medieval stained glass
-  const brick = "#9c4a38", band = "#d8b08c", GLASS = ["#4f8fff", "#ff5a5a", "#ffc93c", "#4fd08a", "#b57bff"];
-  m.box(x, 0, z - 42, 38, 50, 66, brick); m.roof(x, 50, z - 42, 42, 32, 68, SNOW, brick); m.tube(x, 72, z - 42, 3, 2.4, 14, 8, brick); m.tube(x, 86, z - 42, 3.4, 0, 18, 8, "#5fa593");
+  const brick = "#9c4a38", band = "#d8b08c", GLASS = ["#4f8fff", "#ff5a5a", C_ffc93c, "#4fd08a", "#b57bff"];
+  m.box(x, 0, z - 42, 38, 50, 66, brick); m.roof(x, 50, z - 42, 42, 32, 68, SNOW, brick); m.tube(x, 72, z - 42, 3, 2.4, 14, 8, brick); m.tube(x, 86, z - 42, 3.4, 0, 18, 8, C_5fa593);
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const c = z - 18 - i * 12; for (let r = 0; r < 6; r++) for (const e of [-1, 1]) m.box(x + s * 19, 11 + r * 5, c + e * 1.7, 1.4, 4.4, 2.9, GLASS[(i * 2 + r + (e > 0 ? 3 : 0)) % 5], 0.95); m.box(x + s * 20, 0, c + 6, 5, 42, 2.4, brick, 0, SNOW); }
   m.box(x, 0, z, 16, 62, 22, brick); m.roof(x, 62, z, 18, 14, 22, SNOW, brick);
-  for (const s of [-1, 1]) { const c = x + s * 17; m.box(c, 0, z, 20, 92, 24, brick); for (const y of [30, 58, 90]) m.box(c, y, z, 21.4, 2, 25.4, band); for (const y of [36, 64]) for (const e of [-4.5, 4.5]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 12, 4, 17, 1.6, WARM, 0.85); m.box(c + s * 10, y, z + e, 1.6, 17, 4, WARM, 0.85); } m.tube(c, 92, z, 16, 0, 34, 4, "#5fa593"); m.ball(c, 127, z, 1.7, "#ffd166", 0.8); }
-  m.box(x, 0, z + 11, 9, 19, 2, band); m.box(x, 0, z + 11.6, 6, 16, 2, "#4a2e20"); for (let r = 0; r < 5; r++) for (const e of [-1, 0, 1]) m.box(x + e * 3.4, 26 + r * 5, z + 11, 2.9, 4.4, 1.6, GLASS[(r * 2 + e + 1) % 5], 0.95);
+  for (const s of [-1, 1]) { const c = x + s * 17; m.box(c, 0, z, 20, 92, 24, brick); for (const y of [30, 58, 90]) m.box(c, y, z, 21.4, 2, 25.4, band); for (const y of [36, 64]) for (const e of [-4.5, 4.5]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 12, 4, 17, 1.6, WARM, 0.85); m.box(c + s * 10, y, z + e, 1.6, 17, 4, WARM, 0.85); } m.tube(c, 92, z, 16, 0, 34, 4, C_5fa593); m.ball(c, 127, z, 1.7, C_ffd166, 0.8); }
+  m.box(x, 0, z + 11, 9, 19, 2, band); m.box(x, 0, z + 11.6, 6, 16, 2, C_4a2e20); for (let r = 0; r < 5; r++) for (const e of [-1, 0, 1]) m.box(x + e * 3.4, 26 + r * 5, z + 11, 2.9, 4.4, 1.6, GLASS[(r * 2 + e + 1) % 5], 0.95);
 }
 function marien3(m, x, z) { // Marienkirche: brick hall church with two slender spires and its clock
-  const brick = "#a5503c", copper = "#5fa593", band = "#e0bd97"; m.box(x, 0, z - 34, 46, 46, 52, brick); m.roof(x, 46, z - 34, 50, 34, 54, SNOW, brick);
+  const brick = "#a5503c", copper = C_5fa593, band = "#e0bd97"; m.box(x, 0, z - 34, 46, 46, 52, brick); m.roof(x, 46, z - 34, 50, 34, 54, SNOW, brick);
   for (const s of [-1, 1]) for (const q of [-52, -40, -28, -16]) { m.box(x + s * 23, 10, z + q, 1.8, 27, 5.5, WARM, 0.9); m.box(x + s * 24, 0, z + q + 6, 4, 38, 2, brick, 0, SNOW); }
   m.box(x, 0, z, 12, 80, 18, brick); m.box(x, 80, z, 12, 2, 18, band);
   for (const s of [-1, 1]) { const c = x + s * 13; m.box(c, 0, z, 17, 98, 20, brick); for (const y of [26, 52, 76, 97]) m.box(c, y, z, 18.4, 1.8, 21.4, band); for (const y of [32, 58, 81]) { for (const e of [-3.4, 3.4]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 10, 3.2, 13, 1.6, WARM, 0.88); m.box(c + s * 8.5, y, z + e, 1.6, 13, 3.2, WARM, 0.88); } }
-    for (const a of [-1, 1]) for (const b of [-1, 1]) m.tube(c + a * 7, 98, z + b * 8, 2, 0, 15, 6, copper); m.tube(c, 98, z, 10.5, 0, 66, 8, copper); m.ball(c, 165, z, 1.7, "#ffd166", 0.8); }
-  m.tube(x, 82, z, 4, 0, 24, 8, copper); m.box(x, 0, z + 9.6, 8, 17, 2, "#4a2e20"); // the clock
-  m.at(x, 0, z, 0, q => { q.box(0, 40, 9.6, 14, 14, 1.2, "#1d3f7a", 0.4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 46.4 + Math.sin(a) * 5.4, 10.4, 1.4, 1.4, 1, "#ffd166", 1); } q.box(0, 47, 10.6, 1.1, 4.8, 1, "#ffd166", 1); q.box(1.7, 46.4, 10.6, 3.8, 1.1, 1, "#ffd166", 1); });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) m.tube(c + a * 7, 98, z + b * 8, 2, 0, 15, 6, copper); m.tube(c, 98, z, 10.5, 0, 66, 8, copper); m.ball(c, 165, z, 1.7, C_ffd166, 0.8); }
+  m.tube(x, 82, z, 4, 0, 24, 8, copper); m.box(x, 0, z + 9.6, 8, 17, 2, C_4a2e20); // the clock
+  m.at(x, 0, z, 0, q => { q.box(0, 40, 9.6, 14, 14, 1.2, "#1d3f7a", 0.4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 46.4 + Math.sin(a) * 5.4, 10.4, 1.4, 1.4, 1, C_ffd166, 1); } q.box(0, 47, 10.6, 1.1, 4.8, 1, C_ffd166, 1); q.box(1.7, 46.4, 10.6, 3.8, 1.1, 1, C_ffd166, 1); });
 }
 function pine3(m, x, z, s) {
   m.tube(x, 0, z, 2.2 * s, 2 * s, 7 * s, 5, "#5c4033");
@@ -496,12 +501,12 @@ function gate3(m) { // Uenglinger Tor: the road runs through a square brick gate
     const x = s * 59; m.box(x, 0, mid, 34, 78, 100, brick); m.quad([s * 36, 0.2, 0], [s * 43, 0.2, 0], [s * 43, 0.2, end], [s * 36, 0.2, end], "#8f7b70");
     for (const [z, f] of [[0, 1], [end, -1]]) for (const y of [18, 42]) { m.box(x, y - 4, z, 34, 1.6, 2, white); for (const q of [-10.5, -3.5, 3.5, 10.5]) { m.box(x + q, y, z, 4.6, 14, 1.4, white, 0.15); m.box(x + q, y + 14, z, 2.4, 3, 1.4, white, 0.15); if ((q > 0) === (y > 20)) m.box(x + q, y + 2, z + f * 0.3, 2.6, 9, 1.6, WARM, 0.95); } }
     for (const y of [14, 38, 62]) m.box(s * 76, y, mid, 1.6, 1.8, 100, white); for (let i = 0; i < 6; i++) for (const y of [20, 44]) m.box(s * 76, y, -10 - i * 16, 1.6, 12, 5, i % 2 ? WARM : white, i % 2 ? 0.9 : 0.15);
-    for (const z of [-7, end + 7]) { m.tube(s * 68, 62, z, 5, 9, 8, 10, dark); m.tube(s * 68, 70, z, 9, 9, 24, 10, brick); m.tube(s * 68, 90, z, 9.8, 9.8, 2, 10, white); m.tube(s * 68, 94, z, 10.4, 0, 24, 10, tile); m.ball(s * 68, 118, z, 1.5, "#ffd166", 0.8); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; m.box(s * 68 + Math.cos(a) * 8.8, 77, z + Math.sin(a) * 8.8, 2.4, 7, 2.4, WARM, 0.9); } }
+    for (const z of [-7, end + 7]) { m.tube(s * 68, 62, z, 5, 9, 8, 10, dark); m.tube(s * 68, 70, z, 9, 9, 24, 10, brick); m.tube(s * 68, 90, z, 9.8, 9.8, 2, 10, white); m.tube(s * 68, 94, z, 10.4, 0, 24, 10, tile); m.ball(s * 68, 118, z, 1.5, C_ffd166, 0.8); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; m.box(s * 68 + Math.cos(a) * 8.8, 77, z + Math.sin(a) * 8.8, 2.4, 7, 2.4, WARM, 0.9); } }
   }
   for (const z of [0, end]) { m.box(0, 66, z, 152, 1.8, 2.4, white); for (let k = 0; k < 9; k++) m.box(-52 + k * 13, 81, z, 7, 7, 4, brick, 0, SNOW); for (let k = 0; k < 11; k++) m.box(-50 + k * 10, 69, z, 5, 6, 1.6, k % 2 ? white : WARM, k % 2 ? 0.15 : 0.9); }
   m.tube(0, 81, mid, 35, 34, 34, 20, brick); for (const y of [86, 112]) m.tube(0, y, mid, 35.8, 35.8, 2, 20, white); m.tube(0, 115, mid, 37, 37, 3, 20, dark); // the round tower with its battlements
   for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU, c = Math.cos(a), s = Math.sin(a); m.box(c * 33.6, 91, mid + s * 33.6, 5, 15, 5, k % 2 ? WARM : white, k % 2 ? 0.95 : 0.15); m.box(c * 33.5, 118, mid + s * 33.5, 7, 8, 7, brick, 0, SNOW); }
-  m.tube(0, 118, mid, 25, 0, 34, 16, tile); m.ball(0, 153, mid, 2.4, "#ffd166", 1);
+  m.tube(0, 118, mid, 25, 0, 34, 16, tile); m.ball(0, 153, mid, 2.4, C_ffd166, 1);
 }
 function kneipe3(m, b) {
   m.box(0, 0, 0, 58, 42, 40, b.c); m.roof(0, 42, 0, 60, 34, 38, SNOW, b.c);
@@ -510,12 +515,12 @@ function kneipe3(m, b) {
     for (let i = 0; i < 4; i++) m.box(0, 42 + i * 9, z, 54 - i * 14, 9, 3.5, b.c, 0, SNOW), m.box(0, 50.4 + i * 9, z, 55 - i * 14, 1.4, 4.4, SNOW);
     m.box(0, 78, z, 10, 5, 3.5, b.c, 0, SNOW);
     for (const x of [-20, -7, 7, 20]) m.box(x, 28, z, 8, 10, 2.4, WARM, 0.95); for (const x of [-9, 9]) m.box(x, 46, z, 7, 9, 5, WARM, 0.95);
-    for (const x of [-19, 19]) { m.box(x, 7, z, 16, 13, 2.4, "#4a2e20"); m.box(x, 8.5, z, 13, 10, 3.4, WARM, 0.95); m.box(x, 8, z, 1.2, 11, 4.2, "#4a2e20"); }
-    m.box(0, 0, z, 14, 20, 3.4, "#4a2e20"); m.box(0, 0, z, 10, 17, 4.4, "#8a5a33"); m.box(0, 22, z + f * 3, 58, 2.5, 6, "#2c6a4b");
+    for (const x of [-19, 19]) { m.box(x, 7, z, 16, 13, 2.4, C_4a2e20); m.box(x, 8.5, z, 13, 10, 3.4, WARM, 0.95); m.box(x, 8, z, 1.2, 11, 4.2, C_4a2e20); }
+    m.box(0, 0, z, 14, 20, 3.4, C_4a2e20); m.box(0, 0, z, 10, 17, 4.4, "#8a5a33"); m.box(0, 22, z + f * 3, 58, 2.5, 6, "#2c6a4b");
     for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.ball(Math.cos(a) * 5, 64 + Math.sin(a) * 5, z + f * 2.4, 1.7, i % 3 ? "#2f8f5b" : "#e23d3d"); }
     // beer glass sign and barrel tables
-    m.box(f * 34, 38, z, 12, 1.6, 1.6, "#33324a"); m.tube(f * 38, 19, z, 3, 3.4, 13, 8, "#ffc93c", 0.75); m.tube(f * 38, 32, z, 3.7, 3.5, 4, 8, "#fff", 0.6);
-    for (const x of [-34, 36]) { m.tube(x, 0, z + f * 8, 5, 5, 11, 9, "#8a5a33"); m.tube(x, 4, z + f * 8, 5.4, 5.4, 1.5, 9, "#33324a"); m.tube(x, 11, z + f * 8, 1.3, 1.5, 5, 7, "#ffc93c", 0.75); m.tube(x, 16, z + f * 8, 1.6, 1.6, 1.4, 7, "#fff", 0.6); }
+    m.box(f * 34, 38, z, 12, 1.6, 1.6, "#33324a"); m.tube(f * 38, 19, z, 3, 3.4, 13, 8, C_ffc93c, 0.75); m.tube(f * 38, 32, z, 3.7, 3.5, 4, 8, C_fff, 0.6);
+    for (const x of [-34, 36]) { m.tube(x, 0, z + f * 8, 5, 5, 11, 9, "#8a5a33"); m.tube(x, 4, z + f * 8, 5.4, 5.4, 1.5, 9, "#33324a"); m.tube(x, 11, z + f * 8, 1.3, 1.5, 5, 7, C_ffc93c, 0.75); m.tube(x, 16, z + f * 8, 1.6, 1.6, 1.4, 7, C_fff, 0.6); }
   }
   for (const s of [-1, 1]) for (const z of [-9, 9]) for (const y of [8, 27]) m.box(s * 29, y, z, 2, 11, 9, WARM, 0.95);
   m.box(17, 50, 0, 8, 34, 8, "#6b4436", 0, SNOW);
@@ -524,11 +529,11 @@ function house3(m, x, z, w, h, d, c) {
   m.box(x, 0, z, w, h, d, c); m.roof(x, h, z, w + 1, 20, d + 2, SNOW, c);
   for (const f of [-1, 1]) for (let r = 0; r < 4; r++) for (const q of [-0.24, 0.24]) m.box(x + q * w, 6 + r * 13, z + f * d / 2, 5, 8, 1.6, (r * 3 + x + q * 9 | 0) % 4 ? WARM : "#46507a", (r * 3 + x + q * 9 | 0) % 4 ? 0.95 : 0);
 }
-const hat3 = (m, x, y, z, r) => { m.tube(x, y, z, r * 1.1, r * 1.05, r * 0.5, 9, "#fff"); m.tube(x, y + r * 0.45, z, r, 0, r * 2, 9, "#d9434a"); m.ball(x, y + r * 2.5, z, r * 0.42, "#fff"); };
+const hat3 = (m, x, y, z, r) => { m.tube(x, y, z, r * 1.1, r * 1.05, r * 0.5, 9, C_fff); m.tube(x, y + r * 0.45, z, r, 0, r * 2, 9, "#d9434a"); m.ball(x, y + r * 2.5, z, r * 0.42, C_fff); };
 const wheelMesh = make(m => { for (const z of [-5, 5]) for (let i = 0; i < 20; i++) { const p = k => [Math.cos(k / 20 * TAU) * WHEEL.r, Math.sin(k / 20 * TAU) * WHEEL.r, z]; m.beam(p(i), p(i + 1), 2.4, "#ffe2a0", 0.6); if (i % 2 === 0) m.beam([0, 0, z], p(i), 1.3, "#f3d9a0", 0.4); } });
-const cabins = LIGHTS.map(c => make(m => { m.box(0, -10, 0, 11, 8, 9, c, 0.45); m.tube(0, -2, 0, 9, 0, 4, 8, "#fff", 0.3); }));
+const cabins = LIGHTS.map(c => make(m => { m.box(0, -10, 0, 11, 8, 9, c, 0.45); m.tube(0, -2, 0, 9, 0, 4, 8, C_fff, 0.3); }));
 const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
-  m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, "#f08a3c"); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, "#fff"); // wild goose
+  m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, C_f08a3c); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, C_fff); // wild goose
   for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
 const GEESE = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
 const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
@@ -564,7 +569,7 @@ addEventListener("resize", resize); resize();
 const CW = 160, CH = 240, atlas = document.createElement("canvas"), tex = gl.createTexture(); let atlasOld = true; atlas.width = CW * 8; atlas.height = CH * 5;
 function symbol(q, s, x, y, r, d = deck) { // suit signs of both decks
   q.save(); q.translate(x, y); q.scale(r, r); q.beginPath();
-  if (s === 1) { q.fillStyle = "#c4202f"; q.moveTo(0, 0.95); q.bezierCurveTo(-1.5, -0.1, -0.85, -1.15, 0, -0.42); q.bezierCurveTo(0.85, -1.15, 1.5, -0.1, 0, 0.95); q.fill(); }
+  if (s === 1) { q.fillStyle = C_c4202f; q.moveTo(0, 0.95); q.bezierCurveTo(-1.5, -0.1, -0.85, -1.15, 0, -0.42); q.bezierCurveTo(0.85, -1.15, 1.5, -0.1, 0, 0.95); q.fill(); }
   else if (!d) {
     q.fillStyle = DECKS[0].ink[s]; if (!s) { q.moveTo(0, -1); q.quadraticCurveTo(0.3, -0.35, 0.74, 0); q.quadraticCurveTo(0.3, 0.35, 0, 1); q.quadraticCurveTo(-0.3, 0.35, -0.74, 0); q.quadraticCurveTo(-0.3, -0.35, 0, -1); q.fill(); }
     else { if (s === 2) { q.moveTo(0, -1); q.bezierCurveTo(1.5, 0.1, 0.85, 1.0, 0.08, 0.42); q.lineTo(-0.08, 0.42); q.bezierCurveTo(-0.85, 1.0, -1.5, 0.1, 0, -1); q.fill(); } else for (const [a, b] of [[0, -0.5], [-0.48, 0.18], [0.48, 0.18]]) { q.beginPath(); q.arc(a, b, 0.44, 0, TAU); q.fill(); } q.beginPath(); q.moveTo(-0.09, -0.1); q.lineTo(0.09, -0.1); q.quadraticCurveTo(0.1, 0.7, 0.4, 0.95); q.lineTo(-0.4, 0.95); q.quadraticCurveTo(-0.1, 0.7, -0.09, -0.1); q.fill(); }
@@ -574,12 +579,12 @@ function symbol(q, s, x, y, r, d = deck) { // suit signs of both decks
   q.restore();
 }
 function figure(q, s, r) { // Bube, Dame and König: half a figure, drawn twice
-  const coat = ["#e8973a", "#c4202f", "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
-  P(coat, [-46, 0], [-42, -22], [-15, -34], [15, -34], [42, -22], [46, 0]); P("#ffd98a", [-6, 0], [-9, -34], [9, -34], [6, 0]); for (const x of [-30, 30]) symbol(q, s, x, -11, 7); if (r === 4) P("#fff", [-26, -30], [0, -42], [26, -30], [0, -20]);
+  const coat = ["#e8973a", C_c4202f, "#2b8f4a", "#2c4a86"][s], P = (c, ...a) => { q.fillStyle = c; q.beginPath(); a.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); q.fill(); }, C = (c, x, y, a, b = a) => { q.fillStyle = c; q.beginPath(); q.ellipse(x, y, a, b, 0, 0, TAU); q.fill(); };
+  P(coat, [-46, 0], [-42, -22], [-15, -34], [15, -34], [42, -22], [46, 0]); P(C_ffd98a, [-6, 0], [-9, -34], [9, -34], [6, 0]); for (const x of [-30, 30]) symbol(q, s, x, -11, 7); if (r === 4) P(C_fff, [-26, -30], [0, -42], [26, -30], [0, -20]);
   if (r === 3) { C("#a8641f", 0, -52, 21, 23); q.fillStyle = "#a8641f"; q.fillRect(-21, -52, 42, 24); } C("#ffdcbc", 0, -52, 14.5, 17); C("#20283f", -5, -54, 1.7); C("#20283f", 5, -54, 1.7);
-  if (r === 4) { C("#7a6a5c", 0, -41, 12, 10); C("#ffdcbc", 0, -47, 7, 4); C("#b3202e", 0, -43, 4, 1.6); } else { C("#c4202f", 0, -44, 3.8, 1.7); if (r === 3) { C("#f2a39a", -9, -48, 2.6); C("#f2a39a", 9, -48, 2.6); } }
-  if (r === 7) { C("#8a5a2b", -13, -52, 4, 10); C("#8a5a2b", 13, -52, 4, 10); P(coat, [-19, -62], [-15, -78], [12, -80], [20, -62]); q.fillStyle = "#fff"; q.fillRect(-20, -65, 41, 5); q.strokeStyle = "#ffc93c"; q.lineWidth = 3; q.beginPath(); q.moveTo(14, -66); q.quadraticCurveTo(30, -76, 27, -90); q.stroke(); }
-  else { const h = r === 4 ? 19 : 13; P("#ffc02e", [-16, -63], [-19, -63 - h], [-8, -70], [0, -66 - h], [8, -70], [19, -63 - h], [16, -63]); for (const x of [-10, 0, 10]) C(["#c4202f", "#2c4a86"][x ? 1 : 0], x, -66, 2); }
+  if (r === 4) { C("#7a6a5c", 0, -41, 12, 10); C("#ffdcbc", 0, -47, 7, 4); C(C_b3202e, 0, -43, 4, 1.6); } else { C(C_c4202f, 0, -44, 3.8, 1.7); if (r === 3) { C("#f2a39a", -9, -48, 2.6); C("#f2a39a", 9, -48, 2.6); } }
+  if (r === 7) { C("#8a5a2b", -13, -52, 4, 10); C("#8a5a2b", 13, -52, 4, 10); P(coat, [-19, -62], [-15, -78], [12, -80], [20, -62]); q.fillStyle = C_fff; q.fillRect(-20, -65, 41, 5); q.strokeStyle = C_ffc93c; q.lineWidth = 3; q.beginPath(); q.moveTo(14, -66); q.quadraticCurveTo(30, -76, 27, -90); q.stroke(); }
+  else { const h = r === 4 ? 19 : 13; P("#ffc02e", [-16, -63], [-19, -63 - h], [-8, -70], [0, -66 - h], [8, -70], [19, -63 - h], [16, -63]); for (const x of [-10, 0, 10]) C([C_c4202f, "#2c4a86"][x ? 1 : 0], x, -66, 2); }
 }
 const PIPS = [[[0, 0], [1, 0], [0, 2], [1, 2], [0, 4], [1, 4], [0.5, 1]], [[0, 0], [1, 0], [0, 2], [1, 2], [0, 4], [1, 4], [0.5, 1], [0.5, 3]], [[0, 0], [1, 0], [0, 1.33], [1, 1.33], [0, 2.67], [1, 2.67], [0, 4], [1, 4], [0.5, 2]], 0, 0, [[0, 0], [1, 0], [0, 1.33], [1, 1.33], [0, 2.67], [1, 2.67], [0, 4], [1, 4], [0.5, 0.67], [0.5, 3.33]]];
 function paintCards() {
@@ -591,9 +596,9 @@ function paintCards() {
     else for (const f of [0, 1]) { q.save(); q.translate(CW / 2, CH / 2); if (f) q.rotate(Math.PI); q.beginPath(); q.rect(-50, -92, 100, 92); q.clip(); figure(q, s, r); q.restore(); }
     q.restore();
   }
-  plain(0, 4 * CH, "#a3202c", "#fff"); q.strokeStyle = "#ffd98a"; q.lineWidth = 3; q.beginPath(); q.roundRect(13, 13, CW - 26, CH - 26, 9); q.stroke(); // the back: a snowflake in a net
+  plain(0, 4 * CH, "#a3202c", C_fff); q.strokeStyle = C_ffd98a; q.lineWidth = 3; q.beginPath(); q.roundRect(13, 13, CW - 26, CH - 26, 9); q.stroke(); // the back: a snowflake in a net
   q.save(); q.clip(); q.lineWidth = 1.6; q.strokeStyle = "rgba(255,217,138,.45)"; for (let i = -12; i < 24; i++) { q.beginPath(); q.moveTo(i * 20, 0); q.lineTo(i * 20 + CH, CH); q.moveTo(i * 20, CH); q.lineTo(i * 20 + CH, 0); q.stroke(); } q.restore();
-  q.translate(CW / 2, CH / 2); q.fillStyle = "#a3202c"; q.beginPath(); q.arc(0, 0, 50, 0, TAU); q.fill(); q.strokeStyle = "#fff"; q.lineWidth = 6; q.lineCap = "round"; for (let i = 0; i < 6; i++) { q.rotate(TAU / 6); q.beginPath(); q.moveTo(0, 0); q.lineTo(0, -40); q.moveTo(0, -24); q.lineTo(-10, -35); q.moveTo(0, -24); q.lineTo(10, -35); q.stroke(); } q.restore();
+  q.translate(CW / 2, CH / 2); q.fillStyle = "#a3202c"; q.beginPath(); q.arc(0, 0, 50, 0, TAU); q.fill(); q.strokeStyle = C_fff; q.lineWidth = 6; q.lineCap = "round"; for (let i = 0; i < 6; i++) { q.rotate(TAU / 6); q.beginPath(); q.moveTo(0, 0); q.lineTo(0, -40); q.moveTo(0, -24); q.lineTo(-10, -35); q.moveTo(0, -24); q.lineTo(10, -35); q.stroke(); } q.restore();
   gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
 const paper = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 uvk; uniform mat4 vp; out vec3 q; void main(){ q = uvk; gl_Position = vp * vec4(pos, 1.); }`,
@@ -628,27 +633,27 @@ const square = make(m => {
   const far = 2600; m.quad([-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far], "#b4c5e8");
   for (let r = 0; r < 9; r++) for (let k = 0; k < 40; k++) { const p = (q, s) => [Math.cos(s / 40 * TAU) * q, 0.3, Math.sin(s / 40 * TAU) * q], a = 22 + r * 18; if (!r) m.tri([0, 0.3, 0], p(a, k), p(a, k + 1), "#8e9fc6"); else m.quad(p(a - 18, k), p(a - 18, k + 1), p(a, k + 1), p(a, k), ["#8e9fc6", "#8899c1", "#95a6cc"][(k + r * 2) % 3]); } // cobbles
   // the table with green cloth, and two guests at it
-  m.tube(0, 0, 0, 26, 20, 4, 12, "#6b4027"); m.tube(0, 4, 0, 8, 10, TOP - 10, 10, "#7a4a2b"); m.tube(0, TOP - 7, 0, 64, 66, 5, 40, "#6b4027"); m.tube(0, TOP - 2, 0, 66, 65, 2.4, 40, "#8a5532"); m.tube(0, TOP + 0.1, 0, 58, 58, 0.7, 40, "#23754a", 0.12); for (let i = 0; i < 12; i++) bulb(Math.cos(i / 12 * TAU) * 66, TOP - 5, Math.sin(i / 12 * TAU) * 66, LIGHTS[i % 4], 8);
+  m.tube(0, 0, 0, 26, 20, 4, 12, C_6b4027); m.tube(0, 4, 0, 8, 10, TOP - 10, 10, "#7a4a2b"); m.tube(0, TOP - 7, 0, 64, 66, 5, 40, C_6b4027); m.tube(0, TOP - 2, 0, 66, 65, 2.4, 40, "#8a5532"); m.tube(0, TOP + 0.1, 0, 58, 58, 0.7, 40, "#23754a", 0.12); for (let i = 0; i < 12; i++) bulb(Math.cos(i / 12 * TAU) * 66, TOP - 5, Math.sin(i / 12 * TAU) * 66, LIGHTS[i % 4], 8);
   for (const [x, a] of [[-92, 0.55], [92, -0.55]]) m.at(x, 0, -58, -a, q => { // face to +z
-    const red = x > 0, coat = red ? "#c42f3a" : "#a9b2c6", trim = red ? "#fff" : "#7d879f"; q.box(0, 0, -13, 34, 66, 4, "#6b4027"); q.box(0, 18, 0, 34, 4, 28, "#7a4a2b"); q.tube(0, 20, 0, 17, 11, 42, 12, coat); q.tube(0, 20, 0, 18, 18, 6, 12, trim); q.box(0, 36, 0, 28, 4, 25, red ? "#1d2340" : "#6b4027"); q.box(0, 35.5, 13, 6, 5, 2, "#ffc93c");
+    const red = x > 0, coat = red ? C_c42f3a : "#a9b2c6", trim = red ? C_fff : "#7d879f"; q.box(0, 0, -13, 34, 66, 4, C_6b4027); q.box(0, 18, 0, 34, 4, 28, "#7a4a2b"); q.tube(0, 20, 0, 17, 11, 42, 12, coat); q.tube(0, 20, 0, 18, 18, 6, 12, trim); q.box(0, 36, 0, 28, 4, 25, red ? C_1d2340 : C_6b4027); q.box(0, 35.5, 13, 6, 5, 2, C_ffc93c);
     for (const s of [-1, 1]) { q.beam([s * 11, 56, 0], [s * 17, 44, 12], 8, coat); q.beam([s * 17, 44, 12], [s * 8, 51, 23], 7, coat); q.ball(s * 7, 52, 24, 4, red ? "#2f7a3f" : "#8a93a8"); }
-    q.ball(0, 71, 0, 10, red ? "#ffd3b0" : "#c3cad9"); for (const s of [-1, 1]) q.ball(s * 3.6, 73, 8.8, 1.3, "#1d2340"); q.ball(0, 70, 10, 2, red ? "#e8856a" : "#aab3c6");
-    if (red) { q.ball(0, 64, 5, 7.5, "#fff"); q.ball(0, 59, 6, 5, "#fff"); for (const s of [-1, 1]) q.ball(s * 3, 67.6, 9.4, 2.4, "#fff"); hat3(q, 0, 76, 0, 9); } else { q.tube(0, 74, 0, 11, 10.4, 5, 12, "#8a93a8"); q.tube(0, 79, 0, 10.4, 4, 5, 12, "#9aa3b8"); q.box(0, 65, 9.5, 6, 1.6, 1.6, "#7d879f"); q.beam([17, 40, 10], [25, 96, 2], 2.4, "#dfe6f5"); q.beam([14, 56, 7], [25, 54, 10], 2, "#ffc93c"); }
+    q.ball(0, 71, 0, 10, red ? "#ffd3b0" : "#c3cad9"); for (const s of [-1, 1]) q.ball(s * 3.6, 73, 8.8, 1.3, C_1d2340); q.ball(0, 70, 10, 2, red ? "#e8856a" : "#aab3c6");
+    if (red) { q.ball(0, 64, 5, 7.5, C_fff); q.ball(0, 59, 6, 5, C_fff); for (const s of [-1, 1]) q.ball(s * 3, 67.6, 9.4, 2.4, C_fff); hat3(q, 0, 76, 0, 9); } else { q.tube(0, 74, 0, 11, 10.4, 5, 12, "#8a93a8"); q.tube(0, 79, 0, 10.4, 4, 5, 12, "#9aa3b8"); q.box(0, 65, 9.5, 6, 1.6, 1.6, "#7d879f"); q.beam([17, 40, 10], [25, 96, 2], 2.4, "#dfe6f5"); q.beam([14, 56, 7], [25, 54, 10], 2, C_ffc93c); }
   });
   // the stone Roland of Stendal behind the table, dressed for Christmas
-  m.at(160, 0, -96, -Math.PI / 2, q => roland3(q, 0, 0)); for (const s of [-1, 1]) for (const e of [-1, 1]) bulb(160 + s * 12, 6, -96 + e * 12, "#ffd98a", 26);
+  m.at(160, 0, -96, -Math.PI / 2, q => roland3(q, 0, 0)); for (const s of [-1, 1]) for (const e of [-1, 1]) bulb(160 + s * 12, 6, -96 + e * 12, C_ffd98a, 26);
   // the tree and the stalls of the Christmas market
-  pine3(m, ...TREE, 2.5); m.ball(TREE[0], 113, TREE[1], 4, "#ffd166", 1); bulb(TREE[0], 113, TREE[1], "#ffd166", 55); for (let i = 0; i < 56; i++) { const q = i / 56, a = i * 2.4, r = (1 - q) * 34 + 2; bulb(TREE[0] + Math.cos(a) * r, 18 + q * 86, TREE[1] + Math.sin(a) * r, LIGHTS[i % 4], 10); }
-  [[-205, -20], [-62, -118], [0, -124], [62, -118], [228, -84], [218, -18]].forEach(([x, z], i) => { const a = Math.atan2(-z, -x) - Math.PI / 2, q = m; q.at(x, 0, z, a, k => { k.box(0, 0, 0, 34, 10, 16, "#8a5532"); k.box(0, 10, -3, 30, 11, 8, "#ffcf7a", 0.95); for (const e of [-16, 16]) k.box(e, 0, 0, 2, 22, 18, "#6b4027"); const c = i % 2 ? "#f3f0e6" : "#d9434a"; k.quad([-19, 21, 12], [19, 21, 12], [19, 31, 0], [-19, 31, 0], c); k.quad([-19, 21, -12], [19, 21, -12], [19, 31, 0], [-19, 31, 0], SNOW); for (let n = 0; n < 5; n++) k.ball(-12 + n * 6, 12, 6, 2, LIGHTS[n % 4], 0.3); }); bulb(x, 17, z, "#ffb347", 34); });
+  pine3(m, ...TREE, 2.5); m.ball(TREE[0], 113, TREE[1], 4, C_ffd166, 1); bulb(TREE[0], 113, TREE[1], C_ffd166, 55); for (let i = 0; i < 56; i++) { const q = i / 56, a = i * 2.4, r = (1 - q) * 34 + 2; bulb(TREE[0] + Math.cos(a) * r, 18 + q * 86, TREE[1] + Math.sin(a) * r, LIGHTS[i % 4], 10); }
+  [[-205, -20], [-62, -118], [0, -124], [62, -118], [228, -84], [218, -18]].forEach(([x, z], i) => { const a = Math.atan2(-z, -x) - Math.PI / 2, q = m; q.at(x, 0, z, a, k => { k.box(0, 0, 0, 34, 10, 16, "#8a5532"); k.box(0, 10, -3, 30, 11, 8, "#ffcf7a", 0.95); for (const e of [-16, 16]) k.box(e, 0, 0, 2, 22, 18, C_6b4027); const c = i % 2 ? "#f3f0e6" : "#d9434a"; k.quad([-19, 21, 12], [19, 21, 12], [19, 31, 0], [-19, 31, 0], c); k.quad([-19, 21, -12], [19, 21, -12], [19, 31, 0], [-19, 31, 0], SNOW); for (let n = 0; n < 5; n++) k.ball(-12 + n * 6, 12, 6, 2, LIGHTS[n % 4], 0.3); }); bulb(x, 17, z, "#ffb347", 34); });
   // old town, churches, pub and town gate
-  ["#a8513f", "#c9785a", "#e8d5a9", "#8c4238", "#b5654d", "#6f8f6a", "#c98f3f", "#a8513f", "#d9b98c", "#8c4238", "#c9785a", "#e8d5a9", "#b5654d", "#7f86a8"].forEach((c, i) => house3(m, -182 + i * 28, -186 - (i * 7 % 5) * 2, 27, 56 + (i * 5 % 9), 34, c));
+  [C_a8513f, "#c9785a", "#e8d5a9", "#8c4238", "#b5654d", "#6f8f6a", "#c98f3f", C_a8513f, "#d9b98c", "#8c4238", "#c9785a", "#e8d5a9", "#b5654d", "#7f86a8"].forEach((c, i) => house3(m, -182 + i * 28, -186 - (i * 7 % 5) * 2, 27, 56 + (i * 5 % 9), 34, c));
   marien3(m, -205, -262); dom3(m, 236, -262); m.at(-370, 0, -330, 0.25, gate3, 1.2);
-  m.at(-279, 0, -118, 0.5, q => kneipe3(q, { c: "#a8513f" })); m.at(290, 0, -120, -0.5, q => kneipe3(q, { c: "#c98f3f" }));
-  m.at(WHEEL_AT[0], 0, WHEEL_AT[1], 0, q => { for (const z of [-9, 9]) for (const x of [-26, 26]) q.beam([x, 0, z * 1.5], [0, WHEEL.y, z], 4, "#eef2fb"); q.beam([0, WHEEL.y, -10], [0, WHEEL.y, 10], 6, "#c42f3a"); });
+  m.at(-279, 0, -118, 0.5, q => kneipe3(q, { c: C_a8513f })); m.at(290, 0, -120, -0.5, q => kneipe3(q, { c: "#c98f3f" }));
+  m.at(WHEEL_AT[0], 0, WHEEL_AT[1], 0, q => { for (const z of [-9, 9]) for (const x of [-26, 26]) q.beam([x, 0, z * 1.5], [0, WHEEL.y, z], 4, "#eef2fb"); q.beam([0, WHEEL.y, -10], [0, WHEEL.y, 10], 6, C_c42f3a); });
   // light strings across the square
   for (const [a, b] of [[[-160, 62, -70], [-250, 58, 60]], [[165, 62, -70], [250, 58, 60]], [[-160, 62, -152], [0, 74, -152]], [[0, 74, -152], [165, 62, -152]]]) { const p = t => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t - (k === 1 ? Math.sin(t * Math.PI) * 12 : 0)); for (const e of [a, b]) m.tube(e[0], 0, e[2], 1.6, 1.2, e[1], 6, "#6b4a36"); for (let k = 0; k < 10; k++) { m.beam(p(k / 10), p((k + 1) / 10), 0.6, "#2b3557"); const q = p((k + 0.5) / 10); bulb(q[0], q[1] - 1.4, q[2], LIGHTS[k % 4], 13); } }
   // snowmen watch the game
-  [[-104, 14], [-126, 44], [-150, 8], [108, 12], [132, 40], [156, 6], [-92, -40], [172, 40], [-172, 46]].forEach(([x, z], i) => m.at(x, 0, z, Math.atan2(-z - 20, -x), q => { q.ball(0, 7, 0, 8, "#fff"); q.ball(0, 18, 0, 5.8, "#fff"); q.ball(0, 27, 0, 4.2, "#fff"); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.beam([4, 27, 0], [9, 26.6, 0], 1.3, "#f08a3c"); for (const s of [-1, 1]) { q.box(3.7, 28.4, s * 1.6, 1, 1.1, 1.1, "#1d2340"); q.beam([0, 19, s * 5], [2, 26 + i % 3 * 2, s * 12], 1, "#5c4033"); } hat3(q, 0, 29.6, 0, 3.8); }));
+  [[-104, 14], [-126, 44], [-150, 8], [108, 12], [132, 40], [156, 6], [-92, -40], [172, 40], [-172, 46]].forEach(([x, z], i) => m.at(x, 0, z, Math.atan2(-z - 20, -x), q => { q.ball(0, 7, 0, 8, C_fff); q.ball(0, 18, 0, 5.8, C_fff); q.ball(0, 27, 0, 4.2, C_fff); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.beam([4, 27, 0], [9, 26.6, 0], 1.3, C_f08a3c); for (const s of [-1, 1]) { q.box(3.7, 28.4, s * 1.6, 1, 1.1, 1.1, C_1d2340); q.beam([0, 19, s * 5], [2, 26 + i % 3 * 2, s * 12], 1, "#5c4033"); } hat3(q, 0, 29.6, 0, 3.8); }));
   // woods and a lit skyline beyond
   for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
   for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
@@ -681,15 +686,15 @@ function draw() {
   if (atlasOld) paintCards(); gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
 
 /* ---------- menus and head-up display ---------- */
-const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = "#c42f3a", GOLD = "#ffc93c", coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
-function button(s, x, y, w, h, c, act, size = 19, ink = "#fff", key = "") { // key: the key that does the same, shown when there is a keyboard
+const INK = "#24304f", CREAM = "#fffaf0", FAINT = "#5a678c", GREEN = "#23824b", RED = C_c42f3a, GOLD = C_ffc93c, coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
+function button(s, x, y, w, h, c, act, size = 19, ink = C_fff, key = "") { // key: the key that does the same, shown when there is a keyboard
   rr(x, y, w, h, Math.min(12, h / 4), c); g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (w - 12) / g.measureText(s).width); text(s, x + w / 2, y + h / 2 + size * f * 0.36, size * f, ink); buttons.push({ x, y, w, h, act, key });
 }
 const tagged = (s, k) => keyed() ? `${k}: ${s}` : s;
 function lines(s, x, y, w, size, step, c = INK, al = "center", wt = "bold", show = true) { // breaks a sentence into lines
   let row = ""; const out = () => { if (show) text(row, x, y, size, c, al, wt); y += step; }; g.font = `${wt} ${size}px ${FONT}`; for (const q of s.split(" ")) { if (row && g.measureText(row + " " + q).width > w) { out(); row = q; } else row += (row ? " " : "") + q; } out(); return y;
 }
-function snowman(x, y, r) { dot(x, y, r, GREEN); dot(x, y + r * 0.42, r * 0.5, "#fff"); dot(x, y - r * 0.2, r * 0.38, "#fff"); box(x - r * 0.36, y - r * 0.6, r * 0.72, r * 0.14, "#1d2340"); box(x - r * 0.22, y - r * 0.92, r * 0.44, r * 0.36, "#1d2340"); for (const s of [-1, 1]) dot(x + s * r * 0.13, y - r * 0.26, r * 0.06, "#1d2340"); g.fillStyle = "#f08a3c"; g.beginPath(); g.moveTo(x, y - r * 0.18); g.lineTo(x + r * 0.42, y - r * 0.1); g.lineTo(x, y - r * 0.06); g.fill(); }
+function snowman(x, y, r) { dot(x, y, r, GREEN); dot(x, y + r * 0.42, r * 0.5, C_fff); dot(x, y - r * 0.2, r * 0.38, C_fff); box(x - r * 0.36, y - r * 0.6, r * 0.72, r * 0.14, C_1d2340); box(x - r * 0.22, y - r * 0.92, r * 0.44, r * 0.36, C_1d2340); for (const s of [-1, 1]) dot(x + s * r * 0.13, y - r * 0.26, r * 0.06, C_1d2340); g.fillStyle = C_f08a3c; g.beginPath(); g.moveTo(x, y - r * 0.18); g.lineTo(x + r * 0.42, y - r * 0.1); g.lineTo(x, y - r * 0.06); g.fill(); }
 function picture(c, x, y, w) { const [a, b] = c < 0 ? [0, 4] : [c & 7, c >> 3]; g.drawImage(atlas, a * CW, b * CH, CW, CH, x, y, w, w * 1.5); }
 const verb = () => {
   if (phase === "deal") return `${dealer ? NAMES[dealer] + " gibt" : "Du gibst"} die Karten`; if (phase === "passed") return "Alle passen. Neue Karten!"; if (phase === "over") return "Spiel vorbei"; if (note1 && shake) return note1;
@@ -700,7 +705,7 @@ const verb = () => {
 };
 const roleOf = p => R && R.g >= 0 ? p === R.decl ? "spielt allein" : !p ? "Gegenpartei" : R.decl ? p !== R.decl ? "mit dir" : "" : "gegen dich" : bid && p === fore() ? "Vorhand" : p === dealer ? "Geber" : "Mittelhand";
 function plate(p, x, y, w, h, size) { // name, part and points of a player
-  const on = phase === "bid" ? actor() === p : phase === "trick" ? !sweep && R.trick.length < 3 && turnOf() === p : R && R.decl === p; rr(x, y, w, h, 10, on ? "#ffd98a" : "rgba(255,250,240,.9)"); rr(x, y, 8, h, 4, TINT[p]);
+  const on = phase === "bid" ? actor() === p : phase === "trick" ? !sweep && R.trick.length < 3 && turnOf() === p : R && R.decl === p; rr(x, y, w, h, 10, on ? C_ffd98a : A_255_250_240_p9); rr(x, y, 8, h, 4, TINT[p]);
   const solo = R && R.g >= 0 && R.decl === p; text(NAMES[p], x + 17, y + h * 0.47, size, INK, "left"); text(roleOf(p), x + 17, y + h * 0.84, size * 0.72, solo ? RED : FAINT, "left", solo ? "bold" : "normal"); text(String(scores[p]).replace("-", "−"), x + w - 10, y + h * 0.63, size * 1.15, INK, "right");
 }
 function facts() { // what the assistant has counted
@@ -711,17 +716,17 @@ function fitted(s, x, y, w, size, c = FAINT) { g.font = `normal ${size}px ${FONT
 const contract = () => R && R.g >= 0 ? `${label}, gereizt ${R.bid}` : bid && bid.v ? `Gereizt: ${bid.v}` : ""; // the game that is being played
 function title() {
   const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", w = tall ? 560 : flat ? 760 : 620, h = tall ? 700 : flat ? 426 : 560, x = (W - w) / 2, y = tall ? Math.max(top + 10, (H2 - bottom - h) / 2) : (H2 - h) / 2, m = W / 2, big = tall ? 25 : flat ? 21 : 18, in3 = w - 60;
-  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); [3, 2, 1, 0].forEach((s, i) => symbol(g, s, m + (i < 2 ? -1 : 1) * (i % 3 ? 150 : 196) + 0, y + (flat ? 40 : 56), flat ? 17 : 21)); text("Skat 3D", m, y + (flat ? 58 : 80), flat ? 50 : 62, "#b3202e");
+  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); [3, 2, 1, 0].forEach((s, i) => symbol(g, s, m + (i < 2 ? -1 : 1) * (i % 3 ? 150 : 196) + 0, y + (flat ? 40 : 56), flat ? 17 : 21)); text("Skat 3D", m, y + (flat ? 58 : 80), flat ? 50 : 62, C_b3202e);
   text("Kartenrunde auf dem Marktplatz von Stendal", m, y + (flat ? 86 : 114), flat ? 18 : tall ? 22 : 19, INK, "center", "italic");
   let q = y + (tall ? 156 : flat ? 114 : 148); q = lines("Du spielst gegen Roland und Nikolaus. Wer am höchsten reizt, spielt allein und braucht 61\u00a0Augen.", m, q, in3, tall ? 22 : 17, tall ? 29 : 24, INK, "center", "normal");
-  const row = (label, names, on, act, bh, size) => { text(label, x + 30, q + 4, tall ? 20 : 16, FAINT, "left", "normal"); q += 14; const bw = (in3 - 10 * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, x + 30 + i * (bw + 10), q, bw, bh, on === i ? INK : "#e6e2d8", () => act(i), size, on === i ? "#fff" : FAINT)); q += bh; };
-  if (flat) { const q0 = q, k = (w - 80) / 2, half = (label, names, on, act, x1, y1) => { text(label, x1, y1 + 8, 16, FAINT, "left", "normal"); const bw = (k - 8 * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, x1 + i * (bw + 8), y1 + 16, bw, 54, on === i ? INK : "#e6e2d8", () => act(i), 19, on === i ? "#fff" : FAINT)); }; half("Stufe der Gegner", LEVELS.map(l => l.name), level, setLevel, x + 30, q0); half("Kartenbild", DECKS.map(d => d.name), deck, setDeck, x + 50 + k, q0); half("Assistent", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }, x + 30, q0 + 86); snowman(x + 50 + k + 24, q0 + 129, 24); lines("Er rät dir beim Reizen, beim Drücken und bei jedem Stich.", x + 50 + k + 58, q0 + 122, k - 58, 17, 21, INK, "left", "normal"); button("Spielen", x + 30, y + h - 86, in3, 68, RED, startGame, 30, "#fff", "enter"); return; }
+  const row = (label, names, on, act, bh, size) => { text(label, x + 30, q + 4, tall ? 20 : 16, FAINT, "left", "normal"); q += 14; const bw = (in3 - 10 * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, x + 30 + i * (bw + 10), q, bw, bh, on === i ? INK : C_e6e2d8, () => act(i), size, on === i ? C_fff : FAINT)); q += bh; };
+  if (flat) { const q0 = q, k = (w - 80) / 2, half = (label, names, on, act, x1, y1) => { text(label, x1, y1 + 8, 16, FAINT, "left", "normal"); const bw = (k - 8 * (names.length - 1)) / names.length; names.forEach((n, i) => button(n, x1 + i * (bw + 8), y1 + 16, bw, 54, on === i ? INK : C_e6e2d8, () => act(i), 19, on === i ? C_fff : FAINT)); }; half("Stufe der Gegner", LEVELS.map(l => l.name), level, setLevel, x + 30, q0); half("Kartenbild", DECKS.map(d => d.name), deck, setDeck, x + 50 + k, q0); half("Assistent", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }, x + 30, q0 + 86); snowman(x + 50 + k + 24, q0 + 129, 24); lines("Er rät dir beim Reizen, beim Drücken und bei jedem Stich.", x + 50 + k + 58, q0 + 122, k - 58, 17, 21, INK, "left", "normal"); button("Spielen", x + 30, y + h - 86, in3, 68, RED, startGame, 30, C_fff, "enter"); return; }
   const bh = tall ? 66 : 38; q += tall ? 14 : 4; row("Stufe der Gegner", LEVELS.map(l => l.name), level, setLevel, bh, big); q += tall ? 32 : 24; row("Kartenbild", DECKS.map(d => d.name), deck, setDeck, bh, big); q += tall ? 32 : 24; row("Assistent: hilft beim Reizen, Drücken und Spielen", ["An", "Aus"], help ? 0 : 1, i => { if (help !== !i) toggleHelp(); }, bh, big);
-  button(tagged("Spielen", "Enter"), x + 30, q + (tall ? 26 : 18), in3, tall ? 92 : 56, RED, startGame, tall ? 36 : 24, "#fff", "enter"); if (keyed()) text("Pfeile: Karte wählen   Leertaste: legen   H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 16, 14, FAINT, "center", "normal");
+  button(tagged("Spielen", "Enter"), x + 30, q + (tall ? 26 : 18), in3, tall ? 92 : 56, RED, startGame, tall ? 36 : 24, C_fff, "enter"); if (keyed()) text("Pfeile: Karte wählen   Leertaste: legen   H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 16, 14, FAINT, "center", "normal");
 }
 function pausePanel() {
-  box(0, 0, W, H2, "rgba(24,34,70,.55)"); const big3 = look3.kind !== "wide", w = big3 ? Math.min(540, W - 40) : 420, bh = look3.kind === "flat" ? 66 : big3 ? 78 : 54, h = bh * 4 + 134, x = (W - w) / 2, y = (H2 - h) / 2, half = (w - 60) / 2, s = big3 ? 26 : 20; rr(x, y, w, h, 18, CREAM); text("Pause", W / 2, y + 56, 40, "#b3202e"); const c = on => on ? INK : "#6f7b9c";
-  button("Weiter", x + 24, y + 76, w - 48, bh, GREEN, togglePause, s, "#fff", "enter"); button(muted ? "Ton: aus" : "Ton: an", x + 24, y + 88 + bh, half, bh, c(!muted), () => { muted = !muted; }, s); button(musicOn ? "Musik: an" : "Musik: aus", x + 36 + half, y + 88 + bh, half, bh, c(musicOn), () => { musicOn = !musicOn; }, s);
+  box(0, 0, W, H2, "rgba(24,34,70,.55)"); const big3 = look3.kind !== "wide", w = big3 ? Math.min(540, W - 40) : 420, bh = look3.kind === "flat" ? 66 : big3 ? 78 : 54, h = bh * 4 + 134, x = (W - w) / 2, y = (H2 - h) / 2, half = (w - 60) / 2, s = big3 ? 26 : 20; rr(x, y, w, h, 18, CREAM); text("Pause", W / 2, y + 56, 40, C_b3202e); const c = on => on ? INK : "#6f7b9c";
+  button("Weiter", x + 24, y + 76, w - 48, bh, GREEN, togglePause, s, C_fff, "enter"); button(muted ? "Ton: aus" : "Ton: an", x + 24, y + 88 + bh, half, bh, c(!muted), () => { muted = !muted; }, s); button(musicOn ? "Musik: an" : "Musik: aus", x + 36 + half, y + 88 + bh, half, bh, c(musicOn), () => { musicOn = !musicOn; }, s);
   button(`Kartenbild: ${DECKS[deck].name}`, x + 24, y + 100 + bh * 2, w - 48, bh, INK, () => setDeck(1 - deck), s); button("Zum Menü", x + 24, y + 112 + bh * 3, w - 48, bh, RED, menu, s);
 }
 function hand() { // your cards
@@ -729,23 +734,23 @@ function hand() { // your cards
   a.forEach((q, i) => {
     const on = chosen & bit(q.c), hot = my && i === pick && (keyMode || finger !== null || !touchy()), sx = shake && shake.c === q.c ? Math.sin(shake.t * 50) * 7 : 0, y = q.y - (on ? 26 : 0) - (hot ? 12 : 0), x = q.x + sx, good = m && m.best & bit(q.c); if (good) rr(x - 4, y - 4, q.w + 8, q.h + 8, 14, GOLD);
     picture(q.c, x, y, q.w); if (!(legal & bit(q.c))) { g.globalAlpha = 0.42; rr(x + 1, y + 1, q.w - 2, q.h - 2, 10, "#2b3557"); g.globalAlpha = 1; }
-    if (m && m.chance && q.c in m.chance) { const slim = q.see < q.w * 0.31 + 37, w = Math.min(50, slim ? q.see - 6 : q.see - q.w * 0.31 - 3), ty = slim ? y + q.h * 0.4 : y + 5; rr(x + q.see - w - 3, ty, w, 23, 6, good ? GREEN : "#dfe4f2"); text(percent(m.chance[q.c]).replace(" ", ""), x + q.see - w / 2 - 3, ty + 17, Math.min(16, w * 0.34), good ? "#fff" : INK); }
+    if (m && m.chance && q.c in m.chance) { const slim = q.see < q.w * 0.31 + 37, w = Math.min(50, slim ? q.see - 6 : q.see - q.w * 0.31 - 3), ty = slim ? y + q.h * 0.4 : y + 5; rr(x + q.see - w - 3, ty, w, 23, 6, good ? GREEN : "#dfe4f2"); text(percent(m.chance[q.c]).replace(" ", ""), x + q.see - w / 2 - 3, ty + 17, Math.min(16, w * 0.34), good ? C_fff : INK); }
     if (hot) { g.strokeStyle = GREEN; g.lineWidth = 4; g.beginPath(); g.roundRect(x, y, q.w, q.h, 10); g.stroke(); }
   });
 }
 function choosing(x, y, w, h) { // the panel for the game: four suits, Grand, Null and the announcements
   const flat = look3.kind === "flat", tall = look3.kind === "tall", gap = 9, cols = look3.kind === "wide" ? 6 : 3, bw = (w - 28 - gap * (cols - 1)) / cols, bh = tall ? 74 : flat ? 62 : 70, size = tall ? 23 : 20, order3 = [3, 2, 1, 0, 4, 5]; rr(x, y, w, h, 14, CREAM); let q = y + 12;
-  order3.forEach((s, i) => { const a = x + 14 + i % cols * (bw + gap), b = q + Math.floor(i / cols) * (bh + gap), on = wish.g === s, o = s === wish.g ? wish : { g: s, hand: wish.hand }, v = valueOf(full, o), low3 = v < R.bid, act = () => setWish(s); if (tipDone() && (wish.hand ? handBest().g : tip.j.res.top.g) === s) rr(a - 4, b - 4, bw + 8, bh + 8, 14, GOLD); rr(a, b, bw, bh, 11, on ? INK : "#e6e2d8"); buttons.push({ x: a, y: b, w: bw, h: bh, act, key: String(i + 1) }); if (s < 4) { rr(a + 7, b + bh / 2 - 17, 34, 34, 8, "#fffdf6"); symbol(g, s, a + 24, b + bh / 2, 13); } const mx = s < 4 ? a + (bw + 36) / 2 : a + bw / 2; g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (bw - (s < 4 ? 48 : 12)) / g.measureText(gameName(s)).width); text(gameName(s), mx, b + bh / 2 - 1, size * f, on ? "#fff" : INK); text(low3 ? `${v}, zu wenig` : `Wert ${v}`, mx, b + bh / 2 + 19, tall || flat ? 15 : 13, low3 ? on ? "#ffb3b3" : RED : on ? "#dfe4f2" : FAINT, "center", "normal"); });
+  order3.forEach((s, i) => { const a = x + 14 + i % cols * (bw + gap), b = q + Math.floor(i / cols) * (bh + gap), on = wish.g === s, o = s === wish.g ? wish : { g: s, hand: wish.hand }, v = valueOf(full, o), low3 = v < R.bid, act = () => setWish(s); if (tipDone() && (wish.hand ? handBest().g : tip.j.res.top.g) === s) rr(a - 4, b - 4, bw + 8, bh + 8, 14, GOLD); rr(a, b, bw, bh, 11, on ? INK : C_e6e2d8); buttons.push({ x: a, y: b, w: bw, h: bh, act, key: String(i + 1) }); if (s < 4) { rr(a + 7, b + bh / 2 - 17, 34, 34, 8, "#fffdf6"); symbol(g, s, a + 24, b + bh / 2, 13); } const mx = s < 4 ? a + (bw + 36) / 2 : a + bw / 2; g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (bw - (s < 4 ? 48 : 12)) / g.measureText(gameName(s)).width); text(gameName(s), mx, b + bh / 2 - 1, size * f, on ? C_fff : INK); text(low3 ? `${v}, zu wenig` : `Wert ${v}`, mx, b + bh / 2 + 19, tall || flat ? 15 : 13, low3 ? on ? "#ffb3b3" : RED : on ? "#dfe4f2" : FAINT, "center", "normal"); });
   q += Math.ceil(6 / cols) * (bh + gap) + 2; const opts = wish.g === NULL ? [["ouvert", "Ouvert (offen)"]] : wish.hand ? [["schneider", "Schneider"], ["schwarz", "Schwarz"], ["ouvert", "Ouvert"]] : [], oh = tall ? 54 : 44, oy = q, wide3 = look3.kind === "wide";
-  const pw = wide3 ? 220 : w - 28, ow = (wide3 ? w - 28 - pw - gap : w - 28); opts.forEach(([k, n], i) => { const e = (ow - gap * (opts.length - 1)) / opts.length, on = wish[k]; button((on ? "✓ " : "") + n, x + 14 + i * (e + gap), oy, e, oh, on ? GREEN : "#e6e2d8", () => setOption(k), tall ? 21 : 18, on ? "#fff" : INK); }); if (!opts.length) text(`${count(chosen)} von 2 Karten gedrückt`, x + 14 + ow / 2, oy + oh * 0.66, tall ? 23 : 18, FAINT);
-  g.globalAlpha = ready() ? 1 : 0.45; button(ready() ? tagged("Spielen", "Enter") : count(chosen) ? "Noch 1 Karte drücken" : "Noch 2 Karten drücken", wide3 ? x + w - 14 - pw : x + 14, wide3 ? oy : oy + oh + gap, pw, wide3 ? oh : tall ? 70 : 52, RED, confirm, tall ? 30 : 22, "#fff", "enter"); g.globalAlpha = 1;
+  const pw = wide3 ? 220 : w - 28, ow = (wide3 ? w - 28 - pw - gap : w - 28); opts.forEach(([k, n], i) => { const e = (ow - gap * (opts.length - 1)) / opts.length, on = wish[k]; button((on ? "✓ " : "") + n, x + 14 + i * (e + gap), oy, e, oh, on ? GREEN : C_e6e2d8, () => setOption(k), tall ? 21 : 18, on ? C_fff : INK); }); if (!opts.length) text(`${count(chosen)} von 2 Karten gedrückt`, x + 14 + ow / 2, oy + oh * 0.66, tall ? 23 : 18, FAINT);
+  g.globalAlpha = ready() ? 1 : 0.45; button(ready() ? tagged("Spielen", "Enter") : count(chosen) ? "Noch 1 Karte drücken" : "Noch 2 Karten drücken", wide3 ? x + w - 14 - pw : x + 14, wide3 ? oy : oy + oh + gap, pw, wide3 ? oh : tall ? 70 : 52, RED, confirm, tall ? 30 : 22, C_fff, "enter"); g.globalAlpha = 1;
 }
 function overPanel() {
-  const { kind, top, bottom } = look3, tall = kind === "tall", w = tall ? 560 : 680, h = tall ? 560 : 400, x = (W - w) / 2, y = tall ? top + (H2 - top - bottom - h) / 2 + 40 : (H2 - h) / 2 + (kind === "flat" ? 0 : 14), m = W / 2, r = result, p = R.decl, s = tall ? 22 : 18; rr(x, y, w, h, 16, CREAM); text(r.won ? p ? `${NAMES[p]} gewinnt` : "Gewonnen!" : p ? `${NAMES[p]} verliert` : "Verloren!", m, y + 50, 40, r.won === !p ? GREEN : "#b3202e");
+  const { kind, top, bottom } = look3, tall = kind === "tall", w = tall ? 560 : 680, h = tall ? 560 : 400, x = (W - w) / 2, y = tall ? top + (H2 - top - bottom - h) / 2 + 40 : (H2 - h) / 2 + (kind === "flat" ? 0 : 14), m = W / 2, r = result, p = R.decl, s = tall ? 22 : 18; rr(x, y, w, h, 16, CREAM); text(r.won ? p ? `${NAMES[p]} gewinnt` : "Gewonnen!" : p ? `${NAMES[p]} verliert` : "Verloren!", m, y + 50, 40, r.won === !p ? GREEN : C_b3202e);
   const a = R.g === NULL ? 0 : matadors(full, R.o), black = R.tricks === 10 || !R.tricks; let sum = R.g === NULL ? `${gameName(NULL)}${R.o.hand ? " Hand" : ""}${R.o.ouvert ? " ouvert" : ""}: ${nullValue(R.o)}` : `${gameName(R.g)} ${a > 0 ? "mit" : "ohne"} ${Math.abs(a)}, Spiel ${Math.abs(a) + 1}` + (R.o.hand ? ", Hand" : "") + (r.pts >= 90 || r.pts <= 30 || R.o.schneider ? ", Schneider" : "") + (R.o.schneider ? " angesagt" : "") + (black || R.o.schwarz ? ", Schwarz" : "") + (R.o.schwarz ? " angesagt" : "") + (R.o.ouvert ? ", ouvert" : "") + `: ${r.level} × ${BASE[R.g]} = ${r.level * BASE[R.g]}`;
   if (r.over) sum += `. Überreizt, denn gereizt war ${R.bid}`; let q = y + 88; if (R.g !== NULL) { text(`${r.pts} zu ${120 - r.pts} Augen`, m, q, s + 4, INK); q += s + 14; } else { text(R.tricks ? `${p ? NAMES[p] + " bekam" : "Du bekamst"} einen Stich` : "Kein einziger Stich", m, q, s + 4, INK); q += s + 14; } q = lines(sum + ".", m, q, w - 50, s, s + 6, INK, "center", "normal"); text(`${r.won ? "" : "Verloren zählt doppelt: "}${r.score > 0 ? "+" : "−"}${Math.abs(r.score)} Punkte für ${p ? NAMES[p] : "dich"}`, m, q + 2, s, r.score > 0 ? GREEN : RED); q += s + 6;
   const cw = tall ? 84 : 62; text("Skat", m - cw - 14, q + cw * 0.8, s, FAINT, "right", "normal"); cardsOf(R.skat).forEach((c, i) => picture(c, m - cw - 4 + i * (cw + 8), q, cw)); q += cw * 1.5 + (tall ? 34 : 24);
-  NAMES.forEach((n, i) => { const c = x + w * (i + 0.5) / 3; text(`${n}: ${String(scores[i]).replace("-", "−")}`, c, q, s + 1, TINT[i]); }); const by = y + h - (tall ? 104 : 72), bh = tall ? 86 : 56; button(tagged("Nächstes Spiel", "Enter"), x + 20, by, w * 0.62 - 20, bh, GREEN, nextDeal, tall ? 30 : 24, "#fff", "enter"); button("Menü", x + w * 0.62 + 10, by, w * 0.38 - 30, bh, INK, menu, tall ? 28 : 22);
+  NAMES.forEach((n, i) => { const c = x + w * (i + 0.5) / 3; text(`${n}: ${String(scores[i]).replace("-", "−")}`, c, q, s + 1, TINT[i]); }); const by = y + h - (tall ? 104 : 72), bh = tall ? 86 : 56; button(tagged("Nächstes Spiel", "Enter"), x + 20, by, w * 0.62 - 20, bh, GREEN, nextDeal, tall ? 30 : 24, C_fff, "enter"); button("Menü", x + w * 0.62 + 10, by, w * 0.38 - 30, bh, INK, menu, tall ? 28 : 22);
 }
 function talk(x, y, w, room) { // the words of the assistant, as large as the box allows. room: the height of the box
   rr(x, y, w, room, 12, CREAM); const s = advice(), r = Math.min(24, room / 2 - 6), left = room > w ? 0 : r * 2 + 10; if (left) snowman(x + r + 7, y + room / 2, r); let size = look3.kind === "wide" ? 19 : look3.kind === "tall" ? 24 : 19; const n = z => (lines(s, 0, 0, w - left - 22, z, 1, INK, "left", "bold", false)); while (size > 12 && n(size) * size * 1.24 > room - 10) size -= 0.5; const step = size * 1.24, k = n(size); lines(s, x + left + 11, y + room / 2 - k * step / 2 + size * 0.95, w - left - 22, size, step, INK, "left");
@@ -753,23 +758,23 @@ function talk(x, y, w, room) { // the words of the assistant, as large as the bo
 function ui() {
   buttons = []; if (state === "title") { title(); return; }
   const { kind, top, side, handTop } = look3, my = mine(), sees = help && my && phase !== "over", tipsC = help ? GREEN : INK, small = facts(), deal3 = contract();
-  for (const p of [1, 2, 0]) { const b = bubbles[p]; if (!b || phase === "over") continue; const q = p ? project(SEAT[p][0] * 1.12, 104, -48) : { x: W / 2, y: handTop - (help ? kind === "tall" ? 190 : 118 : 70) }, s = kind === "wide" ? 25 : 27; g.font = `bold ${s}px ${FONT}`; const w = Math.min(g.measureText(b.s).width + 30, 330), lo = kind === "flat" ? side + 210 : 8, x = clamp(q.x - w / 2, lo, W - lo - w), y = Math.max(kind === "tall" ? top + 130 : kind === "flat" ? 46 : 56, q.y - 46), z = Math.min(1, b.age * 8); g.globalAlpha = z * Math.min(1, (b.t - b.age) * 4); if (p) { g.fillStyle = "#fff"; g.beginPath(); g.moveTo(q.x - 9, y + 40); g.lineTo(q.x + 9, y + 40); g.lineTo(q.x, y + 58); g.fill(); } rr(x, y, w, 46, 14, "#fff"); button(b.s, x, y, w, 46, "rgba(0,0,0,0)", () => {}, s, TINT[p]); buttons.pop(); g.globalAlpha = 1; }
+  for (const p of [1, 2, 0]) { const b = bubbles[p]; if (!b || phase === "over") continue; const q = p ? project(SEAT[p][0] * 1.12, 104, -48) : { x: W / 2, y: handTop - (help ? kind === "tall" ? 190 : 118 : 70) }, s = kind === "wide" ? 25 : 27; g.font = `bold ${s}px ${FONT}`; const w = Math.min(g.measureText(b.s).width + 30, 330), lo = kind === "flat" ? side + 210 : 8, x = clamp(q.x - w / 2, lo, W - lo - w), y = Math.max(kind === "tall" ? top + 130 : kind === "flat" ? 46 : 56, q.y - 46), z = Math.min(1, b.age * 8); g.globalAlpha = z * Math.min(1, (b.t - b.age) * 4); if (p) { g.fillStyle = C_fff; g.beginPath(); g.moveTo(q.x - 9, y + 40); g.lineTo(q.x + 9, y + 40); g.lineTo(q.x, y + 58); g.fill(); } rr(x, y, w, 46, 14, C_fff); button(b.s, x, y, w, 46, "rgba(0,0,0,0)", () => {}, s, TINT[p]); buttons.pop(); g.globalAlpha = 1; }
   if (phase !== "over") hand();
-  const bidding = my && phase === "bid", taking = my && phase === "take", yes = () => bid.stage === 2 ? "18 spielen" : bid.ask ? `${asked()} sagen` : `Ja, ${bid.v} halten`, two = (x, y, w, h, s) => { const a = (w - 12) / 2; if (bidding) { button(tagged(yes(), "J"), x, y, a, h, GREEN, () => answer(true), s, "#fff", "j"); button(tagged("Passe", "X"), x + a + 12, y, a, h, RED, () => answer(false), s, "#fff", "x"); } else { button(tagged("Skat aufnehmen", "J"), x, y, a, h, GREEN, takeSkat, s, "#fff", "j"); button(tagged("Hand spielen", "X"), x + a + 12, y, a, h, INK, playHand, s, "#fff", "x"); } };
+  const bidding = my && phase === "bid", taking = my && phase === "take", yes = () => bid.stage === 2 ? "18 spielen" : bid.ask ? `${asked()} sagen` : `Ja, ${bid.v} halten`, two = (x, y, w, h, s) => { const a = (w - 12) / 2; if (bidding) { button(tagged(yes(), "J"), x, y, a, h, GREEN, () => answer(true), s, C_fff, "j"); button(tagged("Passe", "X"), x + a + 12, y, a, h, RED, () => answer(false), s, C_fff, "x"); } else { button(tagged("Skat aufnehmen", "J"), x, y, a, h, GREEN, takeSkat, s, C_fff, "j"); button(tagged("Hand spielen", "X"), x + a + 12, y, a, h, INK, playHand, s, C_fff, "x"); } };
   const pick3 = my && phase === "choose";
   if (kind === "wide") {
-    [0, 1, 2].forEach(p => plate(p, 12 + p * 212, 8, 204, 50, 20)); rr(W - 520, 8, 380, 50, 10, "rgba(255,250,240,.9)"); text(deal3 || `Spiel ${rounds + 1}`, W - 330, small ? 29 : 40, small ? 18 : 21, INK); if (small) fitted(small, W - 330, 49, 366, 14); button(tagged("Pause", "P"), W - 130, 8, 118, 50, INK, togglePause, 19);
-    const y = handTop - 78; if (!pick3 && phase !== "over") { g.font = `bold 23px ${FONT}`; const w = g.measureText(verb()).width + 44; rr(W / 2 - w / 2, 70, w, 40, 20, "rgba(28,39,71,.78)"); text(verb(), W / 2, 98, 23, "#fff"); }
-    if (phase !== "over") button(tagged("Assistent", "H"), 14, y + 4, 156, 52, tipsC, toggleHelp, 19, "#fff", "h"); if (sees) talk(W / 2 - 390, y, 780, 60);
+    [0, 1, 2].forEach(p => plate(p, 12 + p * 212, 8, 204, 50, 20)); rr(W - 520, 8, 380, 50, 10, A_255_250_240_p9); text(deal3 || `Spiel ${rounds + 1}`, W - 330, small ? 29 : 40, small ? 18 : 21, INK); if (small) fitted(small, W - 330, 49, 366, 14); button(tagged("Pause", "P"), W - 130, 8, 118, 50, INK, togglePause, 19);
+    const y = handTop - 78; if (!pick3 && phase !== "over") { g.font = `bold 23px ${FONT}`; const w = g.measureText(verb()).width + 44; rr(W / 2 - w / 2, 70, w, 40, 20, A_28_39_71_p78); text(verb(), W / 2, 98, 23, C_fff); }
+    if (phase !== "over") button(tagged("Assistent", "H"), 14, y + 4, 156, 52, tipsC, toggleHelp, 19, C_fff, "h"); if (sees) talk(W / 2 - 390, y, 780, 60);
     if (bidding || taking) two(W / 2 - 230, y - (help ? 66 : 0), 460, 58, 21); if (pick3) choosing(W / 2 - 390, y - 168 + (help ? 0 : 60), 780, 156);
   } else if (kind === "tall") {
-    [0, 1, 2].forEach(p => plate(p, 10 + p * 196, top + 8, 188, 62, 23)); rr(10, top + 78, 420, 50, 10, "rgba(255,250,240,.9)"); text(deal3 || `Spiel ${rounds + 1}`, 220, top + (small ? 99 : 111), small ? 20 : 23, INK); if (small) fitted(small, 220, top + 121, 400, 19); button("Pause", 440, top + 78, 150, 50, INK, togglePause, 23);
-    const y = handTop - 104; if (!pick3 && phase !== "over") { g.font = `bold 25px ${FONT}`; const f = Math.min(1, (W - 60) / g.measureText(verb()).width), w = g.measureText(verb()).width * f + 40; rr(W / 2 - w / 2, top + 138, w, 42, 21, "rgba(28,39,71,.78)"); text(verb(), W / 2, top + 168, 25 * f, "#fff"); }
+    [0, 1, 2].forEach(p => plate(p, 10 + p * 196, top + 8, 188, 62, 23)); rr(10, top + 78, 420, 50, 10, A_255_250_240_p9); text(deal3 || `Spiel ${rounds + 1}`, 220, top + (small ? 99 : 111), small ? 20 : 23, INK); if (small) fitted(small, 220, top + 121, 400, 19); button("Pause", 440, top + 78, 150, 50, INK, togglePause, 23);
+    const y = handTop - 104; if (!pick3 && phase !== "over") { g.font = `bold 25px ${FONT}`; const f = Math.min(1, (W - 60) / g.measureText(verb()).width), w = g.measureText(verb()).width * f + 40; rr(W / 2 - w / 2, top + 138, w, 42, 21, A_28_39_71_p78); text(verb(), W / 2, top + 168, 25 * f, C_fff); }
     if (phase !== "over") button("Hilfe", 8, y, 92, 88, tipsC, toggleHelp, 24); if (sees) talk(108, y, W - 116, 88); if (bidding || taking) two(8, y - 86, W - 16, 78, 27); if (pick3) choosing(8, y - 326, W - 16, 316);
   } else {
-    const x = side + 8, w = 190, r = W - side - 8 - 150; [0, 1, 2].forEach(p => plate(p, x, 8 + p * 46, w, 42, 18)); rr(x, 146, w, 46, 9, "rgba(255,250,240,.9)"); g.font = `bold 17px ${FONT}`; const t = deal3 || `Spiel ${rounds + 1}`, f = Math.min(1, (w - 12) / g.measureText(t).width); text(t, x + w / 2, small ? 165 : 175, 17 * f, INK); if (small) fitted(small, x + w / 2, 185, w - 10, 14);
+    const x = side + 8, w = 190, r = W - side - 8 - 150; [0, 1, 2].forEach(p => plate(p, x, 8 + p * 46, w, 42, 18)); rr(x, 146, w, 46, 9, A_255_250_240_p9); g.font = `bold 17px ${FONT}`; const t = deal3 || `Spiel ${rounds + 1}`, f = Math.min(1, (w - 12) / g.measureText(t).width); text(t, x + w / 2, small ? 165 : 175, 17 * f, INK); if (small) fitted(small, x + w / 2, 185, w - 10, 14);
     if (phase !== "over") { button("Pause", r, 8, 150, 62, INK, togglePause, 23); button("Hilfe", r, 78, 150, 62, tipsC, toggleHelp, 23); if (sees) talk(x, 198, w, handTop - 206); }
-    const cx = x + w + 10, cw = r - cx - 10; if (!pick3 && phase !== "over") { g.font = `bold 21px ${FONT}`; const k = Math.min(1, (cw - 30) / g.measureText(verb()).width), v = g.measureText(verb()).width * k + 34; rr(cx + cw / 2 - v / 2, 8, v, 34, 17, "rgba(28,39,71,.78)"); text(verb(), cx + cw / 2, 32, 21 * k, "#fff"); }
+    const cx = x + w + 10, cw = r - cx - 10; if (!pick3 && phase !== "over") { g.font = `bold 21px ${FONT}`; const k = Math.min(1, (cw - 30) / g.measureText(verb()).width), v = g.measureText(verb()).width * k + 34; rr(cx + cw / 2 - v / 2, 8, v, 34, 17, A_28_39_71_p78); text(verb(), cx + cw / 2, 32, 21 * k, C_fff); }
     if (bidding || taking) two(cx, handTop - 80, cw, 66, 23); if (pick3) choosing(cx, 6, cw, 262);
   }
   if (phase === "over") overPanel(); if (state === "pause") { buttons = []; pausePanel(); }

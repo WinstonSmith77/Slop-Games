@@ -39,10 +39,12 @@
 <button id="arrow" aria-label="Drück den Schwimmer" hidden><svg viewBox="0 0 92 92" aria-hidden="true"><path d="M89 89V41L73 57 21 5 5 21 57 73 41 89Z" fill="#ffd23c" stroke="#8c1c28" stroke-width="4" stroke-linejoin="round"/></svg></button>
 <div id="cry" role="alert" hidden><span>Revenge motherfuckers</span></div>
 <nav><button id="shake">Schütteln</button><button id="photo" aria-pressed="false">Selfie-Blick</button><button id="eve" aria-pressed="false">Abend</button><button id="spin" aria-pressed="false">Drehteller</button></nav>
-<small>v1.10</small>
+<small>v1.11</small>
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
+// repeated colours
+const C_3f6a48 = '#3f6a48';
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
 let seed = 11; const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed - 1) / 2147483646 * (b - a); };
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -233,8 +235,8 @@ const yard = make(m => {
   m.box(-2.45, 0.5, f + 0.02, 0.92, 0.74, 0.05, hex("#f1ede4")); for (const q of [-1, 1]) m.box(-2.45 + q * 0.215, 0.55, f + 0.035, 0.39, 0.64, 0.04, hex("#ffcf80"), M.glow); m.box(-2.45, 0.46, f + 0.07, 1.0, 0.045, 0.14, C.snow, M.snow);
   for (let i = 0; i < 4; i++) lights(m, sag([-3.18 + i * 0.57, 1.58, f + 0.23], [-2.61 + i * 0.57, 1.58, f + 0.23], 0.13)); lights(m, [[-1.9, 0.05, f + 0.07], [-1.9, 1.38, f + 0.07], [-1.2, 1.38, f + 0.07], [-1.2, 0.05, f + 0.07]], 0.09); lights(m, [[-1.1, 1.27, f + 0.2], [0.26, 1.27, f + 0.2]], 0.1);
   pine(m, -2.72, 0.5, 1.15, 0.42); pine(m, 1.0, -2.35, 2.9, 0.62); pine(m, 2.75, -2.25, 2.3, 0.55); pine(m, -1.0, -2.5, 3.0, 0.6);
-  pine(m, 3.4, 0.75, 1.25, 0.36); pine(m, 3.3, -0.85, 1.6, 0.4); pine(m, -3.45, -0.35, 1.5, 0.38); bush(m, -2.95, 2.4, 0.26, "#5d7a4c"); bush(m, 3.2, 1.75, 0.2, "#3f6a48");
-  bush(m, -2.0, -0.95, 0.24, "#3f6a48"); bush(m, -2.72, -0.78, 0.29, "#5d7a4c"); bush(m, -1.95, -0.2, 0.2, "#4b7350"); bush(m, -2.35, 1.35, 0.32, "#9a9340"); bush(m, -1.95, 0.75, 0.19, "#3f6a48"); bush(m, -2.75, 1.95, 0.23, "#3f6a48");
+  pine(m, 3.4, 0.75, 1.25, 0.36); pine(m, 3.3, -0.85, 1.6, 0.4); pine(m, -3.45, -0.35, 1.5, 0.38); bush(m, -2.95, 2.4, 0.26, "#5d7a4c"); bush(m, 3.2, 1.75, 0.2, C_3f6a48);
+  bush(m, -2.0, -0.95, 0.24, C_3f6a48); bush(m, -2.72, -0.78, 0.29, "#5d7a4c"); bush(m, -1.95, -0.2, 0.2, "#4b7350"); bush(m, -2.35, 1.35, 0.32, "#9a9340"); bush(m, -1.95, 0.75, 0.19, C_3f6a48); bush(m, -2.75, 1.95, 0.23, C_3f6a48);
   for (let i = 0; i < 7; i++) m.ball([rnd(-3, -1.8), 0, rnd(-0.6, 2.4)], [rnd(0.25, 0.5), rnd(0.03, 0.07), rnd(0.2, 0.4)], C.snow, M.snow, 14, 8);
   for (const [x, z, a, b, c] of [[3.05, 1.7, 0.3, 0.13, 0.75], [3.08, 0.2, 0.26, 0.1, 0.7], [-1.62, 1.9, 0.2, 0.11, 0.6], [-1.42, 0.55, 0.16, 0.09, 0.55], [3.0, 2.3, 0.22, 0.12, 0.3], [0.6, 3.72, 0.75, 0.07, 0.14], [-2.5, 2.75, 0.5, 0.13, 0.35], [-3.45, 1.2, 0.3, 0.14, 0.6], [3.55, -0.9, 0.25, 0.14, 0.6], [-0.5, -2.1, 0.7, 0.16, 0.35], [1.0, -2.2, 0.8, 0.18, 0.4], [-2.9, -1.3, 0.35, 0.14, 0.3]]) m.ball([x, 0, z], [a, b, c], C.snow, M.snow, 20, 10); // drifts
   for (let i = 0; i < 34; i++) { const x = -3.2 + i * 0.069 + rnd(-0.02, 0.02); m.tube([[x, 1.6, f + 0.205], [x, 1.6 - rnd(0.04, 0.15), f + 0.205]], [0.012, 0.001], hex("#d5e8fb"), M.gloss, 6); } // icicles
