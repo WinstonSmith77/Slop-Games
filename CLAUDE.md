@@ -15,6 +15,7 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 | `rolandspurt-3d.html` | Rolandspurt 3D, a Stendal version cloned from Hafenspurt 3D, with magic gates to two more roads: `PARK` through the Tierpark and `DUNGEON` past a dragon |
 | `jingle-kick-3d.html` | Jingle Kick 3D, a Christmas taekwondo tournament in WebGL 2 for 1 or 2 players |
 | `vier-gewinnt-3d.html` | Vier Gewinnt 3D, four in a row with slices of Baumkuchen on the market square of Stendal, for 1 or 2 players. Renderer, buildings, music and voices come from Rolandspurt 3D |
+| `skat-3d.html` | Skat 3D, the card game with official bidding and scoring, against Roland and Nikolaus on the market square of Stendal. An assistant (H) advises on bids, the Skat and every trick. Renderer, buildings and music come from Rolandspurt 3D |
 | `brasswreck.html` | Brasswreck, a 2D dungeon crawler with random rooms: a brass diver with a rivet gun in a sunken ship |
 
 The repo is public, and GitHub Pages serves `main`, so a push goes live within a few minutes:
@@ -27,7 +28,7 @@ https://winstonsmith77.github.io/Slop-Games/
 - The four 3D sled games share most of their code but are separate files. When you fix a shared bug in one, check the others too.
 - In the 3D games, world x and z are the map's x and y, and y is up. `CTRL` defines the track. New scenery must keep clear of the road; check it with `clearOf(x, z, distance)`.
 - If a track changes, change its best lap key in `localStorage` too, because old times no longer compare.
-- Music starts on in Hafenspurt 3D, Rheinspurt 3D, Rolandspurt 3D and Vier Gewinnt 3D, and off in Domspurt 3D and Jingle Kick 3D. N toggles the music and M mutes everything.
+- Music starts on in Hafenspurt 3D, Rheinspurt 3D, Rolandspurt 3D, Vier Gewinnt 3D and Skat 3D, and off in Domspurt 3D and Jingle Kick 3D. N toggles the music and M mutes everything.
 
 ## Testing
 
@@ -49,4 +50,4 @@ There is no test suite. Check changes in headless Chrome:
 
 - Commit only when asked, and push every commit straight away.
 - `.githooks/pre-commit` runs before every commit. It renames a new `name.html` to `name_.html`, builds the minified `name.html` from the staged source and stages it. It needs Node.js (`npx`) and must be switched on once per clone: `git config core.hooksPath .githooks`. It refuses hand-edited minified pages and scripts with syntax errors. Never skip it with `--no-verify`. The `minify-html` skill in `.claude/skills` explains building and testing.
-- `santa-diorama_.html`, `rolandspurt-3d_.html` and `vier-gewinnt-3d_.html` each show their own version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:<file>` to see which number is live.
+- `santa-diorama_.html`, `rolandspurt-3d_.html`, `vier-gewinnt-3d_.html` and `skat-3d_.html` each show their own version in the bottom right corner (`<small>v1.1</small>`). Raise it by 0.1 in every push that changes that file, once per push: v1.1, v1.2, ... v1.9, v1.10. Compare with `git show origin/main:<file>` to see which number is live.
