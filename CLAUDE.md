@@ -6,7 +6,8 @@ Every game has two files. **Edit only `name_.html`**, the readable source. `name
 
 | File | Game |
 |---|---|
-| `index.html` | Lampwick, an arcade shooter (also what the site's root address opens) |
+| `index.html` | The start page in German with links to all games, which the site's root address opens. Add every new game here |
+| `lampwick.html` | Lampwick, an arcade shooter |
 | `branch-line.html` | Branch Line, a train game for 1 or 2 players |
 | `domspurt.html` | Domspurt, a top-down sled race through Köln |
 | `domspurt-3d.html` | Domspurt 3D, the same idea in WebGL 2 |
