@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
-<title>Darts 3D</title>
+<title>Neunauge</title>
 <style>
   html,body{margin:0;height:100%;overscroll-behavior:none;-webkit-touch-callout:none;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
@@ -17,8 +17,8 @@
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
-<canvas id="c" aria-label="Darts 3D auf dem Marktplatz von Stendal für eine oder zwei Personen. Zum Starten 1 oder 2 drücken. Pfeiltasten zielen, Leertaste halten und loslassen wirft."></canvas>
-<small>v1.0</small>
+<canvas id="c" aria-label="Neunauge: Darts auf dem Marktplatz von Stendal für eine oder zwei Personen. Zum Starten 1 oder 2 drücken. Pfeiltasten zielen, Leertaste halten und loslassen wirft."></canvas>
+<small>v1.1</small>
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
@@ -118,7 +118,7 @@ function bestField(left, darts) { // finishes if possible, otherwise prepares th
 /* ---------- the game ---------- */
 const LEVELS = [{ name: "Leicht", miss: 11 }, { name: "Normal", miss: 6 }, { name: "Schwer", miss: 3 }]; // how far the computer misses its target
 const store = (k, v) => { try { localStorage.setItem("darts3d." + k, v); } catch (e) {} }, stored = k => { try { return localStorage.getItem("darts3d." + k); } catch (e) { return null; } };
-let state = "title", players = 1, time = 0, turn = 0, starter = 0, wins = [0, 0], left = [301, 301], thrown = [0, 0], phase = "aim", phaseT = 0, darts = [], before = 301, bust = false, flying = null, loose = [], bits = [], aim = [0, 29], hold = null, plan = null, result = null, overT = 0, label = null, record = false;
+let state = "title", players = 1, time = 0, turn = 0, starter = 0, wins = [0, 0], left = [301, 301], thrown = [0, 0], phase = "aim", phaseT = 0, darts = [], before = 301, bust = false, flying = null, loose = [], bits = [], aim = [0, 29], hold = null, plan = null, result = null, overT = 0, label = null, record = false, want = false, tapped = -9; // want: the next dart is already held while the last one flies
 let level = clamp(Math.round(+(stored("level") ?? 1)) || 0, 0, 2), rule = { from: stored("from") === "501" ? 501 : 301, dbl: stored("double") === "1" ? 1 : 0 }, help = [0, 1].map(i => (stored("help") || "")[i] === "1"); // each player has their own switch for the help
 function setLevel(l) { level = clamp(l, 0, 2); store("level", level); }
 function setRule(from, dbl) { rule = { from, dbl }; store("from", from); store("double", dbl); }
@@ -127,21 +127,21 @@ const helped = () => isHuman(turn) ? turn : 0;
 function toggleHelp() { const p = helped(); help[p] = !help[p]; store("help", help.map(Number).join("")); }
 const bestKey = () => `best.${rule.from}.${rule.dbl}`, setPhase = p => { phase = p; phaseT = 0; };
 function pullOut() { for (const d of darts) loose.push({ ...d, z: FACE, vy: rand(10, 40), vz: rand(50, 90), vx: rand(-25, 25), t: 0.9 }); darts = []; }
-function newTurn(p) { turn = p; before = left[p]; bust = false; hold = plan = label = null; setPhase("aim"); }
+function newTurn(p) { turn = p; before = left[p]; bust = want = false; hold = plan = label = null; setPhase("aim"); }
 function newRound() { pullOut(); left = [rule.from, rule.from]; thrown = [0, 0]; result = flying = null; overT = 0; record = false; aim = placeOf(field(20, 3)); newTurn(starter); state = "play"; }
 function startGame(n) { players = n; wins = [0, 0]; starter = 0; newRound(); sfx.go(); }
 function next() { if (state === "pause") state = "play"; else if (state === "over" && overT > 1) { starter = 1 - starter; newRound(); } }
 function menu() { state = "title"; darts = []; loose = []; bits = []; flying = result = hold = label = null; }
-const togglePause = () => { hold = null; state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
+const togglePause = () => { hold = null; want = false; state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
 // The hand: it sways, holding makes the circle smaller, waiting too long makes it tired
 const circle = () => { const t = hold === null ? 0 : hold, k = clamp(t / 1.1, 0, 1); return Math.min(17, 17 - 11 * k * k * (3 - 2 * k) + Math.max(0, t - 1.9) * 5); };
 const handAt = () => { const k = hold === null ? 2.4 : 1.5; return [aim[0] + Math.sin(time * 1.7) * k + Math.sin(time * 2.9) * k * 0.4, aim[1] + Math.cos(time * 2.1) * k]; };
 function throwAt(x, y) { thrown[turn]++; flying = { x, y, t: 0, p: turn, a: rand(-0.12, 0.12) }; hold = null; setPhase("fly"); sfx.whoosh(); }
 function letGo() { // a short tap only moves the hand
-  if (hold === null) return; if (!myTurn() || hold < 0.18) { hold = null; return; }
+  want = false; if (hold === null) return; if (!myTurn() || hold < 0.18) { if (myTurn()) tapped = time; hold = null; return; }
   const [x, y] = handAt(), a = rand(0, TAU), r = circle() * Math.sqrt(Math.random()); throwAt(x + Math.cos(a) * r, y + Math.sin(a) * r);
 }
-const grip = () => { if (myTurn() && hold === null) hold = 0; };
+const canHold = () => state === "play" && isHuman(turn) && phase !== "show", grip = () => { want = canHold(); if (want && phase === "aim" && hold === null) hold = 0; };
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(rand(0, TAU));
 function think(dt) {
   if (!plan) { const [x, y] = placeOf(bestField(left[turn], 3 - darts.length)); plan = { x, y, t: 0, wait: rand(1, 1.5) }; } plan.t += dt; const k = 1 - Math.exp(-5 * dt); aim[0] += (plan.x - aim[0]) * k; aim[1] += (plan.y - aim[1]) * k;
@@ -169,7 +169,7 @@ function update(dt) {
   if (phase === "fly") { flying.t += dt / 0.3; if (flying.t >= 1) land(); }
   else if (phase === "show") { if (phaseT > (bust ? 2 : 1.5)) { pullOut(); newTurn(1 - turn); } }
   else if (!isHuman(turn)) think(dt);
-  else { if (hold !== null) hold += dt; const v = (keys.ShiftLeft || keys.ShiftRight ? 12 : 38) * dt, x = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0), y = (keys.ArrowUp || keys.KeyW ? 1 : 0) - (keys.ArrowDown || keys.KeyS ? 1 : 0); if (x || y) moveAim(aim[0] + x * v, aim[1] + y * v); }
+  else { if (want && hold === null) hold = 0; if (hold !== null) hold += dt; const v = (keys.ShiftLeft || keys.ShiftRight ? 12 : 38) * dt, x = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0), y = (keys.ArrowUp || keys.KeyW ? 1 : 0) - (keys.ArrowDown || keys.KeyS ? 1 : 0); if (x || y) moveAim(aim[0] + x * v, aim[1] + y * v); }
 }
 function moveAim(x, y) { const r = Math.hypot(x, y), k = r > 58 ? 58 / r : 1; aim = [x * k, y * k]; }
 
@@ -195,17 +195,17 @@ const spot = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX
 const project = (x, y) => { const q = [x, CY + y, FACE, 1], w = [0, 1, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return { x: (w[0] / w[2] + 1) / 2 * W, y: (1 - w[1] / w[2]) / 2 * H }; }; // from the board to the screen
 const unit = () => project(50, 0).x / 50 - project(0, 0).x / 50, onBoard = p => { const m = project(0, 0); return [(p.x - m.x) / unit(), (m.y - p.y) / unit()]; };
 cv.addEventListener("pointermove", e => {
-  if (!myTurn() || !shownVP) return; const p = spot(e);
+  if (!canHold() || !shownVP) return; const p = spot(e);
   if (e.pointerType === "touch") { if (finger && finger.id === e.pointerId) { moveAim(aim[0] + (p.x - finger.x) / unit(), aim[1] - (p.y - finger.y) / unit()); finger.x = p.x; finger.y = p.y; } } // the finger pushes the circle, so it never covers the target
   else moveAim(...onBoard(p));
 });
 cv.addEventListener("pointerdown", e => {
   e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch";
   const b = buttons.findLast(q => inside(p, q)); if (b) { b.act(); return; }
-  if (!myTurn() || finger) return; finger = { id: e.pointerId, x: p.x, y: p.y }; if (!touchMode) moveAim(...onBoard(p)); grip();
+  if (!canHold() || finger) return; finger = { id: e.pointerId, x: p.x, y: p.y }; if (!touchMode) moveAim(...onBoard(p)); grip();
 });
 addEventListener("pointerup", e => { wakeAudio(); if (finger && e.pointerId === finger.id) { finger = null; letGo(); } });
-addEventListener("pointercancel", e => { if (finger && e.pointerId === finger.id) { finger = null; hold = null; } });
+addEventListener("pointercancel", e => { if (finger && e.pointerId === finger.id) { finger = null; hold = null; want = false; } });
 const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
 function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); }
@@ -491,11 +491,11 @@ function onTheBoard() { // numbers, target, circle and the last hit, drawn over 
   if (label && label.t < 1.3) { const q = project(label.x, label.y + 8 + label.t * 5), s = Math.max(26, u * 9); g.globalAlpha = clamp((1.3 - label.t) * 3, 0, 1); g.font = `bold ${s}px ${FONT}`; g.textAlign = "center"; g.lineWidth = s * 0.2; g.lineJoin = "round"; g.strokeStyle = INK; g.strokeText(label.s, q.x, q.y); text(label.s, q.x, q.y, s, C_fff); g.globalAlpha = 1; }
 }
 function title() {
-  const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", b = +stored(bestKey()) || 0, w = tall ? 552 : flat ? 680 : 560, h = (tall ? 672 : flat ? 404 : touchy() ? 460 : 508) + (b ? 26 : 0), x = (W - w) / 2, y = tall ? Math.max(top + 10, (H - bottom - h) / 2) : (H - h) / 2, m = W / 2;
-  box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("Darts 3D", m, y + (flat ? 52 : 74), flat ? 46 : 60, C_b3202e); text("Pfeile werfen auf dem Marktplatz von Stendal", m, y + (flat ? 78 : 106), flat ? 18 : tall ? 22 : 19, INK, "center", "italic");
+  const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", b = +stored(bestKey()) || 0, w = tall ? 552 : flat ? 680 : 560, h = (tall ? 688 : flat ? 412 : touchy() ? 460 : 508) + (b ? 26 : 0), x = (W - w) / 2, y = tall ? Math.max(top + 10, (H - bottom - h) / 2) : (H - h) / 2, m = W / 2;
+  box(0, 0, W, H, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("Neunauge", m, y + (flat ? 52 : 74), flat ? 46 : 60, C_b3202e); text("Darts auf dem Marktplatz von Stendal", m, y + (flat ? 78 : 106), flat ? 18 : tall ? 22 : 19, INK, "center", "italic");
   const say = "Jeder Wurf zieht Punkte ab. Wer mit drei Pfeilen pro Runde zuerst genau null erreicht, gewinnt."; if (tall) lines(say, m, y + 148, w - 50, 21, 28, INK, "center", "normal"); else if (!flat) lines(say, m, y + 138, w - 60, 17, 24, INK, "center", "normal");
   const in2 = w - (tall ? 48 : 110), a = m - in2 / 2, half = (in2 - 14) / 2, by = y + (tall ? 226 : flat ? 94 : 184), bh = tall ? 88 : flat ? 72 : 54, size = tall ? 31 : flat ? 27 : 20; button("1 Person", a, by, half, bh, RED, () => startGame(1), size); button("2 Personen", a + half + 14, by, half, bh, GREEN, () => startGame(2), size);
-  const lh = tall ? 64 : flat ? 50 : 36, ls = tall ? 25 : flat ? 21 : 17, ts = tall ? 20 : 16, pickOne = (l, x0, yy, ww) => l.forEach(([s, on, act], i) => { const q = (ww - 8 * (l.length - 1)) / l.length; button(s, x0 + i * (q + 8), yy, q, lh, on ? INK : "#e6e2d8", act, ls, on ? C_fff : FAINT); });
+  const lh = tall ? 72 : flat ? 56 : 36, ls = tall ? 25 : flat ? 21 : 17, ts = tall ? 20 : 16, pickOne = (l, x0, yy, ww) => l.forEach(([s, on, act], i) => { const q = (ww - 8 * (l.length - 1)) / l.length; button(s, x0 + i * (q + 8), yy, q, lh, on ? INK : "#e6e2d8", act, ls, on ? C_fff : FAINT); });
   const l1 = by + bh + (tall ? 42 : flat ? 32 : 32), l2 = l1 + lh + (tall ? 42 : flat ? 32 : 34); text("Stufe des Computers", m, l1 - 9, ts, FAINT); pickOne(LEVELS.map((l, i) => [l.name, i === level, () => setLevel(i)]), a, l1, in2);
   text("Punkte", a + half / 2, l2 - 9, ts, FAINT); text("Letzter Wurf", a + half * 1.5 + 14, l2 - 9, ts, FAINT); pickOne([301, 501].map(n => [String(n), rule.from === n, () => setRule(n, rule.dbl)]), a, l2, half); pickOne([["Beliebig", !rule.dbl, () => setRule(rule.from, 0)], ["Doppel", rule.dbl, () => setRule(rule.from, 1)]], a + half + 14, l2, half);
   const e = l2 + lh, how = touchy() ? "Finger auflegen und schieben: zielen. Halten, bis der Kreis klein ist, dann loslassen." : "Maus zielt. Taste halten, bis der Kreis klein ist, dann loslassen.";
@@ -504,7 +504,7 @@ function title() {
 }
 function plate(p, x, y, w, h, size) { // name, points left and wins of a player
   const on = state === "play" && turn === p || state === "over" && result.p === p, cy = y + h / 2; rr(x, y, w, h, 12, on ? C_ffd98a : "rgba(255,250,240,.88)"); if (on) rr(x + 6, y + h - 7, w - 12, 4, 2, TEAMS[p].main);
-  badge(x + size, cy, size * 0.72, p); fitted(nameOf(p), x + size * 2, cy + size * 0.1, w - size * 5, size * 0.88, inkOf(p), "left"); text(`${wins[p]} ${wins[p] === 1 ? "Sieg" : "Siege"}`, x + size * 2, cy + size * 0.82, size * 0.58, FAINT, "left", "normal"); text(String(left[p]), x + w - 12, cy + size * 0.5, size * 1.5, INK, "right");
+  badge(x + size, cy, size * 0.72, p); fitted(nameOf(p), x + size * 2, cy + size * 0.1, w - size * 5, size * 0.88, inkOf(p), "left"); text(`${wins[p]} ${wins[p] === 1 ? "Sieg" : "Siege"}`, x + size * 2, cy + size * 0.78, size * (touchy() ? 0.74 : 0.58), FAINT, "left", "normal"); text(String(left[p]), x + w - 12, cy + size * 0.5, size * 1.5, INK, "right");
 }
 function slots(x, y, w, h, down) { // the three darts of this turn
   const n = 4, q = down ? w : (w - 24) / n, k = down ? (h - 18) / n : h; for (let i = 0; i < n; i++) { const a = down ? x : x + i * (q + 8), b = down ? y + i * (k + 6) : y, d = darts[i], sum = i === 3; rr(a, b, q, k, 10, sum ? bust ? C_b3202e : INK : d ? CREAM : "rgba(255,250,240,.55)"); const s = sum ? `= ${bust ? 0 : total()}` : d ? d.f.s : "–", z = Math.min(k * 0.58, 30); text(s, a + q / 2, b + k / 2 + z * 0.36, z, sum ? C_fff : d ? d.f.k > 1 ? C_b3202e : INK : FAINT); }
@@ -515,19 +515,19 @@ function pausePanel() {
 }
 function ui() {
   buttons = []; onTheBoard(); if (state === "title") { title(); return; }
-  const { kind, top, bottom, side } = look3, over = state === "over", play = state === "play", hc = help[helped()] ? GREEN : INK, k = touchy() || kind !== "wide", first = play && myTurn() && !thrown[turn] && !help[turn], tip = tipping() ? advice() : first ? "Halten, zielen, loslassen" : "", won = () => `Fertig mit ${thrown[result.p]} Pfeilen${record ? ". Neue Bestleistung!" : ""}`;
+  const { kind, top, bottom, side } = look3, over = state === "over", play = state === "play", hc = help[helped()] ? GREEN : INK, k = touchy() || kind !== "wide", first = play && myTurn() && !thrown[turn] && !help[turn], short = play && myTurn() && time - tapped < 2, tip = short ? "Länger halten, dann loslassen" : tipping() ? advice() : first ? "Halten, zielen, loslassen" : "", won = () => `Fertig mit ${thrown[result.p]} Pfeilen${record ? ". Neue Bestleistung!" : ""}`;
   if (kind === "wide") {
     plate(0, 16, 10, 300, 62, 25); plate(1, W - 316, 10, 300, 62, 25); rr(W / 2 - 180, 10, 360, 44, 14, CREAM); fitted(verb(), W / 2, k ? 40 : 32, 340, k ? 24 : 20); if (!k) text(`${players === 1 ? LEVELS[level].name + "   " : ""}P: Pause   Ton ${muted ? "aus" : "an"}: M   Musik ${musicOn ? "an" : "aus"}: N`, W / 2, 48, 12, FAINT, "center", "normal");
     if (!done()) slots(W / 2 - 210, H - 66, 420, 52);
-    if (play) { const bh = k ? 64 : 46, s = k ? 24 : 19; button(k ? "Hilfe" : "H: Hilfe", 20, H - bh - 16, k ? 190 : 150, bh, hc, toggleHelp, s); button("Pause", W - (k ? 190 : 150) - 20, H - bh - 16, k ? 190 : 150, bh, INK, togglePause, s); if (tip) { rr(W / 2 - 210, H - 112, 420, 38, 11, CREAM); fitted(tip, W / 2, H - 86, 400, 20, first ? INK : GREEN); } }
+    if (play) { const bh = k ? 64 : 46, s = k ? 24 : 19; button(k ? "Hilfe" : "H: Hilfe", 20, H - bh - 16, k ? 190 : 150, bh, hc, toggleHelp, s); button("Pause", W - (k ? 190 : 150) - 20, H - bh - 16, k ? 190 : 150, bh, INK, togglePause, s); if (tip) { rr(W / 2 - 210, H - 112, 420, 38, 11, CREAM); fitted(tip, W / 2, H - 86, 400, 20, first || short ? INK : GREEN); } }
     if (done()) { const y = H - 144; rr(W / 2 - 270, y, 540, 132, 14, CREAM); text(verb(), W / 2, y + 36, 29, C_b3202e); fitted(won(), W / 2, y + 60, 510, 17, FAINT); button("Nochmal", W / 2 - 250, y + 74, 290, 46, GREEN, next, 22); button("Menü", W / 2 + 55, y + 74, 195, 46, INK, menu, 22); }
   } else if (kind === "tall") {
     plate(0, 14, top + 10, 281, 62, 25); plate(1, 305, top + 10, 281, 62, 25); rr(W / 2 - 190, top + 80, 380, 42, 21, "rgba(28,39,71,.72)"); fitted(verb(), W / 2, top + 110, 350, 26, C_fff);
-    const y = H - bottom - 92; slots(14, y - 152, W - 28, 62); if (play) { button("Hilfe", 14, y, 281, 76, hc, toggleHelp, 28); button("Pause", 305, y, 281, 76, INK, togglePause, 28); if (tip) { rr(14, y - 78, W - 28, 62, 12, CREAM); fitted(tip, W / 2, y - 38, W - 56, 27, first ? INK : GREEN); } }
+    const y = H - bottom - 92; slots(14, y - 152, W - 28, 62); if (play) { button("Hilfe", 14, y, 281, 76, hc, toggleHelp, 28); button("Pause", 305, y, 281, 76, INK, togglePause, 28); if (tip) { rr(14, y - 78, W - 28, 62, 12, CREAM); fitted(tip, W / 2, y - 38, W - 56, 27, first || short ? INK : GREEN); } }
     if (done()) { rr(14, y - 78, W - 28, 54, 12, CREAM); fitted(won(), W / 2, y - 43, W - 56, 24); button("Nochmal", 14, y - 14, 340, 90, GREEN, next, 34); button("Menü", 364, y - 14, 222, 90, INK, menu, 30); }
   } else {
     const x = side + 10, w = Math.max(120, Math.min(230, project(-RING.edge, 0).x - x - 8)), r = W - side - 10 - w; plate(0, x, 12, w, 54, w < 190 ? 18 : 22); plate(1, x, 74, w, 54, w < 190 ? 18 : 22);
-    const words = () => { const y = lines(verb(), x + w / 2, 162, w - 14, 20, 24, C_b3202e); return over ? lines(won(), x + w / 2, y + 4, w - 14, 16, 21, FAINT) : tip ? lines(tip, x + w / 2, y + 4, w - 14, 18, 22, first ? INK : GREEN) : y; };
+    const words = () => { const y = lines(verb(), x + w / 2, 162, w - 14, 20, 24, C_b3202e); return over ? lines(won(), x + w / 2, y + 4, w - 14, 16, 21, FAINT) : tip ? lines(tip, x + w / 2, y + 4, w - 14, 18, 22, first || short ? INK : GREEN) : y; };
     g.globalAlpha = 0; const end = words(); g.globalAlpha = 1; rr(x, 136, w, end - 146, 12, CREAM); words(); // measured first, then drawn
     if (play) { button("Pause", r, 12, w, 78, INK, togglePause, 25); button("Hilfe", r, 100, w, 78, hc, toggleHelp, 25); } if (done()) { button("Nochmal", r, 12, w, 78, GREEN, next, 25); button("Menü", r, 100, w, 78, INK, menu, 25); } slots(r, 192, w, 216, true);
   }
