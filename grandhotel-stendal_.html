@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
+<title>Grandhotel Stendal</title>
+<style>
+  html,body{margin:0;height:100%;overscroll-behavior:none;-webkit-touch-callout:none;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
+  canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="v" aria-hidden="true"></canvas>
+<canvas id="c" aria-label="Grandhotel Stendal, ein Brettspiel auf dem Marktplatz für 1 bis 4 Spieler: Land kaufen, Hotels bauen und Gäste empfangen, mit Anleitung und Assistent. Zum Starten Enter drücken."></canvas>
+<small>v1.0</small>
+<a id="home" href="launcher.html">Alle Spiele</a>
+<script>
+"use strict";
+// repeated colours
+const C_2f9a58 = '#2f9a58', C_d8313f = '#d8313f', C_3b4aa8 = '#3b4aa8', C_6d7a96 = '#6d7a96',
+  C_c2283a = '#c2283a', C_8a5a33 = '#8a5a33', C_23824b = '#23824b', C_c42f3a = '#c42f3a',
+  C_24304f = '#24304f', C_6f7b9c = '#6f7b9c', C_ffd166 = '#ffd166', C_fff = '#fff', C_ffd98a = '#ffd98a',
+  C_1d2340 = '#1d2340', C_ffc93c = '#ffc93c', C_5fa593 = '#5fa593', C_4a2e20 = '#4a2e20',
+  C_f08a3c = '#f08a3c', C_b3202e = '#b3202e', C_fffaf0 = '#fffaf0', C_6b4027 = '#6b4027',
+  C_8a5532 = '#8a5532', C_7d879f = '#7d879f', C_5a3a22 = '#5a3a22', C_a8513f = '#a8513f',
+  C_7a5512 = '#7a5512', A_24_34_70_p35 = 'rgba(24,34,70,.35)', A_255_250_240_p9 = 'rgba(255,250,240,.9)';
+const TAU = Math.PI * 2;
+const cv = document.getElementById("c");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
+let g = cv.getContext("2d");
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
+
+/* ---------- sound ---------- */
+let ac = null, muted = false;
+function wakeAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} }
+function tone(f0, f1, dur, type, vol, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(a).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const bell = (f, d = 0, v = 0.08) => { tone(f, f, 0.9, "sine", v, d); tone(f * 2.76, f * 2.76, 0.4, "sine", v * 0.35, d); };
+const sfx = {
+  go: () => { bell(880); bell(1109, 0.12); }, tick: () => tone(520, 480, 0.04, "triangle", 0.03), no: () => tone(150, 90, 0.18, "square", 0.04), pass: () => tone(300, 210, 0.16, "triangle", 0.05),
+  chip: () => { tone(2100, 1500, 0.05, "triangle", 0.05); tone(2500, 1700, 0.05, "triangle", 0.035, 0.05); }, pay: () => { tone(1800, 900, 0.07, "triangle", 0.05); tone(1300, 600, 0.08, "triangle", 0.04, 0.07); }, hop: () => tone(300, 460, 0.05, "triangle", 0.035), build: () => { for (const d of [0, 0.12]) tone(260, 110, 0.06, "square", 0.03, d); bell(1047, 0.24, 0.05); },
+  dice: () => { for (let i = 0; i < 7; i++) tone(rand(500, 900), 200, 0.035, "triangle", 0.05, i * 0.09 + i * i * 0.006); }, buy: () => { bell(784); bell(1047, 0.1); },
+  lose: () => { bell(523); bell(494, 0.18); bell(440, 0.36); }, end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
+};
+
+/* ---------- music: "Morgen kommt der Weihnachtsmann" (a traditional tune) as a polka, scheduled a moment ahead, step by step ---------- */
+const CHORDS = { F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
+const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenths
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8],
+  ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8], ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8],
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8]
+];
+const CHORUS = VERSE.map(([ch, ...n]) => { const o = [ch]; for (let i = 0; i < n.length; i += 2) if (n[i + 1] === 4) o.push(n[i], 2, n[i], 1, n[i] + (i ? -2 : 2) + (n[i] + (i ? -2 : 2) === 71 || n[i] + (i ? -2 : 2) === 63 || n[i] + (i ? -2 : 2) === 68 ? 1 : 0), 1); else o.push(n[i], n[i + 1]); return o; }); // the same tune with quick steps in between
+const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
+const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+let bus = null, beat = 0, nextBeat = 0, musicOn = false; // N turns the music on and off
+function note(m, t, dur, type, vol, cents = 0) {
+  const o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + 0.025); a.gain.setValueAtTime(vol, t + dur * 0.7); a.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(a).connect(bus); o.start(t); o.stop(t + dur);
+}
+function playMusic() {
+  if (!ac || ac.state !== "running") return;
+  if (!bus) { bus = ac.createGain(); bus.gain.value = 0; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; bus.connect(f).connect(ac.destination); }
+  const on = musicOn && !muted && state !== "pause";
+  bus.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, on ? 0.06 : 0.03);
+  if (!on) return;
+  nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
+  while (nextBeat < ac.currentTime + 0.2) {
+    const len = 15 / 112, b = BEATS[beat % BEATS.length];
+    if (b.note) {
+      const dur = b.note[1] * len * 0.9; for (const d of [-7, 7]) note(b.note[0], nextBeat, dur, "sawtooth", 0.028, d); // two reeds, like an accordion
+      if (b.crew) for (const d of [-12, 12]) note(b.note[0] + d, nextBeat, dur, "triangle", 0.03, d); // everybody joins in the second time
+    }
+    if (b.i % 4 === 0) { note(b.ch[0] + (b.i ? 7 : 0), nextBeat, len * 3, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.12); } // bass and a stamping boot
+    else if (b.i % 4 === 2) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.028);
+    beat++; nextBeat += len;
+  }
+}
+
+/* ---------- the town: a road of 38 spaces on a grid of 11 by 11 fields, with 8 plots along it ---------- */
+const WAY = [], leg = (c, r, dc, dr, n) => { for (let k = 0; k < n; k++) WAY.push([c + dc * k, r + dr * k]); };
+leg(2, 10, 0, -1, 11); leg(3, 0, 1, 0, 6); leg(8, 1, 0, 1, 3); leg(7, 3, -1, 0, 3); leg(5, 4, 0, 1, 4); leg(6, 7, 1, 0, 3); leg(8, 8, 0, 1, 3); leg(7, 10, -1, 0, 5);
+const N = WAY.length, KIND = "sbpbpebpbpfbpbpebpbpbpfbpbpebpbpfbpbpe"; // what a space does. s: start, b: buy land, p: ask for a building permit, e: a free entrance, f: a free building
+const HALL = 5, BANK = 19, WAGE = 300, PURSE = 1200, ROADS = WAY.map((_, i) => i); // passing the town hall: entrances for sale, passing the bank: money
+const PLOTS = [ // c, r, w, d: place on the grid. cost and rate: one entry for each stage, three houses and the winter garden
+  { n: "Pension Pfefferkuchen", c: 9, r: 0, w: 2, d: 3, col: "#a8683a", price: 100, door: 40, cost: [120, 60, 60, 100], rate: [20, 30, 40, 60] },
+  { n: "Gasthof Goldgans", c: 0, r: 7, w: 2, d: 4, col: "#d99a1c", price: 150, door: 50, cost: [150, 80, 80, 120], rate: [25, 40, 50, 75] },
+  { n: "Haus Zimtstern", c: 0, r: 0, w: 2, d: 4, col: "#8a5fc0", price: 200, door: 50, cost: [180, 100, 100, 150], rate: [30, 45, 60, 90] },
+  { n: "Hotel Mandelkern", c: 9, r: 7, w: 2, d: 4, col: "#2499ab", price: 250, door: 70, cost: [220, 120, 120, 180], rate: [35, 55, 75, 110] },
+  { n: "Hotel Lebkuchenherz", c: 6, r: 4, w: 3, d: 3, col: C_d8313f, price: 300, door: 70, cost: [260, 140, 140, 220], rate: [45, 65, 90, 130] },
+  { n: "Hotel Sternenglanz", c: 3, r: 3, w: 2, d: 5, col: C_3b4aa8, price: 350, door: 80, cost: [300, 160, 160, 260], rate: [50, 75, 100, 150] },
+  { n: "Schlosshotel Zuckerguss", c: 3, r: 1, w: 5, d: 2, col: "#d8689a", price: 400, door: 90, cost: [340, 180, 180, 300], rate: [55, 85, 115, 170] },
+  { n: "Hotel Winterpalast", c: 3, r: 8, w: 5, d: 2, col: C_2f9a58, price: 500, door: 100, cost: [400, 220, 220, 350], rate: [65, 100, 135, 200] }
+];
+const LOTS = PLOTS.map((_, h) => h), TOPS = 4, STAGE = ["Haus 1", "Haus 2", "Haus 3", "Wintergarten"];
+const NEXT = WAY.map(([c, r]) => [[1, 0], [0, 1], [-1, 0], [0, -1]].flatMap(([x, y]) => { const h = PLOTS.findIndex(q => c + x >= q.c && c + x < q.c + q.w && r + y >= q.r && r + y < q.r + q.d); return h < 0 ? [] : [{ h, x, y }]; })); // the plots beside every space, and on which side
+const SPOTS = LOTS.map(h => ROADS.filter(i => NEXT[i].some(q => q.h === h)));
+function newTown(n, humans, limit) { return { P: Array.from({ length: n }, (_, i) => ({ money: PURSE, pos: 0, out: false, human: i < humans })), own: LOTS.map(() => -1), lvl: LOTS.map(() => 0), doors: ROADS.map(() => -1), hall: null, turn: 0, twice: 0, round: 1, limit }; } // doors: the plot whose entrance stands at a space. hall: plots that already got an entrance on this visit
+const owns = (S, p) => LOTS.filter(h => S.own[h] === p), alive = S => S.P.map((_, i) => i).filter(i => !S.P[i].out), doorsOf = (S, h) => S.doors.filter(q => q === h).length;
+const boom = S => (S.limit || S.round < 41 ? 1 : 1 + Math.ceil((S.round - 40) / 10)); // a long game heats up: from round 41 on all nights cost more, so that it ends
+const rateOf = (S, h, l = S.lvl[h]) => (l ? PLOTS[h].rate[l - 1] * boom(S) : 0), costOf = (h, l, n = 1) => PLOTS[h].cost.slice(l, l + n).reduce((a, b) => a + b, 0);
+const landlord = (S, i) => (S.doors[i] < 0 || !S.lvl[S.doors[i]] ? -1 : S.own[S.doors[i]]); // who gets money from a guest here
+const priceOf = (S, h) => PLOTS[h].price / (S.own[h] < 0 ? 1 : 2), forSale = (S, p, i) => NEXT[i].map(q => q.h).filter(h => S.own[h] !== p && !S.lvl[h]); // land without a house can be taken over for half the price
+const canGrow = (S, p) => owns(S, p).filter(h => S.lvl[h] < TOPS), most = (S, p, h) => { let n = 0; while (S.lvl[h] + n < TOPS && costOf(h, S.lvl[h], n + 1) <= S.P[p].money) n++; return n; };
+const gates = (S, l) => l.flatMap(h => (S.lvl[h] ? SPOTS[h].filter(i => S.doors[i] < 0).map(i => ({ i, h })) : []));
+const wealth = (S, p) => S.P[p].money + owns(S, p).reduce((a, h) => a + PLOTS[h].price + costOf(h, 0, S.lvl[h]) + doorsOf(S, h) * PLOTS[h].door, 0);
+const worthNow = (S, h) => (S.lvl[h] ? PLOTS[h].cost[S.lvl[h] - 1] : PLOTS[h].price + doorsOf(S, h) * PLOTS[h].door) / 2; // what the bank pays for the top stage, or for the empty land
+const reserves = (S, p) => S.P[p].money + owns(S, p).reduce((a, h) => a + (PLOTS[h].price + costOf(h, 0, S.lvl[h]) + doorsOf(S, h) * PLOTS[h].door) / 2, 0);
+function release(S, h) { S.own[h] = -1; S.lvl[h] = 0; S.doors = S.doors.map(q => (q === h ? -1 : q)); }
+function sell(S, p, h) { S.P[p].money += worthNow(S, h); if (S.lvl[h]) S.lvl[h]--; else release(S, h); }
+/* ---------- judging: what the next throw may cost, and what is worth its money ---------- */
+const ARRIVE = 1.17 / N; // how often a player ends on one certain space, per turn
+function danger(S, p) { const l = []; for (let a = 1; a < 7; a++) for (let b = 1; b < 7; b++) { const i = (S.P[p].pos + a + b) % N, o = landlord(S, i); l.push(o < 0 || o === p ? 0 : rateOf(S, S.doors[i])); } l.sort((a, b) => a - b); return { mean: l.reduce((a, b) => a + b) / 36 * 3.5, high: l[30] * 3.5, max: l[35] * 6, hit: l.filter(x => x > 0).length / 36 }; }
+const keepOf = (S, p, L) => (L > 1 ? Math.max(60, danger(S, p).high) : L ? 180 : 350), rivals = (S, p) => Math.max(1, alive(S).filter(k => k !== p).length);
+const landScore = (S, h) => { const q = PLOTS[h], s = SPOTS[h].filter(i => S.doors[i] < 0).length; return q.rate[2] * Math.min(6, s) / (priceOf(S, h) + costOf(h, 0, 2)); };
+const growScore = (S, h, n = 1) => (rateOf(S, h, S.lvl[h] + n) - rateOf(S, h)) * Math.max(doorsOf(S, h), S.lvl[h] ? 0.5 : 2) / costOf(h, S.lvl[h], n);
+const gateScore = (S, p, q) => rateOf(S, q.h) + NEXT[q.i].filter(k => k.h !== q.h).reduce((a, k) => a + (S.own[k.h] === p ? -6 : S.own[k.h] >= 0 ? 8 : 3), 0); // better where somebody else would like to build
+const roundsLeft = S => (S.limit ? Math.max(0, S.limit - S.round) : 20), pays = (S, p, q) => rateOf(S, q.h) * 3.5 * ARRIVE * rivals(S, p) * roundsLeft(S) + PLOTS[q.h].door > PLOTS[q.h].door * 1.3;
+function choose(S, p, L, j) { // what a player of strength L does with the job j: { i: which, n: how many stages } or null
+  const have = S.P[p].money, keep = keepOf(S, p, L), top = (l, f) => l.map((q, i) => [f(q), i]).sort((a, b) => b[0] - a[0])[0]; if (!j.list.length) return null;
+  if (j.kind === "buy") { const l = j.list.map((h, i) => ({ h, i })).filter(({ h }) => have - priceOf(S, h) >= Math.max(keep, L > 1 ? PLOTS[h].cost[0] * 0.8 : 0)), bare = owns(S, p).filter(h => !S.lvl[h]).length; if (!l.length || bare > (L > 1 ? 1 : 2)) return null; return { i: l[top(l, q => landScore(S, q.h))[1]].i, n: 1 }; }
+  if (j.kind === "extra") return { i: top(j.list, h => growScore(S, h) * costOf(h, S.lvl[h]))[1], n: 1 };
+  if (j.kind === "door") { const [, i] = top(j.list, q => gateScore(S, p, q)), q = j.list[i]; return j.free || have - PLOTS[q.h].door >= keep * 0.6 && pays(S, p, q) ? { i, n: 1 } : null; }
+  if (j.kind === "double") return have - j.cost >= keep && growScore(S, j.list[0], j.n) > (L > 1 ? 0.25 : 0) ? { i: 0, n: j.n } : null;
+  let best = null, v = 0; j.list.forEach((h, i) => { for (let n = 1; n <= (L ? most(S, p, h) : 1); n++) { const s = growScore(S, h, n) * n ** 0.6; if (have - costOf(h, S.lvl[h], n) >= keep && s > v) { v = s; best = { i, n }; } } }); return S.limit && S.limit - S.round < 2 && L > 1 ? null : best;
+}
+const weakest = (S, p) => owns(S, p).sort((a, b) => (S.lvl[a] ? growLoss(S, a) : 0) - (S.lvl[b] ? growLoss(S, b) : 0))[0], growLoss = (S, h) => (rateOf(S, h) - rateOf(S, h, S.lvl[h] - 1)) * (doorsOf(S, h) + 0.2) / worthNow(S, h);
+
+/* ---------- names and settings ---------- */
+const store = (k, v) => { try { localStorage.setItem("grandhotel." + k, v); } catch (e) {} }, stored = k => { try { return localStorage.getItem("grandhotel." + k); } catch (e) { return null; } }, pickOf = (k, n, d) => { const v = stored(k); return v !== null && v >= 0 && v < n ? +v : d; };
+const FIGURES = ["", "Roland", "Nikolaus", "Ruprecht"], TINT = ["#1f6fb2", C_6d7a96, C_c2283a, C_8a5a33], LEVELS = ["Leicht", "Mittel", "Schwer"], LIMITS = [15, 30, 0];
+let seats = pickOf("seats", 3, 2) + 2, people = Math.min(seats, pickOf("people", 4, 0) + 1), level = pickOf("level", 3, 0), span = pickOf("span", 3, 1), taught = stored("taught") === "1", quick = stored("quick") === "1", help = [0, 1, 2, 3].map(i => stored("help" + i) !== "0"); // each player has their own switch for the assistant
+const setSeats = i => { seats = i + 2; store("seats", i); if (people > seats) setPeople(seats - 1); }, setPeople = i => { people = i + 1; store("people", i); if (seats < people) setSeats(people - 2); }, setLevel = i => { level = i; store("level", i); }, setSpan = i => { span = i; store("span", i); };
+const single = () => S.P.filter(q => q.human).length < 2, nameOf = p => (S.P[p].human ? single() ? "Du" : `Spieler ${p + 1}` : tut ? "Nikolaus" : FIGURES[p]), figure = p => (tut && p ? 2 : p), taler = n => `${n} Taler`, you = p => single() && S.P[p].human, percent = x => `${Math.round(x * 100)}\u00a0%`, nights = n => (n < 2 ? "1 Nacht" : `${n} Nächte`);
+
+/* ---------- the tutorial: prepared situations. set: how it starts, d: the throws, w: the button that leads on ---------- */
+const scene2 = (pos, his, land, doors = [], phase = "roll") => { const s = newTown(2, 1, 0); s.P[0].pos = pos; s.P[1].pos = his; for (const [h, p, l] of land) { s.own[h] = p; s.lvl[h] = l; } for (const [i, h] of doors) s.doors[i] = h; return { s, phase }; };
+const TUT = [
+  { title: "Worum geht es?", s: "Du baust Hotels an der Straße durch das verschneite Stendal. Wer vor einem deiner Eingänge stehen bleibt, muss bei dir übernachten und bezahlt. Wer am Ende am reichsten ist, gewinnt.", rules: ["Grundstücke am Weg kaufen", "Häuser bauen, wenn das Bauamt zustimmt", "Eingänge an die Straße setzen", "Nicht pleitegehen!"] },
+  { set: () => scene2(0, 0, []), d: [[1, 2]], w: "roll", s: "Du bist der rote Schlitten auf dem Startfeld. Würfle, dann zieht er von allein." },
+  { w: "ok", s: "Auf Feldern mit einer Münze kaufst du Land, das direkt daneben liegt. Das gelb umrandete Grundstück ist ausgewählt. Kauf es!" },
+  { set: () => scene2(1, 0, [[1, 0, 0]]), d: [[1, 2]], w: "roll", s: "Dir gehört jetzt der Gasthof Goldgans, aber noch steht dort kein Haus. Auf Feldern mit einem Hammer darfst du bauen. Würfle!" },
+  { w: "ok", permit: "yes", s: "Stell einen Bauantrag. Der Amtswürfel entscheidet: Haken heißt ja, Kreuz heißt nein, 2 kostet doppelt, und beim Stern baust du umsonst." },
+  { w: "ok", s: "Genehmigt! Zum ersten Haus gibt es einen Eingang geschenkt. Er kommt auf ein freies Feld neben dem Hotel. Setz ihn!" },
+  { set: () => scene2(2, 36, [[1, 0, 1]], [[3, 1]], "end"), d: [[2, 3], [4]], w: "next", play: true, s: "Jetzt ist Nikolaus an der Reihe. Beende deinen Zug und schau, wo er landet." },
+  { set: () => scene2(3, 9, [[1, 0, 1], [5, 1, 1]], [[3, 1]]), d: [[1, 2]], w: "roll", s: "Vier Nächte hat er bezahlt! Mehr Eingänge bringen mehr Gäste. Dafür musst du am Rathaus vorbei. Würfle!" },
+  { w: "door", s: "Du bist am Rathaus vorbeigekommen. Jetzt darfst du für jedes deiner Hotels einen Eingang kaufen. Tippe auf „Eingang“." },
+  { w: "ok", s: "Auf jedes Feld passt nur ein Eingang. Du kannst ein anderes Feld antippen oder diesen Platz nehmen. Setz ihn!" },
+  { set: () => scene2(3, 0, [[2, 1, 2]], [[9, 2]]), d: [[2, 4], [2]], w: "roll", s: "Auch die anderen bauen: Nikolaus gehört das Haus Zimtstern. Würfle und schau, was passiert." },
+  { w: "nights", s: "Erwischt! Eine Nacht kostet hier 45 Taler. Der Würfel sagt, wie viele Nächte du bleibst." },
+  { w: "next", s: "Fehlt dir einmal Geld, verkaufst du Häuser oder Land für die Hälfte an die Bank. Kommst du an der Bank vorbei, bekommst du 300 Taler." },
+  { title: "Geschafft!", s: "Mit diesen Tipps spielst du von Anfang an gut mit. Den Rest zeigt dir der Assistent.", rules: ["Kauf nur so viel Land, dass noch Geld zum Bauen bleibt", "Land ohne Haus darf dir jeder für den halben Preis abkaufen", "Hol dir am Rathaus jedes Mal neue Eingänge", "Behalte genug Geld für die nächste Übernachtung"], end: true }
+];
+
+/* ---------- the game. Phases: roll, dice, walk, guest (must stay at a hotel), job (choose land, houses or a place for an entrance), end, debt, over, panel (a page of the tutorial) ---------- */
+let S = newTown(4, 1, 0), state = "title", phase = "roll", time = 0, phaseT = 0, dice = [3, 5], stamp = "", spin = 1, walk = null, look1 = -1, job = null, debt = null, after = null, result = null, tut = null, rig = [], nudge = 0, news = [], floats = [], bubbles = [null, null, null, null], bits = [], hops = [0, 0, 0, 0], shown = [0, 0, 0, 0], pop = {}; // stamp: what the permit die says, pop: buildings that have just been built
+const setPhase = p => { phase = p; phaseT = 0; }, step = () => TUT[tut.i], me = () => S.P[S.turn], actor = () => (phase === "debt" ? debt.p : S.turn), human = () => S.P[actor()].human, WAITS = ["roll", "guest", "job", "end", "debt", "over"], ready = () => state === "play" && human() && WAITS.includes(phase) && !(tut && tut.wait);
+const speak = (p, s, t = 2) => { if (!S.P[p].human) bubbles[p] = { s, t, age: 0 }; }, tell = (p, s) => { news.push([p, s[0].toUpperCase() + s.slice(1)]); if (news.length > 60) news.shift(); }, verbOf = (p, a, b) => (you(p) ? `Du ${a}` : `${nameOf(p)} ${b}`);
+function cash(p, n) { S.P[p].money += n; floats.push({ p, n, t: 0 }); }
+const save = () => { if (!tut) store("game", phase === "over" ? "" : JSON.stringify({ S, level })); }, savedGame = () => { try { const q = JSON.parse(stored("game") || "null"); return q && q.S && q.S.doors.length === N && q.S.own.length === PLOTS.length && q.S.P.length > 1 ? q : null; } catch (e) { return null; } };
+function clean() { state = "play"; phase = "roll"; walk = job = debt = after = result = null; stamp = ""; look1 = -1; news = []; floats = []; bubbles = [null, null, null, null]; rig = []; pop = {}; shown = S.P.map(q => q.money); hops = [0, 0, 0, 0]; }
+function startGame() { tut = null; S = newTown(seats, people, LIMITS[span]); S.turn = Math.floor(Math.random() * seats); S.first = S.turn; clean(); setPhase("roll"); save(); sfx.go(); }
+function resume() { const q = savedGame(); if (!q) return; tut = null; S = q.S; level = clamp(q.level | 0, 0, 2); clean(); setPhase("roll"); }
+function startTutorial() { tut = { i: -1, wait: false }; S = scene2(0, 0, []).s; clean(); nextLesson(); sfx.go(); }
+function nextLesson() { tut.i++; tut.wait = false; const s = step(); if (!s) { endTutorial(true); return; } if (s.set) { const q = s.set(); S = q.s; clean(); setPhase(q.phase); } if (s.d) rig = s.d.slice(); if (s.title) setPhase("panel"); }
+function endTutorial(play) { taught = true; store("taught", 1); tut = null; if (play) startGame(); else menu(); }
+function menu() { tut = null; state = "title"; S = newTown(4, 1, 0); shown = S.P.map(q => q.money); look1 = -1; job = null; bubbles = [null, null, null, null]; floats = []; }
+const togglePause = () => { state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
+function toggleHelp() { const i = actor(); help[i] = !help[i]; store("help" + i, +help[i]); }
+const toggleQuick = () => { quick = !quick; store("quick", +quick); }, d6 = () => 1 + Math.floor(Math.random() * 6);
+
+function throwDice(n, then, mark = "") { dice = rig.length && !mark ? rig.shift() : Array.from({ length: n }, d6); stamp = mark; spin = 0; look1 = -1; sfx.dice(); setPhase("dice"); after = then; }
+function roll() {
+  const p = S.turn; S.hall = null; throwDice(2, () => { const twin = dice[0] === dice[1]; if (twin && S.twice < 2) S.twice++; else { if (twin) tell(p, "Der dritte Pasch: danach ist Schluss"); S.twice = 0; } walk = { left: dice[0] + dice[1], t: 0 }; setPhase("walk"); });
+}
+function arrive() { // first the guests pay, then the space counts
+  const i = me().pos, o = landlord(S, i); walk = null; if (o >= 0 && o !== S.turn) { look1 = S.doors[i]; setPhase("guest"); return; } useSpace();
+}
+function stay() { // the die says how many nights
+  const p = S.turn, h = S.doors[me().pos], o = S.own[h]; throwDice(1, () => { const n = dice[0], r = n * rateOf(S, h); tell(p, `${verbOf(p, "bleibst", "bleibt")} ${nights(n)} ${h ? "im" : "in der"} ${PLOTS[h].n}: ${r}`); if (r > 250) speak(o, "Beehren Sie uns bald wieder!"); charge(p, r, o, useSpace); });
+}
+function useSpace() {
+  const p = S.turn, i = me().pos, k = KIND[i], q = me(); setPhase("end"); if (q.out) return;
+  if (k === "b") { const l = forSale(S, p, i), can = l.filter(h => priceOf(S, h) <= q.money); if (can.length) openJob("buy", can); else tell(p, l.length ? `${verbOf(p, "hast", "hat")} zu wenig Geld für Land` : "Hier ist kein Land mehr zu haben"); }
+  else if (k === "p") { const l = canGrow(S, p), can = l.filter(h => most(S, p, h) > 0); if (can.length) openJob("build", can); else tell(p, l.length ? `${verbOf(p, "hast", "hat")} zu wenig Geld zum Bauen` : `${verbOf(p, "hast", "hat")} nichts zu bauen`); }
+  else if (k === "f") { const l = canGrow(S, p); if (l.length) openJob("extra", l); else tell(p, `${verbOf(p, "hast", "hat")} nichts zu bauen`); } else if (k === "e") { const l = gates(S, owns(S, p)); if (l.length) openJob("door", l, { free: true }); else tell(p, `${verbOf(p, "kannst", "kann")} keinen Eingang setzen`); }
+}
+function openJob(kind, list, more = {}) { look1 = -1; job = { kind, list, i: 0, n: 1, free: false, ...more }; const c = human() ? choose({ ...S, P: S.P.map(q => ({ ...q, money: q.money + 1000 })) }, S.turn, 2, job) : null; if (c) { job.i = c.i; if (kind === "build") job.n = Math.min(c.n, most(S, S.turn, list[c.i])); } setPhase("job"); } // the best choice is already marked
+const doorList = () => (S.hall ? gates(S, owns(S, S.turn).filter(h => !S.hall.includes(h) && PLOTS[h].door <= me().money)) : []), chosen = () => { const q = job.list[job.i]; return typeof q === "object" ? q.h : q; };
+const PERMIT = ["yes", "yes", "yes", "no", "double", "gift"];
+function doJob() {
+  const j = job, p = S.turn, h = chosen(), q = PLOTS[h]; job = null;
+  if (j.kind === "buy") { const o = S.own[h], c = priceOf(S, h); cash(p, -c); if (o >= 0) { cash(o, c); speak(o, "Wie ärgerlich!"); } S.own[h] = p; sfx.buy(); tell(p, `${verbOf(p, "kaufst", "kauft")} ${o >= 0 ? `${nameOf(o) === "Du" ? "dir" : nameOf(o)} ` : ""}${q.n} für ${c}${o >= 0 ? " ab" : ""}`); setPhase("end"); }
+  else if (j.kind === "door") { if (!j.free) { cash(p, -q.door); S.hall.push(h); } S.doors[j.list[j.i].i] = h; sfx.build(); tell(p, `${verbOf(p, "setzt", "setzt")} einen Eingang für ${q.n}`); setPhase("end"); }
+  else if (j.kind === "extra") raise(h, 1, 0); else if (j.kind === "double") raise(h, j.n, j.cost);
+  else { const c = costOf(h, S.lvl[h], j.n), mark = tut ? step().permit || "yes" : PERMIT[d6() - 1]; throwDice(1, () => { stamp = ""; if (mark === "no") { tell(p, `Das Bauamt sagt nein zu ${q.n}`); sfx.no(); speak(p, "So ein Mist!"); setPhase("end"); } else if (mark === "gift") { tell(p, "Das Bauamt schenkt den Bau"); raise(h, j.n, 0); } else if (mark === "yes") raise(h, j.n, c); else if (me().money < c * 2) { tell(p, "Doppelter Preis: Dafür reicht das Geld nicht"); setPhase("end"); } else openJob("double", [h], { n: j.n, cost: c * 2 }); }, mark); }
+}
+function raise(h, n, c) { // more stages for a hotel. The first house brings a free entrance
+  const p = S.turn, l = S.lvl[h]; if (c) cash(p, -c); for (let k = 0; k < n; k++) pop[h + "," + (l + k)] = time + k * 0.25; S.lvl[h] += n; sfx.build(); sparkle(S.lvl[h] === TOPS ? 50 : 20); tell(p, `${verbOf(p, "baust", "baut")} ${PLOTS[h].n} aus: ${S.lvl[h] === TOPS ? "mit Wintergarten" : S.lvl[h] < 2 ? "1 Haus" : `${S.lvl[h]} Häuser`}`); const d = gates(S, [h]); if (!l && d.length) openJob("door", d, { free: true }); else setPhase("end");
+}
+function charge(p, n, to, then) { // money from p to somebody
+  if (S.P[p].money >= n) { cash(p, -n); cash(to, n); sfx.pay(); then(); return; } debt = { p, n, to, then }; look1 = -1; setPhase("debt"); sfx.no();
+}
+function settle() { const d = debt; if (S.P[d.p].money < d.n) return; debt = null; look1 = -1; charge(d.p, d.n, d.to, d.then); }
+function giveUp() { // the player is broke: the bank buys everything, and the money goes to the landlord
+  const { p, to } = debt, q = S.P[p], all = reserves(S, p); for (const h of owns(S, p)) release(S, h); cash(to, Math.min(all, debt.n)); q.money = 0; q.out = true; debt = null; look1 = -1; tell(p, `${verbOf(p, "bist", "ist")} pleite`); speak(p, "Pleite!"); sfx.lose(); S.twice = 0; if (over()) finish(); else passOn();
+}
+const over = () => alive(S).length < 2 || !S.demo && !alive(S).some(p => S.P[p].human) || S.limit && S.round > S.limit;
+function finish() { const l = S.P.map((_, i) => i).sort((a, b) => S.P[a].out - S.P[b].out || wealth(S, b) - wealth(S, a)), w = l[0]; result = { w, l, good: S.P[w].human ? 1 : -1 }; setPhase("over"); save(); if (S.P[w].human) { sfx.end(); sparkle(140); } else sfx.lose(); }
+function passOn() { // the next player
+  look1 = -1; S.hall = null; if (S.twice && !me().out) { setPhase("roll"); return; } S.twice = 0; do { S.turn = (S.turn + 1) % S.P.length; if (S.turn === (S.first || 0)) { S.round++; if (!S.limit && S.round > 40 && S.round % 10 === 1) tell(0, `Weihnachtstrubel: alle Nächte mal ${boom(S)}`); } } while (S.P[S.turn].out); if (over()) { finish(); return; } setPhase("roll"); save();
+}
+
+/* ---------- what the player can do now: [text, key, action, colour, possible] ---------- */
+function actions() {
+  const p = actor(), q = S.P[p], G1 = C_23824b, R1 = C_c42f3a, I1 = C_24304f, F1 = C_6f7b9c; if (state !== "play" || phase === "over" || phase === "panel") return []; if (!human()) return [[quick ? "Normal" : "Schneller", "S", "quick", I1, true]]; if (tut && tut.wait || !WAITS.includes(phase)) return [];
+  if (phase === "guest") return [["Nächte würfeln", "Enter", "nights", G1, true]];
+  if (phase === "debt") return [["Bezahlen", "Enter", "settle", G1, q.money >= debt.n], ...(look1 >= 0 && S.own[look1] === p ? [[`Verkaufen +${worthNow(S, look1)}`, "V", "sell", I1, q.money < debt.n]] : []), ["Automatisch", "A", "auto", I1, q.money < debt.n && owns(S, p).length > 0], ["Aufgeben", "Z", "quit", R1, q.money < debt.n]];
+  if (phase === "job") { const j = job, h = chosen(), m = j.kind === "build" ? most(S, p, h) : 1; return [[{ buy: "Kaufen", build: "Bauantrag", extra: "Gratis bauen", door: "Setzen", double: "Bezahlen" }[j.kind], "Enter", "ok", G1, true], ...(m > 1 ? [[`Stufen: ${j.n}`, "U", "more", I1, true]] : []), ...(j.list.length > 1 ? [["Anderes", "A", "other", I1, true]] : []), ["Nein", "X", "skip", R1, true]]; }
+  if (look1 >= 0) return [["Zurück", "X", "close", F1, true]]; if (phase === "roll") return [["Würfeln", "Enter", "roll", G1, true]];
+  return [[S.twice ? "Nochmal" : "Fertig", "Enter", "next", G1, true], ...(doorList().length ? [["Eingang", "E", "door", I1, true]] : [])];
+}
+function act(a) { // every button of the player goes through here, so the tutorial can wait for the right one
+  if (a === "quick") { toggleQuick(); return; } const l = actions().find(q => q[2] === a); if (!l || !l[4]) { sfx.no(); return; } const p = actor(); if (tut) { if (step().w !== a && a !== "other") { if (a === "close") look1 = -1; sfx.no(); nudge = 0.7; return; } if (a === "next" && !step().play) { nextLesson(); return; } if (a !== "other") tut.wait = true; }
+  if (a === "roll") roll(); else if (a === "nights") stay(); else if (a === "ok") doJob(); else if (a === "skip") { job = null; sfx.pass(); setPhase("end"); } else if (a === "other") turnTo(1); else if (a === "more") { job.n = job.n % most(S, p, chosen()) + 1; sfx.tick(); } else if (a === "next") passOn(); else if (a === "door") openJob("door", doorList()); else if (a === "close") { look1 = -1; sfx.tick(); }
+  else if (a === "sell") { const h = look1; sell(S, p, h); if (S.own[h] !== p) look1 = -1; sfx.chip(); } else if (a === "settle") settle(); else if (a === "auto") { while (S.P[p].money < debt.n) { const h = weakest(S, p); if (h === undefined) break; sell(S, p, h); } sfx.chip(); if (S.P[p].money >= debt.n) settle(); } else if (a === "quit") giveUp();
+}
+function turnTo(d) { job.i = (job.i + d + job.list.length) % job.list.length; if (job.kind === "build") job.n = 1; sfx.tick(); }
+function tapBoard(q) { // q: { i } a space of the road or { h } a plot
+  if (!q || !ready()) return; if (phase === "job") { const hits = job.list.map((_, n) => n).filter(n => { const k = job.list[n]; return typeof k === "object" ? k.i === q.i || k.h === q.h : k === q.h; }); if (!hits.length || job.kind === "double") return; const at = hits.indexOf(job.i); if (at < 0 || hits.length > 1) { job.i = hits[(at + 1) % hits.length]; if (job.kind === "build") job.n = 1; } sfx.tick(); return; }
+  if (tut || !["roll", "end", "debt"].includes(phase)) return; const h = q.h ?? S.doors[q.i]; look1 = h === undefined || h < 0 || h === look1 ? -1 : h; sfx.tick();
+}
+
+/* ---------- the computer players ---------- */
+function think() {
+  const p = S.turn, L = tut ? 0 : level; if (phase === "debt") { const d = debt.p; if (S.P[d].money >= debt.n) settle(); else if (reserves(S, d) < debt.n) giveUp(); else { sell(S, d, weakest(S, d)); sfx.chip(); phaseT = 0.4; } return; }
+  if (phase === "roll") roll(); else if (phase === "guest") stay();
+  else if (phase === "job") { const c = tut ? null : choose(S, p, L, job); if (c && (L || job.free || job.kind === "extra" || Math.random() < 0.8)) { job.i = c.i; job.n = c.n; doJob(); } else { if (job.kind === "buy") tell(p, `${nameOf(p)} kauft hier nichts`); job = null; setPhase("end"); } }
+  else if (phase === "end") { const l = tut ? [] : doorList(); if (l.length && choose(S, p, L, { kind: "door", list: l })) { openJob("door", l); phaseT = 0.3; return; } passOn(); }
+}
+
+/* ---------- the assistant ---------- */
+function advice() {
+  if (tut) return tut.wait ? "" : step().s; const p = actor(), q = S.P[p]; if (phase === "over") return `Das Vermögen zählt Geld, Land, Häuser und Eingänge zusammen. Gespielt habt ihr ${Math.min(S.round, S.limit || S.round)} Runden.`; if (!human() || !help[p] || !WAITS.includes(phase)) return "";
+  if (phase === "guest") { const r = rateOf(S, S.doors[q.pos]); return `Eine Nacht kostet ${taler(r)}. Mit etwas Glück bleibst du nur eine, höchstens sechs für ${taler(r * 6)}.`; }
+  if (phase === "debt") { const h = weakest(S, p), out = reserves(S, p) < debt.n; return q.money >= debt.n ? "Jetzt reicht dein Geld. Bezahle!" : out ? `Du brauchst ${taler(debt.n)}, aber alles zusammen bringt nur ${taler(reserves(S, p))}. Leider ist hier Schluss.` : `Du brauchst ${taler(debt.n)}. Am wenigsten schadet ein Verkauf bei ${PLOTS[h].n}. Tippe es an, oder nimm „Automatisch“.`; }
+  if (phase === "job") {
+    const j = job, h = chosen(), n = PLOTS[h], c = choose(S, p, 2, j), same = c && c.i === j.i, d = danger(S, p);
+    if (j.kind === "buy") return !c ? `Lieber nicht: ${owns(S, p).filter(k => !S.lvl[k]).length > 1 ? "Bau erst auf deinem anderen Land." : "Danach fehlt dir das Geld zum Bauen."}` : same ? `Kauf ${n.n}! ${S.own[h] >= 0 ? `Es gehört ${nameOf(S.own[h])}, hat aber kein Haus und kostet nur die Hälfte.` : `Dort ist Platz für ${SPOTS[h].filter(i => S.doors[i] < 0).length} Eingänge.`}` : `Besser wäre ${PLOTS[j.list[c.i]].n}.`;
+    if (j.kind === "extra") return same ? `Bau bei ${n.n}, das spart dir am meisten.` : `Mehr bringt es bei ${PLOTS[j.list[c.i]].n}.`; if (j.kind === "double") return c ? `Bezahl ${taler(j.cost)}, das lohnt sich trotzdem.` : "Zu teuer! Warte lieber auf den nächsten Antrag.";
+    if (j.kind === "door") return c && same || j.free ? `${j.free ? "Ein Eingang geschenkt! " : ""}Hier bringt jeder Gast ${taler(rateOf(S, h))} pro Nacht.${same || !c ? "" : ` Noch besser ist ein Platz für ${PLOTS[j.list[c.i].h].n}.`}` : c ? "Das geht. Ein Platz neben fremdem Land wäre noch besser." : "Behalte dein Geld lieber, der Eingang lohnt sich gerade nicht.";
+    const cost = costOf(h, S.lvl[h], j.n); return !c ? `Lieber nicht: Es könnten bis zu ${taler(d.max)} für eine Übernachtung fällig werden.` : same && j.n <= c.n ? `Stell den Antrag! Für ${taler(cost)} steigt der Preis pro Nacht auf ${rateOf(S, h, S.lvl[h] + j.n)}.${j.n < c.n ? ` Du kannst dir ${c.n} Stufen leisten.` : ""}` : same ? "Das ist etwas viel auf einmal. Behalte Geld für Übernachtungen." : `Mehr bringt der Ausbau bei ${PLOTS[j.list[c.i]].n}.`;
+  }
+  if (look1 >= 0) { const h = look1, o = S.own[h], n = SPOTS[h].filter(i => S.doors[i] < 0).length; return o < 0 ? `Dieses Land ist frei und hat Platz für ${n} Eingänge.` : S.lvl[h] ? `${doorsOf(S, h) === 1 ? "1 Eingang" : `${doorsOf(S, h)} Eingänge`}, eine Nacht kostet ${taler(rateOf(S, h))}. ${o === p ? "Neue Eingänge gibt es am Rathaus." : ""}` : o === p ? "Bau hier bald: Ohne Haus darf es dir jeder für den halben Preis abkaufen." : `Noch ohne Haus. Auf einem Münzfeld daneben kannst du es für ${taler(priceOf(S, h))} übernehmen.`; }
+  if (phase === "end") return doorList().length ? choose(S, p, 2, { kind: "door", list: doorList() }) ? "Du warst am Rathaus: Kauf jetzt neue Eingänge, dann kommen mehr Gäste." : "Eingänge gäbe es jetzt am Rathaus. Behalte dein Geld aber lieber." : S.twice ? "Ein Pasch! Du darfst noch einmal würfeln." : "Hier ist alles erledigt. Beende deinen Zug.";
+  const d = danger(S, p); return d.hit ? `Mit ${percent(d.hit)} musst du nach dem nächsten Wurf übernachten. Das kostet höchstens ${taler(d.max)}.` : "Würfle! Im Moment kann dir nichts passieren.";
+}
+function sparkle(n) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(15, 90); bits.push({ x: rand(-26, 26), y: TOP + 12, z: rand(-26, 26), vx: Math.cos(a) * v, vy: rand(50, 140), vz: Math.sin(a) * v, t: rand(0.8, 1.9), c: rgb(i % 3 ? LIGHTS[i % 4] : "#ffffff") }); } }
+function update(dt) {
+  if (state === "pause") return; time += dt; for (const b of bits) { b.t -= dt; b.vy -= 130 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } bits = bits.filter(b => b.t > 0); if (state !== "play") return;
+  bubbles = bubbles.map(b => b && (b.age += dt) < b.t ? b : null); for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < 1.6); nudge = Math.max(0, nudge - dt); shown = S.P.map((q, i) => { const d = q.money - (shown[i] ?? q.money); return Math.abs(d) < 2 ? q.money : q.money - d * Math.exp(-dt * 7); });
+  if (quick && !human() && !tut) dt *= 2.6; phaseT += dt; hops = hops.map(h => Math.max(0, h - dt * 4)); spin = Math.min(1, spin + dt * 1.25);
+  if (phase === "dice") { if (spin >= 1 && phaseT > (stamp ? 1.7 : 1)) { const f = after; after = null; f(); } }
+  else if (phase === "walk") { walk.t += dt; if (walk.t < 0.15) return; walk.t = 0; const q = me(), p = S.turn; if (!walk.left) { arrive(); return; } walk.left--; q.pos = (q.pos + 1) % N; hops[p] = 1; sfx.hop(); if (q.pos === BANK) { cash(p, WAGE); tell(p, `${verbOf(p, "kommst", "kommt")} an der Bank vorbei: +${WAGE}`); sfx.chip(); } if (q.pos === HALL) { S.hall = []; if (doorList().length) { tell(p, `${verbOf(p, "kommst", "kommt")} am Rathaus vorbei`); bell(1319, 0, 0.05); } } }
+  else if (!human() && WAITS.includes(phase) && phase !== "over") { if (phaseT > { roll: 0.5, guest: 1, job: 1, end: 0.6, debt: 0.7 }[phase]) think(); } else if (tut && tut.wait && human() && WAITS.includes(phase) && phaseT > 0.5) nextLesson();
+}
+
+/* ---------- input ---------- */
+let touchMode = false, shownVP = null, buttons = []; // the buttons of the last picture
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.code.startsWith("Arrow") || /^(Space|Enter|Backspace)$/.test(e.code)) e.preventDefault(); wakeAudio(); if (e.repeat) return; touchMode = false;
+  if (e.code === "KeyM") { muted = !muted; return; } if (e.code === "KeyN") { musicOn = !musicOn; return; } if (e.code === "Escape") { if (state === "play") state = "pause"; else menu(); return; } if (e.code === "KeyP") { togglePause(); return; }
+  const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code]; if (d && ready()) { if (phase === "job") turnTo(d); else if (!tut && ["roll", "end", "debt"].includes(phase)) { look1 = look1 < 0 ? d > 0 ? 0 : PLOTS.length - 1 : (look1 + d + PLOTS.length) % PLOTS.length; sfx.tick(); } return; }
+  const k = e.code === "Space" || e.code === "NumpadEnter" ? "enter" : e.key.toLowerCase(), b = buttons.find(q => q.key === k); if (b) b.act();
+});
+addEventListener("blur", () => { if (state === "play") state = "pause"; });
+const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+const spot = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H2 }; };
+function boardAt(p) { // the space or plot under a point, found step by step on the plane of the board
+  let x = 0, z = 0; for (let i = 0; i < 14; i++) { const a = project(x, FLOOR, z), b = project(x + 0.5, FLOOR, z), c = project(x, FLOOR, z + 0.5), A = (b.x - a.x) * 2, B = (c.x - a.x) * 2, C = (b.y - a.y) * 2, D = (c.y - a.y) * 2, k = A * D - B * C, u = p.x - a.x, v = p.y - a.y; x = clamp(x + (D * u - B * v) / k, -70, 70); z = clamp(z + (A * v - C * u) / k, -70, 70); }
+  const c = Math.floor(x / 8 + 5.5), k = Math.floor(z / 8 + 5.5), i = WAY.findIndex(q => q[0] === c && q[1] === k), h = PLOTS.findIndex(q => c >= q.c && c < q.c + q.w && k >= q.r && k < q.r + q.d); return i >= 0 ? { i } : h >= 0 ? { h } : null;
+}
+cv.addEventListener("pointerdown", e => { e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch"; const b = buttons.findLast(q => inside(p, q)); if (b) b.act(); else if (state === "play") tapBoard(boardAt(p)); });
+addEventListener("pointerup", wakeAudio);
+const project = (x, y, z) => { const q = [x, y, z, 1], w = [0, 1, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return { x: (w[0] / w[2] + 1) / 2 * W, y: (1 - w[1] / w[2]) / 2 * H2 }; };
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); }
+function text(s, x, y, size, c = C_24304f, al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
+
+const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
+const LIGHTS = [C_ffd166, "#ff6b6b", "#7ee0a1", "#8ecbff"];
+const WHEEL = { r: 62, y: 80 };
+/* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
+const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = C_fff; throw new Error("WebGL 2 unavailable"); }
+const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
+const FOG = [0.30, 0.36, 0.58];
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float;\n" + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return new Proxy({ p }, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) });
+}
+const solid = program(`layout(location=0) in vec3 pos; layout(location=1) in vec4 col; uniform mat4 vp, model; uniform vec3 cam; out vec3 rel; out vec4 c;
+  void main(){ vec4 w = model * vec4(pos, 1.); rel = w.xyz - cam; c = col; gl_Position = vp * w; }`,
+`in vec3 rel; in vec4 c; uniform vec3 fog; uniform float alpha, fogK; out vec4 o;
+  void main(){ vec3 n = normalize(cross(dFdx(rel), dFdy(rel))); if (dot(n, rel) > 0.) n = -n;
+    vec3 lit = c.rgb * (mix(vec3(.34,.35,.52), vec3(.62,.69,.92), .5 + .5 * n.y) + vec3(.5,.46,.4) * max(dot(n, normalize(vec3(-.45,.75,.5))), 0.));
+    float f = 1. - exp(-pow(length(rel) * fogK, 1.6)); o = vec4(mix(mix(lit, c.rgb, c.a), fog, f * (1. - .45 * c.a)), alpha); }`);
+const spark = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 col; layout(location=2) in float size; uniform mat4 vp; uniform float px; out vec3 c;
+  void main(){ gl_Position = vp * vec4(pos, 1.); float w = max(gl_Position.w, 1.); gl_PointSize = clamp(size * px / w, 1., 220.); c = col * exp(-w * .0011); }`,
+`in vec3 c; out vec4 o; void main(){ float d = max(0., 1. - 2. * length(gl_PointCoord - .5)); o = vec4(c * (d * d * .8 + smoothstep(.55, .8, d)), 1.); }`);
+
+class Mesh {
+  constructor() { this.d = []; this.t = [0, 0, 0, 1, 0, 1]; }
+  at(x, y, z, a, fn, sy = 1) { const o = this.t; this.t = [x, y, z, Math.cos(a), Math.sin(a), sy]; fn(this); this.t = o; return this; }
+  v(p, c, e) { const [x, y, z, k, s, sy] = this.t; this.d.push(x + p[0] * k - p[2] * s, y + p[1] * sy, z + p[0] * s + p[2] * k, c[0], c[1], c[2], e); }
+  tri(a, b, c, col, e = 0) { col = rgb(col); this.v(a, col, e); this.v(b, col, e); this.v(c, col, e); }
+  quad(a, b, c, d, col, e = 0) { this.tri(a, b, c, col, e); this.tri(a, c, d, col, e); }
+  box(x, y, z, w, h, d, col, e = 0, top = col) {
+    const X = [x - w / 2, x + w / 2], Y = [y, y + h], Z = [z - d / 2, z + d / 2], p = (i, j, k) => [X[i], Y[j], Z[k]];
+    this.quad(p(0,0,0), p(1,0,0), p(1,1,0), p(0,1,0), col, e); this.quad(p(0,0,1), p(1,0,1), p(1,1,1), p(0,1,1), col, e);
+    this.quad(p(0,0,0), p(0,0,1), p(0,1,1), p(0,1,0), col, e); this.quad(p(1,0,0), p(1,0,1), p(1,1,1), p(1,1,0), col, e);
+    this.quad(p(0,1,0), p(1,1,0), p(1,1,1), p(0,1,1), top, e); this.quad(p(0,0,0), p(1,0,0), p(1,0,1), p(0,0,1), col, e);
+  }
+  tube(x, y, z, r1, r2, h, n, col, e = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) / n * TAU, b = (i + 1.5) / n * TAU, p = (t, r, q) => [x + Math.cos(t) * r, q, z + Math.sin(t) * r];
+      this.quad(p(a, r1, y), p(b, r1, y), p(b, r2, y + h), p(a, r2, y + h), col, e); if (r2 > 0) this.tri(p(a, r2, y + h), p(b, r2, y + h), [x, y + h, z], col, e);
+    }
+  }
+  ball(x, y, z, r, col, e = 0) {
+    const p = (i, j) => { const a = i / 8 * TAU, b = j / 5 * Math.PI; return [x + r * Math.sin(b) * Math.cos(a), y + r * Math.cos(b), z + r * Math.sin(b) * Math.sin(a)]; };
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), col, e);
+  }
+  roof(x, y, z, w, h, d, col, wall) { // ridge runs along z
+    const l = x - w / 2, r = x + w / 2, f = z + d / 2, b = z - d / 2, t = y + h;
+    this.quad([l, y, b], [l, y, f], [x, t, f], [x, t, b], col); this.quad([r, y, b], [r, y, f], [x, t, f], [x, t, b], col);
+    this.tri([l, y, f], [r, y, f], [x, t, f], wall || col); this.tri([l, y, b], [r, y, b], [x, t, b], wall || col);
+  }
+  beam(a, b, w, col, e = 0) {
+    const d = b.map((q, i) => q - a[i]), l = Math.hypot(...d) || 1, u = d.map(q => q / l), s = Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let m = cr(u, s); const ml = Math.hypot(...m); m = m.map(q => q / ml * w / 2); const n = cr(u, m), o = (p, i, j) => p.map((q, k) => q + m[k] * i + n[k] * j);
+    for (const [i, j, k, q] of [[1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1], [-1, 1, 1, 1]]) this.quad(o(a, i, j), o(a, k, q), o(b, k, q), o(b, i, j), col, e);
+  }
+  done() {
+    this.n = this.d.length / 7; this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.d), gl.STATIC_DRAW); this.d = null;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    return this;
+  }
+}
+const make = fn => { const m = new Mesh(); fn(m); return m.done(); };
+
+/* ---------- buildings and figures from Rolandspurt 3D ---------- */
+const WARM = C_ffd98a, SNOW = "#e8effc", bulbs = [];
+const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
+function roland3(m, x, z) { // the Roland of Stendal with his raised sword, looking west to the road
+  const stone = "#cfc6b4", dark = "#8d8676", gold = C_ffd166; m.box(x, 0, z, 26, 4, 26, "#9aa2b8", 0, SNOW); m.box(x, 4, z, 17, 10, 17, "#b9b0a0", 0, SNOW);
+  for (const s of [-1, 1]) { m.tube(x, 14, z + s * 4, 2.6, 3.4, 22, 8, stone); m.box(x - 2, 14, z + s * 4, 8, 2.6, 4.6, dark); m.tube(x, 24, z + s * 4, 3.7, 3.7, 3, 8, dark); }
+  m.tube(x, 34, z, 8.6, 6.6, 8, 10, dark); m.tube(x, 41, z, 6.6, 8.4, 16, 10, stone); m.tube(x, 41, z, 7.2, 7.2, 2, 10, gold, 0.4); m.tube(x, 57, z, 8.4, 3, 3, 10, stone);
+  m.ball(x, 64, z, 5, "#e2d8c4"); m.ball(x + 1.6, 65, z, 5.6, "#7a5a3c"); for (const s of [-1, 1]) { m.ball(x, 61.5, z + s * 4.6, 2.6, "#7a5a3c"); m.box(x - 4.8, 64.4, z + s * 1.8, 0.8, 1.1, 1.1, C_1d2340); } m.box(x - 5, 61, z, 0.8, 0.8, 2.6, "#8b4a40"); // curls and face
+  m.beam([x, 55, z - 8], [x - 5, 45, z - 13], 4.4, stone); m.beam([x - 5, 45, z - 13], [x - 11, 50, z - 12], 4, stone); m.beam([x - 11, 46, z - 12], [x - 11, 96, z - 12], 2, "#eef3ff", 0.45); m.beam([x - 11, 53, z - 17], [x - 11, 53, z - 7], 1.8, gold, 0.6); m.ball(x - 11, 45, z - 12, 1.8, gold, 0.6);
+  m.beam([x, 55, z + 8], [x - 6, 44, z + 12], 4.4, stone); m.box(x - 8, 36, z + 11, 2, 16, 15, "#e6dcc4", 0.2); m.quad([x - 9, 36, z + 3.5], [x - 9, 36, z + 18.5], [x - 9, 27, z + 11], [x - 9, 27, z + 11], "#e6dcc4", 0.2); m.box(x - 8, 50.6, z + 11, 3, 1.6, 16, gold, 0.5); m.ball(x - 9, 43, z + 11, 3, gold, 0.5);
+  m.tube(x, 69, z, 4.6, 0, 9, 8, C_c42f3a); m.tube(x, 68.4, z, 5.4, 5.4, 1.8, 8, C_fff); m.ball(x, 78.5, z, 1.6, C_fff);
+}
+function dom3(m, x, z) { // cathedral of St. Nikolaus: two sturdy towers, a long nave and its medieval stained glass
+  const brick = "#9c4a38", band = "#d8b08c", GLASS = ["#4f8fff", "#ff5a5a", C_ffc93c, "#4fd08a", "#b57bff"];
+  m.box(x, 0, z - 42, 38, 50, 66, brick); m.roof(x, 50, z - 42, 42, 32, 68, SNOW, brick); m.tube(x, 72, z - 42, 3, 2.4, 14, 8, brick); m.tube(x, 86, z - 42, 3.4, 0, 18, 8, C_5fa593);
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const c = z - 18 - i * 12; for (let r = 0; r < 6; r++) for (const e of [-1, 1]) m.box(x + s * 19, 11 + r * 5, c + e * 1.7, 1.4, 4.4, 2.9, GLASS[(i * 2 + r + (e > 0 ? 3 : 0)) % 5], 0.95); m.box(x + s * 20, 0, c + 6, 5, 42, 2.4, brick, 0, SNOW); }
+  m.box(x, 0, z, 16, 62, 22, brick); m.roof(x, 62, z, 18, 14, 22, SNOW, brick);
+  for (const s of [-1, 1]) { const c = x + s * 17; m.box(c, 0, z, 20, 92, 24, brick); for (const y of [30, 58, 90]) m.box(c, y, z, 21.4, 2, 25.4, band); for (const y of [36, 64]) for (const e of [-4.5, 4.5]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 12, 4, 17, 1.6, WARM, 0.85); m.box(c + s * 10, y, z + e, 1.6, 17, 4, WARM, 0.85); } m.tube(c, 92, z, 16, 0, 34, 4, C_5fa593); m.ball(c, 127, z, 1.7, C_ffd166, 0.8); }
+  m.box(x, 0, z + 11, 9, 19, 2, band); m.box(x, 0, z + 11.6, 6, 16, 2, C_4a2e20); for (let r = 0; r < 5; r++) for (const e of [-1, 0, 1]) m.box(x + e * 3.4, 26 + r * 5, z + 11, 2.9, 4.4, 1.6, GLASS[(r * 2 + e + 1) % 5], 0.95);
+}
+function marien3(m, x, z) { // Marienkirche: brick hall church with two slender spires and its clock
+  const brick = "#a5503c", copper = C_5fa593, band = "#e0bd97"; m.box(x, 0, z - 34, 46, 46, 52, brick); m.roof(x, 46, z - 34, 50, 34, 54, SNOW, brick);
+  for (const s of [-1, 1]) for (const q of [-52, -40, -28, -16]) { m.box(x + s * 23, 10, z + q, 1.8, 27, 5.5, WARM, 0.9); m.box(x + s * 24, 0, z + q + 6, 4, 38, 2, brick, 0, SNOW); }
+  m.box(x, 0, z, 12, 80, 18, brick); m.box(x, 80, z, 12, 2, 18, band);
+  for (const s of [-1, 1]) { const c = x + s * 13; m.box(c, 0, z, 17, 98, 20, brick); for (const y of [26, 52, 76, 97]) m.box(c, y, z, 18.4, 1.8, 21.4, band); for (const y of [32, 58, 81]) { for (const e of [-3.4, 3.4]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 10, 3.2, 13, 1.6, WARM, 0.88); m.box(c + s * 8.5, y, z + e, 1.6, 13, 3.2, WARM, 0.88); } }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) m.tube(c + a * 7, 98, z + b * 8, 2, 0, 15, 6, copper); m.tube(c, 98, z, 10.5, 0, 66, 8, copper); m.ball(c, 165, z, 1.7, C_ffd166, 0.8); }
+  m.tube(x, 82, z, 4, 0, 24, 8, copper); m.box(x, 0, z + 9.6, 8, 17, 2, C_4a2e20); // the clock
+  m.at(x, 0, z, 0, q => { q.box(0, 40, 9.6, 14, 14, 1.2, "#1d3f7a", 0.4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 46.4 + Math.sin(a) * 5.4, 10.4, 1.4, 1.4, 1, C_ffd166, 1); } q.box(0, 47, 10.6, 1.1, 4.8, 1, C_ffd166, 1); q.box(1.7, 46.4, 10.6, 3.8, 1.1, 1, C_ffd166, 1); });
+}
+function pine3(m, x, z, s) {
+  m.tube(x, 0, z, 2.2 * s, 2 * s, 7 * s, 5, "#5c4033");
+  for (let i = 0; i < 3; i++) { const r = (14 - i * 3.4) * s, y = (6 + i * 10) * s; m.tube(x, y, z, r, 0, 18 * s, 8, "#2a6b58"); m.tube(x, y + 9.2 * s, z, r * 0.53, 0, 9.5 * s, 8, SNOW); }
+}
+const VAULT = [[-42, 30], [-39, 42], [-30, 52], [-16, 59], [0, 63], [16, 59], [30, 52], [39, 42], [42, 30]]; // pointed arch, wide enough for the road
+function gate3(m) { // Uenglinger Tor: the road runs through a square brick gate with corner turrets and a round tower on top. Front faces local +z
+  const brick = "#a5503a", dark = "#7c382f", white = "#efe4d2", tile = "#b8523c", end = -100, mid = end / 2;
+  const arch = fn => { for (let i = 0; i < 8; i++) fn(VAULT[i], VAULT[i + 1]); };
+  const rib = (z, k, w, c) => { arch((a, b) => m.beam([a[0] * k, a[1] * k, z], [b[0] * k, b[1] * k, z], w, c)); for (const s of [-1, 1]) m.box(s * 41, 0, z, 2.4, 30, 4, c); };
+  for (const z of [0, end]) arch((a, b) => m.quad([a[0], a[1], z], [b[0], b[1], z], [b[0], 78, z], [a[0], 78, z], brick)); rib(0.5, 1, 3.4, white); rib(end - 0.5, 1, 3.4, white); for (let i = 0; i < 5; i++) rib(-14 - i * 18, 0.985, 2.2, "#c08d75");
+  arch((a, b) => m.quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], end], [a[0], a[1], end], "#8d5146")); m.box(0, 78, mid, 152, 3, 100 + 3, dark, 0, SNOW);
+  for (const s of [-1, 1]) {
+    const x = s * 59; m.box(x, 0, mid, 34, 78, 100, brick); m.quad([s * 36, 0.2, 0], [s * 43, 0.2, 0], [s * 43, 0.2, end], [s * 36, 0.2, end], "#8f7b70");
+    for (const [z, f] of [[0, 1], [end, -1]]) for (const y of [18, 42]) { m.box(x, y - 4, z, 34, 1.6, 2, white); for (const q of [-10.5, -3.5, 3.5, 10.5]) { m.box(x + q, y, z, 4.6, 14, 1.4, white, 0.15); m.box(x + q, y + 14, z, 2.4, 3, 1.4, white, 0.15); if ((q > 0) === (y > 20)) m.box(x + q, y + 2, z + f * 0.3, 2.6, 9, 1.6, WARM, 0.95); } }
+    for (const y of [14, 38, 62]) m.box(s * 76, y, mid, 1.6, 1.8, 100, white); for (let i = 0; i < 6; i++) for (const y of [20, 44]) m.box(s * 76, y, -10 - i * 16, 1.6, 12, 5, i % 2 ? WARM : white, i % 2 ? 0.9 : 0.15);
+    for (const z of [-7, end + 7]) { m.tube(s * 68, 62, z, 5, 9, 8, 10, dark); m.tube(s * 68, 70, z, 9, 9, 24, 10, brick); m.tube(s * 68, 90, z, 9.8, 9.8, 2, 10, white); m.tube(s * 68, 94, z, 10.4, 0, 24, 10, tile); m.ball(s * 68, 118, z, 1.5, C_ffd166, 0.8); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; m.box(s * 68 + Math.cos(a) * 8.8, 77, z + Math.sin(a) * 8.8, 2.4, 7, 2.4, WARM, 0.9); } }
+  }
+  for (const z of [0, end]) { m.box(0, 66, z, 152, 1.8, 2.4, white); for (let k = 0; k < 9; k++) m.box(-52 + k * 13, 81, z, 7, 7, 4, brick, 0, SNOW); for (let k = 0; k < 11; k++) m.box(-50 + k * 10, 69, z, 5, 6, 1.6, k % 2 ? white : WARM, k % 2 ? 0.15 : 0.9); }
+  m.tube(0, 81, mid, 35, 34, 34, 20, brick); for (const y of [86, 112]) m.tube(0, y, mid, 35.8, 35.8, 2, 20, white); m.tube(0, 115, mid, 37, 37, 3, 20, dark); // the round tower with its battlements
+  for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU, c = Math.cos(a), s = Math.sin(a); m.box(c * 33.6, 91, mid + s * 33.6, 5, 15, 5, k % 2 ? WARM : white, k % 2 ? 0.95 : 0.15); m.box(c * 33.5, 118, mid + s * 33.5, 7, 8, 7, brick, 0, SNOW); }
+  m.tube(0, 118, mid, 25, 0, 34, 16, tile); m.ball(0, 153, mid, 2.4, C_ffd166, 1);
+}
+function kneipe3(m, b) {
+  m.box(0, 0, 0, 58, 42, 40, b.c); m.roof(0, 42, 0, 60, 34, 38, SNOW, b.c);
+  for (const f of [-1, 1]) {
+    const z = f * 20;
+    for (let i = 0; i < 4; i++) m.box(0, 42 + i * 9, z, 54 - i * 14, 9, 3.5, b.c, 0, SNOW), m.box(0, 50.4 + i * 9, z, 55 - i * 14, 1.4, 4.4, SNOW);
+    m.box(0, 78, z, 10, 5, 3.5, b.c, 0, SNOW);
+    for (const x of [-20, -7, 7, 20]) m.box(x, 28, z, 8, 10, 2.4, WARM, 0.95); for (const x of [-9, 9]) m.box(x, 46, z, 7, 9, 5, WARM, 0.95);
+    for (const x of [-19, 19]) { m.box(x, 7, z, 16, 13, 2.4, C_4a2e20); m.box(x, 8.5, z, 13, 10, 3.4, WARM, 0.95); m.box(x, 8, z, 1.2, 11, 4.2, C_4a2e20); }
+    m.box(0, 0, z, 14, 20, 3.4, C_4a2e20); m.box(0, 0, z, 10, 17, 4.4, C_8a5a33); m.box(0, 22, z + f * 3, 58, 2.5, 6, "#2c6a4b");
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.ball(Math.cos(a) * 5, 64 + Math.sin(a) * 5, z + f * 2.4, 1.7, i % 3 ? "#2f8f5b" : "#e23d3d"); }
+    // beer glass sign and barrel tables
+    m.box(f * 34, 38, z, 12, 1.6, 1.6, "#33324a"); m.tube(f * 38, 19, z, 3, 3.4, 13, 8, C_ffc93c, 0.75); m.tube(f * 38, 32, z, 3.7, 3.5, 4, 8, C_fff, 0.6);
+    for (const x of [-34, 36]) { m.tube(x, 0, z + f * 8, 5, 5, 11, 9, C_8a5a33); m.tube(x, 4, z + f * 8, 5.4, 5.4, 1.5, 9, "#33324a"); m.tube(x, 11, z + f * 8, 1.3, 1.5, 5, 7, C_ffc93c, 0.75); m.tube(x, 16, z + f * 8, 1.6, 1.6, 1.4, 7, C_fff, 0.6); }
+  }
+  for (const s of [-1, 1]) for (const z of [-9, 9]) for (const y of [8, 27]) m.box(s * 29, y, z, 2, 11, 9, WARM, 0.95);
+  m.box(17, 50, 0, 8, 34, 8, "#6b4436", 0, SNOW);
+}
+function house3(m, x, z, w, h, d, c) {
+  m.box(x, 0, z, w, h, d, c); m.roof(x, h, z, w + 1, 20, d + 2, SNOW, c);
+  for (const f of [-1, 1]) for (let r = 0; r < 4; r++) for (const q of [-0.24, 0.24]) m.box(x + q * w, 6 + r * 13, z + f * d / 2, 5, 8, 1.6, (r * 3 + x + q * 9 | 0) % 4 ? WARM : "#46507a", (r * 3 + x + q * 9 | 0) % 4 ? 0.95 : 0);
+}
+const hat3 = (m, x, y, z, r) => { m.tube(x, y, z, r * 1.1, r * 1.05, r * 0.5, 9, C_fff); m.tube(x, y + r * 0.45, z, r, 0, r * 2, 9, "#d9434a"); m.ball(x, y + r * 2.5, z, r * 0.42, C_fff); };
+const wheelMesh = make(m => { for (const z of [-5, 5]) for (let i = 0; i < 20; i++) { const p = k => [Math.cos(k / 20 * TAU) * WHEEL.r, Math.sin(k / 20 * TAU) * WHEEL.r, z]; m.beam(p(i), p(i + 1), 2.4, "#ffe2a0", 0.6); if (i % 2 === 0) m.beam([0, 0, z], p(i), 1.3, "#f3d9a0", 0.4); } });
+const cabins = LIGHTS.map(c => make(m => { m.box(0, -10, 0, 11, 8, 9, c, 0.45); m.tube(0, -2, 0, 9, 0, 4, 8, C_fff, 0.3); }));
+const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
+  m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, C_f08a3c); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, C_fff); // wild goose
+  for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
+const GEESE = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
+const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
+  m.ball(-0.62, 0.42, 0.5, 0.045, "#fff6d8", 1); for (let i = 0; i < 160; i++) { const a = seeded(0, TAU), b = seeded(0.2, 1.4), s = seeded(0.0012, 0.0028); m.box(Math.cos(a) * Math.cos(b) * 0.95, Math.sin(b) * 0.95, Math.sin(a) * Math.cos(b) * 0.95, s, s, s, "#dfe8ff", 1); } });
+
+/* ---------- camera and frame ---------- */
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+function camera(eye, to, fov, asp, up = 0) { // up: shifts the picture, 1 is half its height
+  const n3 = v => { const l = Math.hypot(...v); return v.map(q => q / l); }, f = n3(to.map((q, i) => q - eye[i])), r = n3([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], dt = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
+  const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, dt(r), dt(u), -dt(f), 1], t = 1 / Math.tan(fov / 2), n = 2, z = 4200;
+  return mul([t / asp, 0, 0, 0, 0, t, 0, 0, 0, -up, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0], V);
+}
+function model(x, y, z, a = 0, roll = 0, s = 1) { const c = Math.cos(a), q = Math.sin(a), k = Math.cos(roll), l = Math.sin(roll); return [c * k * s, l * s, q * k * s, 0, -c * l * s, k * s, -q * l * s, 0, -q * s, 0, c * s, 0, x, y, z, 1]; }
+const ID = model(0, 0, 0);
+function put(mesh, m) { gl.uniformMatrix4fv(solid.model, false, m); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.n); }
+const pvao = gl.createVertexArray(), pbuf = gl.createBuffer(); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf);
+[[0, 3, 0], [1, 3, 12], [2, 1, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, o); });
+const snow = Array.from({ length: 420 }, () => [rand(0, 400), rand(0, 200), rand(0, 400), rand(0.7, 1.8)]);
+let scale = 1, drawn = "", W = 1200, H2 = 786, look3 = { kind: "wide" }, moved = true;
+// Three arrangements: wide for computers and tablets, tall for a phone held upright, flat for a phone on its side
+function resize() {
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), a = w / h, kind = a < 0.76 ? "tall" : h < 560 && a >= 1.7 ? "flat" : "wide";
+  if (kind === "tall") { W = 600; H2 = W / a; } else if (kind === "flat") { H2 = 460; W = H2 * a; } else { W = Math.max(1200, 786 * a); H2 = W / a; }
+  const css = getComputedStyle(document.body), inset = k => (parseFloat(css["padding" + k]) || 0) * W / w, top = inset("Top"), bottom = inset("Bottom"), side = Math.max(inset("Left"), inset("Right"));
+  const above = kind === "tall" ? top + 204 : kind === "flat" ? 46 : 70, below = bottom + (kind === "tall" ? 244 : kind === "flat" ? 8 : 100), room = Math.max(120, H2 - above - below), view1 = Math.max(91 * H2 / room, (kind === "wide" ? 172 : 109) * H2 / W);
+  look3 = { kind, top, bottom, side, view: view1, mid: (below - above) / H2, boardMid: above + room / 2 }; // view: so much of the world fits into the picture, mid: how far the board moves up
+  const d = Math.min(2, window.devicePixelRatio || 1); for (const c of [cv, view]) { c.style.width = w + "px"; c.style.height = h + "px"; c.width = Math.round(w * d); c.height = Math.round(h * d); } scale = cv.width / W; drawn = ""; moved = true;
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- the board: its picture is drawn once on a canvas, everything on it is built from meshes ---------- */
+const TOP = 40, FLOOR = TOP + 4, HALF = 44, PX = 2048 / 88, STRIP = 6.4; // STRIP: the front of every plot is kept free for its name
+const CELL = WAY.map(([c, r]) => [(c - 5) * 8, (r - 5) * 8]), LAND = PLOTS.map(q => [(q.c + q.w / 2 - 5.5) * 8, (q.r + q.d / 2 - 5.5) * 8, q.w * 8, q.d * 8]); // middle of every space, and middle and size of every plot
+const SITE = LAND.map(([x, z, w, d]) => { const l = w > 30 ? [4, 1] : [2, 2], a = w / l[0], b = (d - STRIP) / l[1]; return Array.from({ length: 4 }, (_, k) => [x - w / 2 + a * (k % l[0] + 0.5), z - d / 2 + b * (Math.floor(k / l[0]) + 0.5), Math.min(1.35, a / 8.6, b / 8.6)]); }); // where the three houses and the winter garden stand
+const gateAt = (i, h) => { const { x, y } = NEXT[i].find(q => q.h === h), [a, b] = CELL[i]; return [a + x * 3.1, b + y * 3.1, x ? -x * Math.PI / 2 : y > 0 ? 0 : Math.PI]; }; // place and direction of an entrance
+const paint = document.createElement("canvas"), tex = gl.createTexture();
+const ICON = { s: "#ffe3b0", b: "#fff1bf", p: "#cfe0fa", e: "#cfeeda", f: "#ffd9dc" };
+function paintBoard() {
+  paint.width = paint.height = 2048; const q = paint.getContext("2d"), at = (x, z) => [(x + HALF) * PX, (z + HALF) * PX], rect = (x, z, w, d, c) => { const [a, b] = at(x - w / 2, z - d / 2); q.fillStyle = c; q.fillRect(a, b, w * PX, d * PX); }, say = (s, x, y, size, c, max, wt = "bold") => { q.font = `${wt} ${size}px ${FONT}`; q.fillStyle = c; q.textAlign = "center"; q.fillText(s, x, y, max); };
+  rect(0, 0, 88, 88, "#e3ecf8"); for (let i = 0; i < 500; i++) { q.fillStyle = i % 2 ? "rgba(255,255,255,.8)" : "rgba(150,175,215,.25)"; q.beginPath(); q.arc(i * 379 % 2048, i * 631 % 2048, 4 + i % 7, 0, TAU); q.fill(); }
+  PLOTS.forEach((p, h) => { const [x, z, w, d] = LAND[h], [a, b] = at(x, z + d / 2), l = w > 30 ? [p.n] : p.n.split(" "); rect(x, z, w - 0.5, d - 0.5, p.col); rect(x, z, w - 1.7, d - 1.7, "#f4f7fc"); q.globalAlpha = 0.16; rect(x, z, w - 1.7, d - 1.7, p.col); q.globalAlpha = 1; rect(x, z + d / 2 - STRIP / 2, w - 0.5, STRIP - 0.5, p.col); if (l.length < 2) say(l[0], a, b - 58, 74, C_fff, w * PX - 60); else { say(l[0], a, b - 94, 42, C_fff, w * PX - 40); say(l[1], a, b - 44, 46, C_fff, w * PX - 40); } });
+  for (const [x, z, s, y] of [[-32, 2, "Rathaus", 9], [36, -8, "Bank", -1.5]]) { const [a, b] = at(x, z); q.fillStyle = "#cbd6ec"; q.beginPath(); q.arc(a, b, 175, 0, TAU); q.fill(); say(s, a - 14, at(0, y)[1] + 12, 54, C_b3202e, 330); }
+  CELL.forEach(([x, z], i) => { const [a, b] = at(x, z), k = KIND[i]; rect(x, z, 8, 8, "#7f8db2"); rect(x, z, 7.5, 7.5, ICON[k]); mark(q, k, a, b, 118); if (i === HALL || i === BANK) { q.strokeStyle = C_b3202e; q.lineWidth = 12; const [u, v] = at(x - 3.6, z - 3.6); q.strokeRect(u, v, 7.2 * PX, 7.2 * PX); } });
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paint); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const x = gl.getExtension("EXT_texture_filter_anisotropic"); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+}
+function mark(q, k, x, y, s) { // small drawings: what a space does
+  q.save(); q.translate(x, y); q.scale(s / 100, s / 100); q.lineCap = q.lineJoin = "round"; const L = (c, w, ...p) => { q.strokeStyle = c; q.lineWidth = w; q.beginPath(); p.forEach(([a, b], n) => (n ? q.lineTo(a, b) : q.moveTo(a, b))); q.stroke(); }, C = (c, a, b, r) => { q.fillStyle = c; q.beginPath(); q.arc(a, b, r, 0, TAU); q.fill(); }, R = (c, a, b, w, h) => { q.fillStyle = c; q.fillRect(a, b, w, h); }, P = (c, ...p) => { q.fillStyle = c; q.beginPath(); p.forEach(([a, b]) => q.lineTo(a, b)); q.fill(); };
+  if (k === "s") { L(C_23824b, 14, [0, 38], [0, -34]); L(C_23824b, 14, [-26, -8], [0, -36], [26, -8]); }
+  if (k === "b") { C("#b97a14", 0, 0, 42); C(C_ffc93c, 0, 0, 35); L("#8a5a10", 9, [-17, -15], [17, -15]); L("#8a5a10", 9, [0, -15], [0, 21]); }
+  if (k === "p") { L(C_8a5a33, 12, [-28, 36], [12, -12]); q.rotate(0.88); R(C_3b4aa8, -24, -34, 52, 24); }
+  if (k === "e") { R("#1b6a3c", -31, -42, 62, 84); R(C_2f9a58, -23, -34, 46, 76); C(C_ffd166, 12, 6, 6); R(C_d8313f, -40, 38, 80, 9); }
+  if (k === "f") { R(C_d8313f, -30, -4, 60, 44); P(C_b3202e, [-42, -4], [0, -42], [42, -4]); R(C_ffd166, -7, -26, 14, 66); C(C_ffd166, -12, -34, 10); C(C_ffd166, 12, -34, 10); } q.restore();
+}
+const paper = program(`layout(location=0) in vec3 pos; layout(location=1) in vec2 uv; uniform mat4 vp; out vec2 q; void main(){ q = uv; gl_Position = vp * vec4(pos, 1.); }`, `in vec2 q; uniform sampler2D img; out vec4 o; void main(){ o = vec4(texture(img, q, -.5).rgb * vec3(.97, .96, 1.), 1.); }`);
+const pageVao = gl.createVertexArray(); gl.bindVertexArray(pageVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]].flatMap(([a, b]) => [(a - 0.5) * 88, FLOOR, (b - 0.5) * 88, a, b])), gl.STATIC_DRAW); [[0, 3, 0], [1, 2, 12]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 20, o); });
+const trayMesh = make(m => m.box(0, TOP + 0.7, 0, 91.5, 3.2, 91.5, C_6b4027, 0, C_8a5532)), shadowMesh = make(m => m.tube(0, 0, 0, 2.6, 2.6, 0.01, 16, "#1a1420", 1));
+const FIGURE = [
+  m => { m.box(0, 1.5, 0, 2.8, 1.8, 4.6, C_d8313f, 0.15); m.box(0, 2.6, -2, 2.8, 2.6, 0.8, C_d8313f, 0.15); m.box(0, 3.2, -0.6, 2, 1.4, 1.8, C_2f9a58, 0.2); m.box(0, 3.2, -0.6, 0.5, 1.5, 1.9, C_ffd166, 0.3); for (const s of [-1.3, 1.3]) { m.beam([s, 0.5, -2.8], [s, 0.5, 2.6], 0.5, C_ffc93c, 0.3); m.beam([s, 0.5, 2.6], [s, 2, 3.4], 0.5, C_ffc93c, 0.3); m.beam([s, 0.5, 1], [s, 1.6, 1], 0.4, C_ffc93c, 0.3); } },
+  m => { m.tube(0, 0.4, 0, 1.9, 1.5, 4, 10, "#aeb8cc", 0.12); m.ball(0, 5.3, 0, 1.2, "#c9d1e0", 0.12); m.tube(0, 5.7, 0, 1.3, 0.3, 1, 10, C_7d879f); m.beam([1.7, 2.6, 0.6], [2.3, 7.4, 0.4], 0.45, "#eef2fb", 0.3); m.box(-1.6, 1.6, 0.9, 1.9, 2.4, 0.5, C_c2283a, 0.15); },
+  m => { m.tube(0, 0.4, 0, 2.3, 2.3, 1.3, 14, C_fff, 0.3); m.tube(0, 1.7, 0, 2, 0.5, 3.8, 14, C_d8313f, 0.12); m.beam([0, 5.2, 0], [1.7, 4.4, 0], 0.9, C_d8313f, 0.12); m.ball(2.1, 4.1, 0, 0.85, C_fff, 0.3); },
+  m => { m.tube(0, 0.4, 0, 1.7, 2.3, 1.6, 12, C_8a5a33, 0.1); m.tube(0, 2, 0, 2.3, 0.9, 2, 12, C_8a5a33, 0.1); m.tube(0, 3.9, 0, 1, 1, 0.4, 12, C_ffc93c, 0.3); m.tube(0, 4.3, 0, 0.8, 1.6, 1, 12, "#9d6b40", 0.1); m.box(0.5, 4.6, 0, 1, 1.4, 1, C_d8313f, 0.2); }
+].map((f, p) => make(m => { m.tube(0, 0, 0, 2.5, 2.5, 0.45, 18, TINT[p], 0.3); f(m); }));
+const PIP = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, 1], [-1, 1], [1, -1]], 5: [[-1, -1], [1, 1], [-1, 1], [1, -1], [0, 0]], 6: [[-1, -1], [1, 1], [-1, 1], [1, -1], [-1, 0], [1, 0]] };
+const dieMesh = [1, 2, 3, 4, 5, 6].map(n => make(m => { // n lies on top, opposite sides add up to seven
+  const r = 3, a = n < 3 ? 3 : n < 5 ? 1 : 2, b = [1, 2, 3, 4, 5, 6].find(k => ![n, 7 - n, a, 7 - a].includes(k)); m.box(0, -r, 0, r * 2, r * 2, r * 2, C_fffaf0, 0.2); const side = (k, f) => { for (const [u, v] of PIP[k]) { const s = 0.62, x = u * 1.6, y = v * 1.6, c = k === 1 ? C_d8313f : C_24304f; m.quad(f(x - s, y - s), f(x + s, y - s), f(x + s, y + s), f(x - s, y + s), c, 0.5); } }, e = r + 0.04;
+  side(n, (u, v) => [u, e, v]); side(7 - n, (u, v) => [u, -e, v]); side(a, (u, v) => [u, v, e]); side(7 - a, (u, v) => [u, v, -e]); side(b, (u, v) => [e, u, v]); side(7 - b, (u, v) => [-e, u, v]);
+}));
+function tumble(x, y, z, a, b, c) { const X = [Math.cos(a), Math.sin(a)], Y = [Math.cos(b), Math.sin(b)], Z = [Math.cos(c), Math.sin(c)], rx = [1, 0, 0, 0, 0, X[0], X[1], 0, 0, -X[1], X[0], 0, 0, 0, 0, 1], rz = [Z[0], Z[1], 0, 0, -Z[1], Z[0], 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], ry = [Y[0], 0, -Y[1], 0, 0, 1, 0, 0, Y[1], 0, Y[0], 0, x, y, z, 1]; return mul(ry, mul(rx, rz)); }
+const PERMITS = { yes: [C_23824b, m => { m.beam([-1.7, 3.1, 0.1], [-0.5, 3.1, 1.4], 0.75, C_fff, 0.8); m.beam([-0.5, 3.1, 1.4], [1.8, 3.1, -1.5], 0.75, C_fff, 0.8); }], no: [C_c42f3a, m => { for (const s of [-1, 1]) m.beam([-1.5, 3.1, -1.5 * s], [1.5, 3.1, 1.5 * s], 0.75, C_fff, 0.8); }], double: ["#d9862a", m => { const p = [[-1.2, -1.6], [1.2, -1.6], [1.2, 0], [-1.2, 1.7], [1.4, 1.7]]; p.slice(1).forEach((q, i) => m.beam([p[i][0], 3.1, p[i][1]], [q[0], 3.1, q[1]], 0.65, C_fff, 0.8)); }], gift: [C_3b4aa8, m => { for (let k = 0; k < 5; k++) { const a = k / 5 * TAU - Math.PI / 2, p = (r, t) => [Math.cos(t) * r, 3.12, Math.sin(t) * r]; m.tri(p(2.3, a), p(0.95, a + TAU / 10), p(0.95, a - TAU / 10), C_ffc93c, 1); m.tri([0, 3.12, 0], p(0.95, a + TAU / 10), p(0.95, a - TAU / 10), C_ffc93c, 1); } }] };
+const permitMesh = Object.fromEntries(Object.entries(PERMITS).map(([k, [c, f]]) => [k, make(m => { m.box(0, -3, 0, 6, 6, 6, c, 0.25); f(m); })])); // the die of the building office
+const frame3 = (w, d, c, t = 1) => make(m => { for (const [x, z, a, b] of [[0, -d / 2 + t / 2, w, t], [0, d / 2 - t / 2, w, t], [-w / 2 + t / 2, 0, t, d - 2 * t], [w / 2 - t / 2, 0, t, d - 2 * t]]) m.quad([x - a / 2, 0, z - b / 2], [x + a / 2, 0, z - b / 2], [x + a / 2, 0, z + b / 2], [x - a / 2, 0, z + b / 2], c, 1); });
+const PICKED = LAND.map(([, , w, d]) => frame3(w + 1, d + 1, "#ffc21a", 1.5)), OPEN = LAND.map(([, , w, d]) => frame3(w, d, "#1f9d57")), HERE = frame3(8, 8, "#ffc21a", 1.2), FREE = frame3(8, 8, "#1f9d57", 1.2), flagMesh = TINT.map(c => make(m => { m.tube(0, 0, 0, 0.35, 0.3, 8.5, 6, "#eef2fb"); m.box(2, 5.2, 0, 3.8, 3, 0.3, c, 0.35); m.ball(0, 8.7, 0, 0.5, C_ffc93c, 0.5); }));
+const fence = TINT.map(c => LAND.map(([, , w, d]) => make(m => { for (const s of [-1, 1]) { m.box(0, 0, s * (d / 2 - 0.45), w - 0.4, 0.5, 0.7, c, 0.4); m.box(s * (w / 2 - 0.45), 0, 0, 0.7, 0.5, d - 0.4, c, 0.4); } }))); // shows from above who owns the land
+const gateMesh = TINT.map(c => make(m => { m.quad([-1.7, 0.12, -3.2], [1.7, 0.12, -3.2], [1.7, 0.12, 1.4], [-1.7, 0.12, 1.4], c, 0.5); for (const s of [-1, 1]) { m.box(s * 2.1, 0, 0, 0.9, 4, 1.1, C_fffaf0, 0.15); m.ball(s * 2.1, 4.6, 0, 0.75, C_ffd98a, 1); } m.box(0, 3.4, 0, 5.2, 1.3, 1.3, c, 0.25); })); // an entrance: gate and carpet in the colour of the owner
+const hotelMesh = PLOTS.map((q, h) => {
+  const wall = h % 2 ? "#f1e2c2" : "#fbf3e4", rows = (m, x, z, w, d, n, y0 = 1.1) => { for (let r = 0; r < n; r++) for (const u of [-0.3, 0, 0.3]) { m.box(x + u * w, y0 + r * 2.1, z, 0.95, 1.2, d + 0.16, (r + u * 10 + h | 0) % 4 ? WARM : "#5b6791", (r + u * 10 + h | 0) % 4 ? 0.95 : 0); if (u) m.box(x, y0 + r * 2.1, z + u * d, w + 0.16, 1.2, 0.95, WARM, 0.9); } };
+  return [
+    make(m => { m.box(0, 0, 0, 6.8, 6.6, 5.2, wall, 0.1); rows(m, 0, 0, 6.8, 5.2, 3); m.roof(0, 6.6, 0, 7.6, 3.2, 6, q.col, wall); m.box(2, 7.4, -1.2, 1, 2.8, 1, C_a8513f); m.box(0, 0, 2.9, 2.2, 0.4, 0.9, C_fff); }),
+    make(m => { m.box(0, 0, 0, 5, 8.8, 6, q.col, 0.1); rows(m, 0, 0, 5, 6, 4); m.box(0, 8.8, 0, 5.7, 0.7, 6.7, SNOW, 0.1); m.box(0, 9.5, 0, 3, 1.4, 3.6, wall, 0.1); m.box(0, 10.9, 0, 3.5, 0.4, 4.1, SNOW, 0.1); }),
+    make(m => { m.box(-1, 0, 0, 5, 7, 5.4, wall, 0.1); rows(m, -1, 0, 5, 5.4, 3); m.roof(-1, 7, 0, 5.8, 2.6, 6.2, q.col, wall); m.tube(2.3, 0, 1.4, 1.8, 1.8, 11, 10, wall, 0.1); for (let r = 0; r < 4; r++) m.tube(2.3, 1.6 + r * 2.4, 1.4, 1.86, 1.86, 0.9, 10, WARM, 0.8); m.tube(2.3, 11, 1.4, 2.4, 0, 4.4, 10, q.col, 0.1); m.ball(2.3, 15.6, 1.4, 0.5, C_ffc93c, 0.8); }),
+    make(m => { m.tube(0, 0, 0, 3.9, 3.9, 0.25, 20, C_fff, 0.2); m.tube(0, 0.2, 0, 3.3, 3.3, 0.15, 20, "#8fd0ee", 0.5); m.at(-1.6, 0, -1.6, 0, k => { k.tube(0, 0, 0, 0.3, 0.3, 0.7, 6, C_6b4027); for (let n = 0; n < 3; n++) k.tube(0, 0.6 + n * 1.3, 0, 1.7 - n * 0.42, 0.2, 1.8, 9, "#1f7a44", 0.12); for (let n = 0; n < 7; n++) k.ball(Math.cos(n * 2.4) * (1.4 - n * 0.17), 1.2 + n * 0.5, Math.sin(n * 2.4) * (1.4 - n * 0.17), 0.24, LIGHTS[n % 4], 1); k.ball(0, 5.2, 0, 0.45, C_ffd166, 1); }); for (let n = 0; n < 3; n++) { const a = 0.2 + n * 0.8; m.tube(Math.cos(a) * 2, 0.35, Math.sin(a) * 2, 0.35, 0.25, 1.3, 7, LIGHTS[n], 0.3); m.ball(Math.cos(a) * 2, 1.9, Math.sin(a) * 2, 0.35, "#ffd3b0", 0.3); } }) // skaters round a tree
+  ];
+});
+const townMesh = make(m => {
+  m.at(-32, FLOOR, 1.5, 0, q => { q.box(0, 0, 0, 11, 8, 6, C_a8513f, 0.1); q.roof(0, 8, 0, 6.5, 4, 6.6, SNOW, C_a8513f); q.box(-4.2, 8, 0, 2.6, 1, 6.2, SNOW, 0.1); q.box(4.2, 8, 0, 2.6, 1, 6.2, SNOW, 0.1); for (const x of [-4, -2, 2, 4]) for (const y of [1.2, 4.6]) q.box(x, y, 0, 1.1, 1.9, 6.2, WARM, 0.95); q.box(0, 0, 0.4, 2, 3.4, 5.6, C_5a3a22); q.tube(0, 9, 0, 1.4, 1.4, 6, 8, C_a8513f, 0.1); q.tube(0, 15, 0, 1.8, 0, 4, 8, C_5fa593, 0.1); q.box(0, 12, 0, 1.6, 1.6, 2.9, C_fff, 0.8); });
+  m.at(36, FLOOR, -9.5, 0, q => { q.box(0, 0, 0, 10, 0.8, 6.5, "#d5dbe8", 0.1); q.box(0, 0.8, -0.8, 8.4, 6, 4.4, "#e9ddc0", 0.1); for (const x of [-3.6, -1.2, 1.2, 3.6]) q.tube(x, 0.8, 2.3, 0.55, 0.5, 5.6, 8, C_fff, 0.2); q.box(0, 6.4, 0, 9.4, 1, 6.2, "#d5dbe8", 0.1); q.tri([-4.7, 7.4, 3.1], [4.7, 7.4, 3.1], [0, 10, 3.1], "#e9ddc0", 0.2); q.quad([-4.7, 7.4, 3.1], [0, 10, 3.1], [0, 10, -3], [-4.7, 7.4, -3], SNOW); q.quad([4.7, 7.4, 3.1], [0, 10, 3.1], [0, 10, -3], [4.7, 7.4, -3], SNOW); q.ball(0, 8.4, 3.2, 0.8, C_ffc93c, 0.6); });
+  for (const [x, z, s] of [[-41, 9.5, 0.7], [-41.5, 3, 0.8], [30.5, 5, 1], [41.5, 3.5, 1.1], [36, 6.5, 1.1], [42, -11, 0.8]]) m.at(x, FLOOR, z, 0, q => { q.tube(0, 0, 0, 0.4 * s, 0.4 * s, 1.2, 6, C_6b4027); for (let k = 0; k < 3; k++) q.tube(0, (0.9 + k * 1.5) * s, 0, (2.1 - k * 0.5) * s, 0.2, 2.1 * s, 9, k ? "#2a8a50" : "#1f7a44", 0.1); q.tube(0, 5.2 * s, 0, 0.7 * s, 0, 1 * s, 8, SNOW, 0.2); });
+});
+const lay = (mesh, x, z, h, a) => { gl.uniform1f(solid.alpha, a); put(mesh, model(x, FLOOR + h, z)); };
+function tokenAt(p) { const i = S.P[p].pos, [x, z] = CELL[i], l = alive(S).filter(k => S.P[k].pos === i), k = l.indexOf(p), n = l.length; return [x + (n > 1 ? (k % 2 - 0.5) * 3.8 : 0), z + (n > 2 ? (Math.floor(k / 2) - 0.5) * 3.8 : 0)]; }
+let tokens = [];
+function board() {
+  put(trayMesh, ID); gl.useProgram(paper.p); gl.uniformMatrix4fv(paper.vp, false, shownVP); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(paper.img, 0); gl.bindVertexArray(pageVao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.useProgram(solid.p); put(townMesh, ID);
+  const live = state !== "title", pulse = 0.55 + 0.4 * Math.sin(time * 5); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  if (live && phase === "job") job.list.forEach((q, k) => { const on = k === job.i; if (typeof q === "object") { if (human()) lay(on ? HERE : FREE, ...CELL[q.i], on ? 0.2 : 0.14, on ? 1 : pulse); if (on) { const [x, z, a] = gateAt(q.i, q.h); gl.uniform1f(solid.alpha, 0.6); put(gateMesh[figure(S.turn)], model(x, FLOOR, z, a)); } } else lay((on ? PICKED : OPEN)[q], LAND[q][0], LAND[q][1], on ? 1.1 : 1, on ? 1 : pulse); });
+  if (live && look1 >= 0) lay(PICKED[look1], LAND[look1][0], LAND[look1][1], 1.1, 0.95); if (live && ["guest", "end"].includes(phase)) lay(HERE, ...CELL[me().pos], 0.14, 0.9);
+  tokens = S.P.map((_, p) => { const [x, z] = tokenAt(p), o = tokens[p], k = o && live ? 0.3 : 1; return o ? [o[0] + (x - o[0]) * k, o[1] + (z - o[1]) * k] : [x, z]; }); S.P.forEach((q, p) => { if (q.out) return; gl.uniform1f(solid.alpha, 0.3); put(shadowMesh, model(tokens[p][0] + 0.5, FLOOR + 0.16, tokens[p][1] - 0.3, 0, 0, 0.8)); }); gl.uniform1f(solid.alpha, 1); gl.disable(gl.BLEND); gl.depthMask(true);
+  for (const h of LOTS) { const o = S.own[h], [x, z, w, d] = LAND[h]; if (o >= 0) { put(fence[figure(o)][h], model(x, FLOOR, z)); put(flagMesh[figure(o)], model(x - w / 2 + 1.2, FLOOR, z + d / 2 - STRIP - 0.6)); } const n = live ? S.lvl[h] : h % 5; for (let k = 0; k < n; k++) { const [a, b, s] = SITE[h][k], t = clamp((time - (pop[h + "," + k] ?? -9)) * 2.2, 0, 1); if (t > 0) put(hotelMesh[h][k], model(a, FLOOR, b, 0, 0, s * (t < 1 ? t * (1 + Math.sin(t * Math.PI) * 0.45) : 1))); } }
+  S.doors.forEach((h, i) => { if (h < 0 || S.own[h] < 0) return; const [x, z, a] = gateAt(i, h); put(gateMesh[figure(S.own[h])], model(x, FLOOR, z, a)); });
+  S.P.forEach((q, p) => { if (q.out) return; const now = live && phase !== "over" && p === actor(), h = Math.sin(Math.PI * hops[p]) * 3 + (now && ready() ? Math.abs(Math.sin(time * 4)) * 0.8 : 0); put(FIGURE[figure(p)], model(tokens[p][0], FLOOR + 0.1 + h, tokens[p][1], 0, 0, now ? 1 : 0.85)); });
+  if (!live || !["dice", "walk"].includes(phase) || stamp === "" && !dice.length) return; const t = 1 - (1 - spin) ** 3, k = 1 - t, n = stamp ? 1 : dice.length; for (let i = 0; i < n; i++) { const s = n < 2 ? 0 : i ? 1 : -1; put(stamp ? permitMesh[stamp] : dieMesh[dice[i] - 1], tumble(s * (6 + k * 10), FLOOR + 17 + Math.abs(Math.sin(spin * Math.PI * 3)) * k * 16, 4 + k * 24, k * 11, 0.3 * (s || 1) + k * 7, k * 9 * (s || 1))); }
+}
+paintBoard(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(paintBoard);
+/* ---------- the market square of Stendal. The table stands in the middle, the picture is taken from +z ---------- */
+const TREE = [-122, -78], WHEEL_AT = [338, -330], steamAt = [[-262, 84, -118]];
+const square = make(m => {
+  const far = 2600; m.quad([-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far], "#b4c5e8");
+  for (let r = 0; r < 9; r++) for (let k = 0; k < 40; k++) { const p = (q, s) => [Math.cos(s / 40 * TAU) * q, 0.3, Math.sin(s / 40 * TAU) * q], a = 22 + r * 18; if (!r) m.tri([0, 0.3, 0], p(a, k), p(a, k + 1), "#8e9fc6"); else m.quad(p(a - 18, k), p(a - 18, k + 1), p(a, k + 1), p(a, k), ["#8e9fc6", "#8899c1", "#95a6cc"][(k + r * 2) % 3]); } // cobbles
+  // the table with green cloth, and three guests at it
+  m.tube(0, 0, 0, 26, 20, 4, 12, C_6b4027); m.tube(0, 4, 0, 8, 10, TOP - 10, 10, "#7a4a2b"); m.tube(0, TOP - 7, 0, 64, 66, 5, 40, C_6b4027); m.tube(0, TOP - 2, 0, 66, 65, 2.4, 40, C_8a5532); m.tube(0, TOP + 0.1, 0, 58, 58, 0.7, 40, "#23754a", 0.12); for (let i = 0; i < 12; i++) bulb(Math.cos(i / 12 * TAU) * 66, TOP - 5, Math.sin(i / 12 * TAU) * 66, LIGHTS[i % 4], 8);
+  for (const [x, z, a] of [[-108, -30, 0.85], [0, -98, 0], [108, -30, -0.85]]) m.at(x, 0, z, -a, q => { // face to +z
+    const red = !x, wood = x > 0, coat = red ? C_c42f3a : wood ? "#6e4a30" : "#a9b2c6", trim = red ? C_fff : wood ? "#d9c3a0" : C_7d879f; q.box(0, 0, -13, 34, 66, 4, C_6b4027); q.box(0, 18, 0, 34, 4, 28, "#7a4a2b"); q.tube(0, 20, 0, 17, 11, 42, 12, coat); q.tube(0, 20, 0, 18, 18, 6, 12, trim); q.box(0, 36, 0, 28, 4, 25, red ? C_1d2340 : C_6b4027); q.box(0, 35.5, 13, 6, 5, 2, C_ffc93c);
+    for (const s of [-1, 1]) { q.beam([s * 11, 56, 0], [s * 17, 44, 12], 8, coat); q.beam([s * 17, 44, 12], [s * 8, 51, 23], 7, coat); q.ball(s * 7, 52, 24, 4, red ? "#2f7a3f" : wood ? "#4a3222" : "#8a93a8"); }
+    q.ball(0, 71, 0, 10, red || wood ? "#ffd3b0" : "#c3cad9"); for (const s of [-1, 1]) q.ball(s * 3.6, 73, 8.8, 1.3, C_1d2340); q.ball(0, 70, 10, 2, red || wood ? "#e8856a" : "#aab3c6");
+    if (red) { q.ball(0, 64, 5, 7.5, C_fff); q.ball(0, 59, 6, 5, C_fff); for (const s of [-1, 1]) q.ball(s * 3, 67.6, 9.4, 2.4, C_fff); hat3(q, 0, 76, 0, 9); } else if (wood) { q.ball(0, 64, 4, 7.5, C_5a3a22); q.ball(0, 58.5, 6, 5, C_5a3a22); for (const s of [-1, 1]) q.ball(s * 3, 67.4, 9.2, 2.2, C_5a3a22); q.tube(0, 60, -3, 13, 11.5, 14, 10, "#4f3423"); q.tube(0, 74, -2.4, 11.5, 0, 17, 10, "#4f3423"); q.tube(0, 75.4, -1, 11.6, 11.2, 2.6, 10, "#d9c3a0"); for (let k = -2; k < 3; k++) q.beam([-17 + k, 40, -8], [-24 + k * 3, 86, -12], 1.3, C_8a5a33); } else { q.tube(0, 74, 0, 11, 10.4, 5, 12, "#8a93a8"); q.tube(0, 79, 0, 10.4, 4, 5, 12, "#9aa3b8"); q.box(0, 65, 9.5, 6, 1.6, 1.6, C_7d879f); q.beam([17, 40, 10], [25, 96, 2], 2.4, "#dfe6f5"); q.beam([14, 56, 7], [25, 54, 10], 2, C_ffc93c); }
+  });
+  // the stone Roland of Stendal behind the table, dressed for Christmas
+  m.at(160, 0, -96, -Math.PI / 2, q => roland3(q, 0, 0)); for (const s of [-1, 1]) for (const e of [-1, 1]) bulb(160 + s * 12, 6, -96 + e * 12, C_ffd98a, 26);
+  // the tree and the stalls of the Christmas market
+  pine3(m, ...TREE, 2.5); m.ball(TREE[0], 113, TREE[1], 4, C_ffd166, 1); bulb(TREE[0], 113, TREE[1], C_ffd166, 55); for (let i = 0; i < 56; i++) { const q = i / 56, a = i * 2.4, r = (1 - q) * 34 + 2; bulb(TREE[0] + Math.cos(a) * r, 18 + q * 86, TREE[1] + Math.sin(a) * r, LIGHTS[i % 4], 10); }
+  [[-205, -20], [-78, -128], [78, -128], [228, -84], [218, -18]].forEach(([x, z], i) => { const a = Math.atan2(-z, -x) - Math.PI / 2, q = m; q.at(x, 0, z, a, k => { k.box(0, 0, 0, 34, 10, 16, C_8a5532); k.box(0, 10, -3, 30, 11, 8, "#ffcf7a", 0.95); for (const e of [-16, 16]) k.box(e, 0, 0, 2, 22, 18, C_6b4027); const c = i % 2 ? "#f3f0e6" : "#d9434a"; k.quad([-19, 21, 12], [19, 21, 12], [19, 31, 0], [-19, 31, 0], c); k.quad([-19, 21, -12], [19, 21, -12], [19, 31, 0], [-19, 31, 0], SNOW); for (let n = 0; n < 5; n++) k.ball(-12 + n * 6, 12, 6, 2, LIGHTS[n % 4], 0.3); }); bulb(x, 17, z, "#ffb347", 34); });
+  // old town, churches, pub and town gate
+  [C_a8513f, "#c9785a", "#e8d5a9", "#8c4238", "#b5654d", "#6f8f6a", "#c98f3f", C_a8513f, "#d9b98c", "#8c4238", "#c9785a", "#e8d5a9", "#b5654d", "#7f86a8"].forEach((c, i) => house3(m, -182 + i * 28, -186 - (i * 7 % 5) * 2, 27, 56 + (i * 5 % 9), 34, c));
+  marien3(m, -205, -262); dom3(m, 236, -262); m.at(-370, 0, -330, 0.25, gate3, 1.2);
+  m.at(-279, 0, -118, 0.5, q => kneipe3(q, { c: C_a8513f })); m.at(290, 0, -120, -0.5, q => kneipe3(q, { c: "#c98f3f" }));
+  m.at(WHEEL_AT[0], 0, WHEEL_AT[1], 0, q => { for (const z of [-9, 9]) for (const x of [-26, 26]) q.beam([x, 0, z * 1.5], [0, WHEEL.y, z], 4, "#eef2fb"); q.beam([0, WHEEL.y, -10], [0, WHEEL.y, 10], 6, C_c42f3a); });
+  // light strings across the square
+  for (const [a, b] of [[[-160, 62, -70], [-250, 58, 60]], [[165, 62, -70], [250, 58, 60]], [[-160, 62, -152], [0, 74, -152]], [[0, 74, -152], [165, 62, -152]]]) { const p = t => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t - (k === 1 ? Math.sin(t * Math.PI) * 12 : 0)); for (const e of [a, b]) m.tube(e[0], 0, e[2], 1.6, 1.2, e[1], 6, "#6b4a36"); for (let k = 0; k < 10; k++) { m.beam(p(k / 10), p((k + 1) / 10), 0.6, "#2b3557"); const q = p((k + 0.5) / 10); bulb(q[0], q[1] - 1.4, q[2], LIGHTS[k % 4], 13); } }
+  // snowmen watch the game
+  [[-128, 74], [-126, 44], [-150, 8], [128, 74], [132, 40], [156, 6], [172, 40], [-172, 46]].forEach(([x, z], i) => m.at(x, 0, z, Math.atan2(-z - 20, -x), q => { q.ball(0, 7, 0, 8, C_fff); q.ball(0, 18, 0, 5.8, C_fff); q.ball(0, 27, 0, 4.2, C_fff); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.beam([4, 27, 0], [9, 26.6, 0], 1.3, C_f08a3c); for (const s of [-1, 1]) { q.box(3.7, 28.4, s * 1.6, 1, 1.1, 1.1, C_1d2340); q.beam([0, 19, s * 5], [2, 26 + i % 3 * 2, s * 12], 1, "#5c4033"); } hat3(q, 0, 29.6, 0, 3.8); }));
+  // woods and a lit skyline beyond
+  for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
+  for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
+});
+const FLOCK = GEESE.map(q => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+
+function scene(cam) {
+  gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const vp = camera(cam.eye, cam.to, cam.fov, W / H2, cam.up), [ex, ey, ez] = cam.eye; shownVP = vp;
+  gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.vp, false, vp); gl.uniform3f(solid.cam, ex, ey, ez); gl.uniform3f(solid.fog, ...FOG); gl.uniform1f(solid.alpha, 1); gl.uniform1f(solid.fogK, 0);
+  gl.depthMask(false); put(skyMesh, model(ex, ey, ez, -1.2, 0, 2000)); gl.depthMask(true); gl.uniform1f(solid.fogK, 0.00085); put(square, ID);
+  put(wheelMesh, model(WHEEL_AT[0], WHEEL.y, WHEEL_AT[1], 0, time * 0.2)); for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10; put(cabins[i % 4], model(WHEEL_AT[0] + Math.cos(a) * WHEEL.r, WHEEL.y + Math.sin(a) * WHEEL.r, WHEEL_AT[1])); }
+  for (const b of FLOCK) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gooseMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
+  board(); gl.enable(gl.BLEND); gl.depthMask(false);
+  gl.blendFunc(gl.ONE, gl.ONE); const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
+  for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
+  for (const b of bits) add(b.x, b.y, b.z, b.c, Math.min(1, b.t * 1.6), 6);
+  steamAt.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
+  const wrap = (q, o, l) => o - l / 2 + (((q - o) % l) + l) % l; for (const [x, y, z, s] of snow) { const sz = wrap(z, ez - 190, 400); add(wrap(x + Math.sin(time + y) * 6, ex, 400), wrap(y - time * (14 + s * 14), ey, 200), sz, [1, 1, 1], 0.6, s); }
+  gl.useProgram(spark.p); gl.uniformMatrix4fv(spark.vp, false, vp); gl.uniform1f(spark.px, view.height / Math.tan(cam.fov / 2) / 2);
+  gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, p.length / 7); gl.disable(gl.BLEND); gl.depthMask(true);
+}
+let cam = null, lastDraw = 0;
+function look() {
+  const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.6, want = state === "title" ? { eye: [Math.cos(a) * 250, 112, Math.sin(a) * 250], to: [0, 70, -20], fov: 0.95, up: 0 } : { eye: [0, 216, 118], to: [0, 46, -1], fov: 2 * Math.atan(look3.view / 416), up: look3.mid }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
+  if (!cam || moved) cam = want; moved = false; const k = 1 - Math.exp(-dt * (state === "title" ? 2 : 4)), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov), up: mix(cam.up, want.up) }; return cam;
+}
+function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
+  gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
+
+/* ---------- menus and head-up display ---------- */
+const INK = C_24304f, CREAM = C_fffaf0, FAINT = "#5a678c", GREEN = C_23824b, RED = C_c42f3a, GOLD = C_ffc93c, coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
+function button(s, x, y, w, h, c, act, size = 19, ink = C_fff, key = "") { // key: the key that does the same, shown when there is a keyboard
+  rr(x, y, w, h, Math.min(12, h / 4), c); g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (w - 12) / g.measureText(s).width); text(s, x + w / 2, y + h / 2 + size * f * 0.36, size * f, ink); buttons.push({ x, y, w, h, act, key });
+}
+const tagged = (s, k) => keyed() ? `${k}: ${s}` : s;
+function lines(s, x, y, w, size, step, c = INK, al = "center", wt = "bold", show = true) { // breaks a sentence into lines
+  let row = ""; const out = () => { if (show) text(row, x, y, size, c, al, wt); y += step; }; g.font = `${wt} ${size}px ${FONT}`; for (const q of s.split(" ")) { if (row && g.measureText(row + " " + q).width > w) { out(); row = q; } else row += (row ? " " : "") + q; } out(); return y;
+}
+function snowman(x, y, r) { dot(x, y, r, GREEN); dot(x, y + r * 0.42, r * 0.5, C_fff); dot(x, y - r * 0.2, r * 0.38, C_fff); box(x - r * 0.36, y - r * 0.6, r * 0.72, r * 0.14, C_1d2340); box(x - r * 0.22, y - r * 0.92, r * 0.44, r * 0.36, C_1d2340); for (const s of [-1, 1]) dot(x + s * r * 0.13, y - r * 0.26, r * 0.06, C_1d2340); g.fillStyle = C_f08a3c; g.beginPath(); g.moveTo(x, y - r * 0.18); g.lineTo(x + r * 0.42, y - r * 0.1); g.lineTo(x, y - r * 0.06); g.fill(); }
+const place4 = l => (l.startsWith("Pension") ? "in der " : "im ") + l;
+const verb = () => { // one line that says what is going on
+  if (phase === "over") return you(result.w) ? "Du gewinnst!" : `${nameOf(result.w)} gewinnt!`; const p = actor(), q = S.P[p], du = you(p), n = nameOf(p); if (nudge > 0) return "Folge der Anleitung";
+  if (phase === "dice") return stamp ? spin < 1 ? "Das Bauamt entscheidet ..." : { yes: "Genehmigt!", no: "Abgelehnt!", double: "Nur zum doppelten Preis!", gift: "Geschenkt!" }[stamp] : dice.length < 2 ? spin < 1 ? "Wie viele Nächte?" : `${nights(dice[0])}!` : du ? "Du würfelst" : `${n} würfelt`; if (phase === "walk") return `${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}`;
+  if (phase === "guest") return `${du ? "Du übernachtest" : `${n} übernachtet`} ${place4(PLOTS[S.doors[q.pos]].n)}`; if (phase === "debt") return `${du ? "Dir" : n} fehlen ${taler(Math.max(0, Math.ceil(debt.n - q.money)))}`;
+  if (phase === "job") { const h = PLOTS[chosen()], c = job.kind === "build" ? costOf(chosen(), S.lvl[chosen()], job.n) : 0; if (!human()) return `${n} überlegt`; return { buy: `Land kaufen für ${taler(priceOf(S, chosen()))}?`, build: `Bauantrag über ${taler(c)}?`, extra: "Ein Bau ist geschenkt!", door: job.free ? "Wohin mit dem Eingang?" : `Eingang für ${taler(h.door)}?`, double: `Für ${taler(job.cost)} trotzdem bauen?` }[job.kind]; }
+  if (phase === "roll") return du ? S.twice ? "Pasch! Du bist noch einmal dran" : "Du bist dran" : `${n} ist dran`; return news.length ? news[news.length - 1][1] : "";
+};
+function fitted(s, x, y, w, size, c = FAINT, wt = "normal", al = "center") { g.font = `${wt} ${size}px ${FONT}`; text(s, x, y, size * Math.min(1, w / g.measureText(s).width), c, al, wt); }
+function pill(s, cx, y, h, size, c, ink = C_fff, max = 600) { if (!s) return; g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (max - 30) / g.measureText(s).width), w = g.measureText(s).width * f + 30, x = clamp(cx - w / 2, 4, W - 4 - w); rr(x, y, w, h, h / 2, c); text(s, x + w / 2, y + h * 0.7, size * f, ink); }
+function plate(p, x, y, w, h, size) { // name, money and everything a player owns
+  const q = S.P[p], on = phase !== "over" && phase !== "panel" && p === actor(); g.globalAlpha = q.out ? 0.5 : 1; rr(x, y, w, h, 10, on ? C_ffd98a : "rgba(255,250,240,.92)"); rr(x, y, 8, h, 4, TINT[figure(p)]); const tight = w < 170, m = String(Math.round(shown[p] ?? q.money)); g.font = `bold ${size}px ${FONT}`; const mw = g.measureText(m).width;
+  if (tight) { fitted(nameOf(p), x + 14, y + h * 0.33, w - 20, size * 0.82, INK, "bold", "left"); text(q.out ? "pleite" : m, x + 14, y + h * 0.68, size, q.out ? RED : C_7a5512, "left"); } else { fitted(nameOf(p), x + 16, y + h * 0.48, w - mw - 36, size, INK, "bold", "left"); text(q.out ? "pleite" : m, x + w - 8, y + h * 0.48, size, q.out ? RED : C_7a5512, "right"); }
+  const s = h * (tight ? 0.17 : 0.24), step2 = Math.min(s * 1.25, (w - 24) / 8), b = y + h * (tight ? 0.77 : 0.64); PLOTS.forEach((k, i) => { const mine = S.own[i] === p, u = x + 14 + i * step2; box(u, b, s, s, mine ? k.col : "rgba(90,103,140,.2)"); if (mine && !S.lvl[i]) box(u + 2.5, b + 2.5, s - 5, s - 5, CREAM); else if (mine && s > 13) text(String(S.lvl[i]), u + s / 2, b + s * 0.82, s * 0.85, C_fff); }); g.globalAlpha = 1;
+  for (const f of floats) if (f.p === p) { g.globalAlpha = clamp((1.6 - f.t) * 2, 0, 1); text(`${f.n > 0 ? "+" : "−"}${Math.abs(f.n)}`, x + w - 8, y + h * (tight ? 0.68 : 0.9) - f.t * 3, size * 0.95, f.n > 0 ? GREEN : RED, "right"); g.globalAlpha = 1; }
+}
+const contract = () => tut ? "Anleitung" : `Runde ${Math.min(S.round, S.limit || S.round)}${S.limit ? ` von ${S.limit}` : ""}`, lastNews = () => tut ? `Schritt ${tut.i + 1} von ${TUT.length}` : boom(S) > 1 ? `Weihnachtstrubel: Nächte mal ${boom(S)}` : news.length ? news[news.length - 1][1] : `Computer: ${LEVELS[level]}`;
+function title() {
+  const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", keep = savedGame(), slim = tall && H2 < 1000, w = tall ? 560 : flat ? 860 : 620, h = tall ? (slim ? 690 : 790) + (keep ? (slim ? 70 : 94) : 0) : flat ? 384 : keep ? 678 : 618, x = (W - w) / 2, y = tall ? Math.max(top + 10, (H2 - bottom - h) / 2) : (H2 - h) / 2, m = W / 2, in3 = w - 60, big = tall ? 24 : flat ? 20 : 18;
+  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("Grandhotel Stendal", m, y + (flat ? 50 : 76), flat ? 44 : tall ? 56 : 50, C_b3202e); if (!tall) for (const s of [-1, 1]) mark(g, s < 0 ? "f" : "b", m + s * (flat ? 250 : 264), y + (flat ? 38 : 58), flat ? 44 : 50); text("Land kaufen, Hotels bauen und Gäste empfangen", m, y + (flat ? 76 : 110), flat ? 16 : 17, INK, "center", "italic");
+  let q = y + (flat ? 84 : 122); const row = (name, names, on, set, a, b, w2, bh) => { text(name, a, b + 15, tall ? 19 : 16, FAINT, "left", "normal"); const n = names.length, bw = (w2 - 10 * (n - 1)) / n; names.forEach((s, i) => button(s, a + i * (bw + 10), b + 23, bw, bh, on === i ? INK : "#e6e2d8", () => set(i), big, on === i ? C_fff : FAINT)); };
+  const rows = [["Spieler insgesamt", ["2", "3", "4"], seats - 2, setSeats], ["Davon Menschen", ["1", "2", "3", "4"], people - 1, setPeople], ["Stärke der Computer", LEVELS, level, setLevel], ["Länge", ["15 Runden", "30 Runden", "Bis zum Ende"], span, setSpan]]; if (flat) { const k = (w - 80) / 2; rows.forEach((r, i) => row(...r, x + 30 + i % 2 * (k + 20), q + Math.floor(i / 2) * 82, k, 50)); q += 174; } else { const bh = slim ? 48 : tall ? 62 : 40; rows.forEach(r => { row(...r, x + 30, q, in3, bh); q += bh + (tall ? 38 : 33); }); q += tall ? 12 : 8; }
+  const fresh = !taught, go = [["Spielen", "Enter", startGame, RED], ["Anleitung", "A", startTutorial, GREEN]]; if (keep) go.unshift(["Weiterspielen", "W", resume, INK]); const n = go.length, bw = flat ? (in3 - 14 * (n - 1)) / n : in3, bh = slim ? 58 : tall ? 80 : flat ? 74 : 50, gap = tall ? 13 : 10;
+  go.forEach(([s, k, f, c], i) => { const u = x + 30 + (flat ? i * (bw + 14) : 0), v = q + (flat ? 0 : i * (bh + gap)); if (fresh && k === "A") rr(u - 5, v - 5, bw + 10, bh + 10, 16, GOLD); button(tagged(s, k), u, v, bw, bh, c, f, tall ? 31 : flat ? 26 : 23, C_fff, k.toLowerCase()); }); q += flat ? bh + 30 : n * (bh + gap) + (tall ? 20 : 14);
+  text(fresh ? "Neu hier? Die Anleitung zeigt dir alles an kleinen Beispielen." : "Der Assistent berät dich bei jedem Zug, wenn du willst.", m, q, tall ? 19 : 16, FAINT, "center", "normal"); if (keyed()) text("H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 14, 14, FAINT, "center", "normal");
+}
+function pausePanel() {
+  box(0, 0, W, H2, "rgba(24,34,70,.55)"); const big3 = look3.kind !== "wide", w = big3 ? Math.min(540, W - 40) : 420, bh = look3.kind === "flat" ? 66 : big3 ? 78 : 54, h = bh * 4 + 134, x = (W - w) / 2, y = (H2 - h) / 2, half = (w - 60) / 2, s = big3 ? 26 : 20; rr(x, y, w, h, 18, CREAM); text("Pause", W / 2, y + 56, 40, C_b3202e); const c = on => on ? INK : C_6f7b9c;
+  button("Weiter", x + 24, y + 76, w - 48, bh, GREEN, togglePause, s, C_fff, "enter"); button(muted ? "Ton: aus" : "Ton: an", x + 24, y + 88 + bh, half, bh, c(!muted), () => { muted = !muted; }, s); button(musicOn ? "Musik: an" : "Musik: aus", x + 36 + half, y + 88 + bh, half, bh, c(musicOn), () => { musicOn = !musicOn; }, s);
+  button(tut ? "Anleitung von vorn" : "Anleitung", x + 24, y + 100 + bh * 2, w - 48, bh, INK, startTutorial, s); button("Zum Menü", x + 24, y + 112 + bh * 3, w - 48, bh, RED, menu, s);
+}
+function lesson() { // a page of the tutorial
+  const s = step(), { kind, top, bottom } = look3, tall = kind === "tall", flat = kind === "flat", w = tall ? 572 : flat ? Math.min(W - 30, 860) : 780, h = tall ? 760 : flat ? 400 : 500, hh = Math.min(h, H2 - top - bottom - 20), x = (W - w) / 2, y = top + (H2 - top - bottom - hh) / 2, m = W / 2, bh = tall ? 84 : flat ? 58 : 56; box(0, 0, W, H2, "rgba(24,34,70,.4)"); rr(x, y, w, hh, 18, CREAM);
+  snowman(x + (flat ? 40 : 50), y + (flat ? 38 : 48), flat ? 26 : 34); fitted(s.title, tall ? m + 34 : m, y + (flat ? 48 : 62), w - 130, flat ? 34 : 40, C_b3202e, "bold"); const q = lines(s.s, m, y + (flat ? 82 : tall ? 118 : 106), w - (tall ? 44 : 70), tall ? 24 : flat ? 18 : 20, tall ? 32 : flat ? 24 : 27, INK, "center", "normal"), room = y + hh - bh - 18 - q, st = Math.min(tall ? 78 : 46, room / s.rules.length);
+  s.rules.forEach((t, i) => { const b = q + 8 + i * st; if (s.end) dot(x + 42, b + 10, 6, GREEN); else { dot(x + 42, b + 9, tall ? 17 : 14, GREEN); text(String(i + 1), x + 42, b + (tall ? 16 : 15), tall ? 20 : 17, C_fff); } lines(t, x + 70, b + 17, w - 92, tall ? 23 : flat ? 18 : 20, 28, INK, "left"); });
+  button(tagged(s.end ? "Jetzt spielen" : "Weiter", "Enter"), x + 24, y + hh - bh - 16, (w - 60) * 0.68, bh, GREEN, nextLesson, tall ? 30 : 23, C_fff, "enter"); button(s.end ? "Zum Menü" : "Überspringen", x + 36 + (w - 60) * 0.68, y + hh - bh - 16, (w - 60) * 0.32, bh, C_6f7b9c, () => endTutorial(false), tall ? 22 : 18);
+}
+function talk(x, y, w, room, slim) { // the words of the assistant, as large as the box allows. room: the height of the box
+  const s = advice(); if (!s) return; if (tut) rr(x - 4, y - 4, w + 8, room + 8, 15, GOLD); rr(x, y, w, room, 12, CREAM); const r = slim ? 0 : Math.min(26, room / 2 - 6), left = slim ? 0 : r * 2 + 10; if (left) snowman(x + r + 7, y + room / 2, r); let size = look3.kind === "tall" ? 24 : 20; const n = z => (lines(s, 0, 0, w - left - 22, z, 1, INK, "left", "bold", false)); while (size > 11 && n(size) * size * 1.24 > room - 10) size -= 0.5; const st = size * 1.24, k = n(size); lines(s, x + left + 11, y + room / 2 - k * st / 2 + size * 0.95, w - left - 22, size, st, INK, "left");
+}
+function cardBox(h) { // a place for the card of a plot where it does not hide the plot itself
+  const { kind, top, bottom, side } = look3; if (kind === "wide") return { x: W - 224, y: 78, w: 212, h: 268 }; const [x, z] = LAND[h];
+  if (kind === "flat") { const w = 204; return { x: x > 4 ? side + 222 : W - side - 170 - w, y: 48, w, h: 262 }; } const y = project(0, FLOOR, -HALF).y, room = y - top - 206; return { x: 150, y: room > 230 || z > 0 ? top + 202 : Math.min(H2 - bottom - 500, project(0, FLOOR, HALF).y - 230), w: 300, h: room > 230 ? Math.min(room, 280) : 270 };
+}
+function detail(h, q) { // everything about a plot
+  const s = PLOTS[h], o = S.own[h], k = boom(S), l = S.lvl[h], n = doorsOf(S, h); rr(q.x - 3, q.y - 3, q.w + 6, q.h + 6, 14, A_24_34_70_p35); rr(q.x, q.y, q.w, q.h, 12, CREAM); const hh = q.h * 0.17; rr(q.x, q.y, q.w, hh, 12, s.col); fitted(s.n, q.x + q.w / 2, q.y + hh * 0.68, q.w - 16, hh * 0.52, C_fff, "bold");
+  const r = (q.h - hh) * 0.115, z = r * 0.72, line = (a, b, c, i, on) => { const y = q.y + hh + 3 + r * i; if (on) rr(q.x + 5, y, q.w - 10, r, 5, C_ffd98a); text(a, q.x + 12, y + r * 0.74, z, INK, "left", on ? "bold" : "normal"); if (b) text(b, q.x + q.w * 0.765, y + r * 0.74, z, C_7a5512, "right", "normal"); text(c, q.x + q.w - 12, y + r * 0.74, z, INK, "right"); };
+  const y = q.y + hh + 3 + r * 0.74; text("Bau", q.x + q.w * 0.71, y, z * 0.88, FAINT, "right", "normal"); text("Nacht", q.x + q.w - 12, y, z * 0.88, FAINT, "right", "normal"); STAGE.forEach((t, i) => line(t, String(s.cost[i]), String(s.rate[i] * k), i + 1, l === i + 1));
+  line(o < 0 || l ? "Grundstück" : "Abkaufen", "", String(o < 0 || l ? s.price : priceOf(S, h)), 5); line(`Eingänge: ${n} von ${SPOTS[h].length}`, "", String(s.door), 6); fitted(o < 0 ? "Noch frei" : you(o) ? "Gehört dir" : `Gehört ${nameOf(o)}`, q.x + q.w / 2, q.y + q.h - r * 0.35, q.w - 14, r * 0.85, o < 0 ? GREEN : TINT[figure(o)], "bold");
+}
+function ranking(q) { // the end: everybody's wealth
+  rr(q.x - 3, q.y - 3, q.w + 6, q.h + 6, 14, A_24_34_70_p35); rr(q.x, q.y, q.w, q.h, 12, CREAM); const l = result.l, r = Math.min(60, (q.h - q.h * 0.24) / l.length), z = Math.min(26, r * 0.55); fitted("Vermögen", q.x + q.w / 2, q.y + q.h * 0.15, q.w - 20, q.h * 0.11, C_b3202e, "bold"); l.forEach((p, i) => { const y = q.y + q.h * 0.21 + i * r; if (!i) rr(q.x + 8, y, q.w - 16, r - 4, 8, C_ffd98a); dot(q.x + 26, y + r * 0.46, z * 0.42, TINT[figure(p)]); const v = S.P[p].out ? "pleite" : String(Math.round(wealth(S, p))); text(v, q.x + q.w - 16, y + r * 0.62, z, INK, "right"); g.font = `bold ${z}px ${FONT}`; const vw = g.measureText(v).width; fitted(`${i + 1}. ${nameOf(p)}`, q.x + 44, y + r * 0.62, q.w - vw - 70, z, INK, "bold", "left"); });
+}
+function newsList(x, y, w, h) { rr(x, y, w, h, 12, A_255_250_240_p9); text("Was bisher geschah", x + w / 2, y + 27, 17, INK); const l = []; g.font = `normal 15px ${FONT}`; for (let i = news.length - 1; i >= 0 && l.length < 40; i--) { const [p, s] = news[i], rows = []; let r = ""; for (const t of s.split(" ")) { if (r && g.measureText(r + " " + t).width > w - 34) { rows.push(r); r = t; } else r += (r ? " " : "") + t; } rows.push(r); l.push([p, rows]); } let b = y + 52; for (const [p, rows] of l) { if (b + rows.length * 18 > y + h - 4) break; box(x + 9, b - 12, 4, rows.length * 18 - 3, TINT[figure(p)]); for (const r of rows) { text(r, x + 20, b, 15, INK, "left", "normal"); b += 18; } b += 7; } }
+const SEAT = [[0, 0], [-84, -14], [0, -70], [84, -14]];
+function ui() {
+  buttons = []; if (state === "title") { title(); return; } const { kind, top, bottom, side } = look3, wide = kind === "wide", tall = kind === "tall", isOver = phase === "over", page = phase === "panel", p0 = actor(), vc = isOver ? result.good > 0 ? GREEN : RED : nudge > 0 ? RED : "rgba(28,39,71,.82)", n = S.P.length;
+  const card = page ? -1 : look1 >= 0 ? look1 : phase === "job" ? chosen() : -1; if (isOver) { const a = project(-30, FLOOR, 0), b = project(30, FLOOR, 0), h2 = Math.min(300, H2 * 0.6); ranking({ x: a.x, y: a.y - h2 / 2, w: b.x - a.x, h: h2 }); }
+  for (let p = 1; p < n; p++) { const b = bubbles[p]; if (!b) continue; const f = figure(p), at = project(SEAT[f][0] * 1.1, 96, SEAT[f][1] - 20), s = wide ? 24 : 26; g.font = `bold ${s}px ${FONT}`; const w = g.measureText(b.s).width + 30, lo = kind === "flat" ? 224 : wide ? 226 : 8, hi = kind === "flat" ? W - 170 : wide ? W - 232 : W - 8, x = clamp(at.x - w / 2 + (f === 2 ? 60 : 0), lo, hi - w), y = Math.max(tall ? top + 206 : kind === "flat" ? 48 : 66, at.y - 20); g.globalAlpha = clamp(Math.min(b.age * 8, (b.t - b.age) * 4), 0, 1); rr(x, y, w, 44, 14, C_fff); text(b.s, x + w / 2, y + 31, s, TINT[f]); g.globalAlpha = 1; }
+  const list = isOver ? [["Neue Partie", "Enter", startGame, GREEN, true], ["Menü", "X", menu, C_6f7b9c, true]] : actions().filter(q => !tut || tut.wait || q[2] === step().w || q[2] === "other").map(([s, k, a, c, on]) => [s, k, () => act(a), c, on, a]); if (tut && !page) list.push(["Beenden", "", () => endTutorial(false), C_6f7b9c, true, "bye"]); else if (!isOver && human() && look1 < 0) list.push([wide ? "Assistent" : "Hilfe", "H", toggleHelp, help[p0] ? GREEN : C_6f7b9c, true, "help"]);
+  const b3 = ([s, k, f, c, on, a], x, y, w, h, z) => { const want = tut && !tut.wait && step().w === a; if (want) { const e = 5 + Math.sin(time * 6) * 2 + (nudge > 0 ? 4 : 0); rr(x - e, y - e, w + 2 * e, h + 2 * e, 16, GOLD); } g.globalAlpha = !on || tut && !want && a !== "bye" && a !== "other" ? 0.4 : 1; button(k ? tagged(s, k) : s, x, y, w, h, a === "help" && help[p0] ? "#3d7f9e" : c, f, z, C_fff, k.toLowerCase()); g.globalAlpha = 1; };
+  if (wide) {
+    S.P.forEach((_, p) => plate(p, 12, 8 + p * 76, 206, 70, 21)); rr(W - 350, 8, 210, 58, 10, A_255_250_240_p9); fitted(contract(), W - 245, 33, 194, 19, INK, "bold"); fitted(tut || boom(S) > 1 ? lastNews() : `Computer: ${LEVELS[level]}`, W - 245, 55, 194, 15); button(tagged("Pause", "P"), W - 130, 8, 118, 58, INK, togglePause, 19);
+    if (!page) { pill(verb(), Math.min(W / 2, W - 350 - 230), 14, isOver ? 46 : 40, isOver ? 28 : 22, vc, C_fff, 520); const st = 60, y0 = H2 - bottom - 12 - list.length * st; list.forEach((q, i) => b3(q, 14, y0 + i * st, 200, 51, 20)); const low = card < 0 ? 0 : 280; if (!tut) newsList(W - 224, 78 + low, 212, H2 - bottom - 186 - low); talk(W / 2 - 370, H2 - bottom - 88, 760, 76); }
+  } else if (tall) {
+    const pw = (W - 12 - 6 * (n - 1)) / n; S.P.forEach((_, p) => plate(p, 6 + p * (pw + 6), top + 8, pw, 70, n < 3 ? 25 : 23)); rr(6, top + 84, 430, 60, 10, A_255_250_240_p9); fitted(contract(), 221, top + 110, 410, 21, INK, "bold"); fitted(lastNews(), 221, top + 135, 416, 18); button("Pause", 444, top + 84, 150, 60, INK, togglePause, 25);
+    if (!page) { pill(verb(), W / 2, top + 152, isOver ? 50 : 42, isOver ? 30 : 25, vc); const k = list.length, bw = (W - 20 - 8 * (k - 1)) / k, y = H2 - bottom - 100; list.forEach((q, i) => b3(q, 10 + i * (bw + 8), y, bw, 76, k > 3 ? 22 : 26)); talk(12, y - 126, W - 24, 114); }
+  } else {
+    const x = side + 8, w = 206, r = W - side - 8 - 150, ph = 46; S.P.forEach((_, p) => plate(p, x, 6 + p * (ph + 4), w, ph, 18)); const b = 6 + n * (ph + 4); rr(x, b, w, 40, 9, A_255_250_240_p9); fitted(contract(), x + w / 2, b + 18, w - 10, 16, INK, "bold"); fitted(lastNews(), x + w / 2, b + 34, w - 10, 13); button("Pause", r, 8, 150, 54, INK, togglePause, 22);
+    if (!page) { pill(verb(), W / 2, 5, isOver ? 42 : 36, isOver ? 25 : 21, vc, C_fff, r - x - w - 20); const k = list.length, st = Math.min(76, (H2 - bottom - 70 - 22) / k); list.forEach((q, i) => b3(q, r, H2 - bottom - 22 - (k - i) * st, 150, st - 9, 21)); talk(x, b + 48, w, H2 - bottom - b - 60, true); }
+  }
+  if (card >= 0) detail(card, cardBox(card)); if (page) { buttons = []; lesson(); } if (state === "pause") { buttons = []; pausePanel(); }
+}
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt); playMusic();
+  const shown = state + muted + musicOn; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; // a paused picture is drawn once
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

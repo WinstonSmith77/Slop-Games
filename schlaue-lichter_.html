@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
+<title>Schlaue Lichter</title>
+<style>
+  html,body{margin:0;height:100%;overscroll-behavior:none;-webkit-touch-callout:none;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+  body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
+  canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  small{position:absolute;right:max(8px,env(safe-area-inset-right));bottom:2px;color:#dfe7fa;font:12px/14px 'Trebuchet MS','Segoe UI',sans-serif;text-shadow:0 0 3px #1c2747,0 0 3px #1c2747;pointer-events:none}
+  #home{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));box-sizing:border-box;min-height:44px;padding:0 14px;border:2px solid #fffaf0;border-radius:12px;background:#24304f;color:#fff;font:bold 17px/40px 'Trebuchet MS','Segoe UI',sans-serif;text-decoration:none;touch-action:manipulation}
+  #home[hidden]{display:none}
+  #home:hover{background:#3d4d7a}
+  #home:focus-visible{outline:3px solid #ffc21a;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="v" aria-hidden="true"></canvas>
+<canvas id="c" aria-label="Schlaue Lichter, ein Quizspiel auf dem Marktplatz von Stendal für 1 bis 4 Spieler: Fragen beantworten und Kerzen anzünden, mit Anleitung und Assistent. Zum Starten Enter drücken."></canvas>
+<small>v1.0</small>
+<a id="home" href="launcher.html">Alle Spiele</a>
+<script>
+"use strict";
+// repeated colours
+const C_2f9a58 = '#2f9a58', C_d8313f = '#d8313f', C_3b4aa8 = '#3b4aa8', C_6d7a96 = '#6d7a96',
+  C_c2283a = '#c2283a', C_8a5a33 = '#8a5a33', C_23824b = '#23824b', C_c42f3a = '#c42f3a',
+  C_24304f = '#24304f', C_6f7b9c = '#6f7b9c', C_ffd166 = '#ffd166', C_fff = '#fff', C_ffd98a = '#ffd98a',
+  C_1d2340 = '#1d2340', C_ffc93c = '#ffc93c', C_5fa593 = '#5fa593', C_4a2e20 = '#4a2e20',
+  C_f08a3c = '#f08a3c', C_b3202e = '#b3202e', C_fffaf0 = '#fffaf0', C_6b4027 = '#6b4027',
+  C_8a5532 = '#8a5532', C_7d879f = '#7d879f', C_5a3a22 = '#5a3a22', C_a8513f = '#a8513f',
+  C_7a5512 = '#7a5512', A_24_34_70_p35 = 'rgba(24,34,70,.35)', A_255_250_240_p9 = 'rgba(255,250,240,.9)';
+const TAU = Math.PI * 2;
+const cv = document.getElementById("c");
+const homeLink = document.getElementById("home"); for (const k of ["pointerdown", "keydown"]) homeLink.addEventListener(k, e => e.stopPropagation()); // the way back to all games, shown in the menu and in the pause
+let g = cv.getContext("2d");
+const rand = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FONT = "'Trebuchet MS', 'Segoe UI', sans-serif";
+
+/* ---------- sound ---------- */
+let ac = null, muted = false;
+function wakeAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} }
+function tone(f0, f1, dur, type, vol, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(a).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const bell = (f, d = 0, v = 0.08) => { tone(f, f, 0.9, "sine", v, d); tone(f * 2.76, f * 2.76, 0.4, "sine", v * 0.35, d); };
+const sfx = {
+  go: () => { bell(880); bell(1109, 0.12); }, tick: () => tone(520, 480, 0.04, "triangle", 0.03), no: () => tone(150, 90, 0.18, "square", 0.04),
+  chip: () => { tone(2100, 1500, 0.05, "triangle", 0.05); tone(2500, 1700, 0.05, "triangle", 0.035, 0.05); }, hop: () => tone(300, 460, 0.05, "triangle", 0.035), good: () => [784, 988, 1175].forEach((f, i) => bell(f, i * 0.09, 0.06)), ride: () => { for (let i = 0; i < 6; i++) bell(1568 + i % 2 * 200, i * 0.12, 0.025); },
+  dice: () => { for (let i = 0; i < 7; i++) tone(rand(500, 900), 200, 0.035, "triangle", 0.05, i * 0.09 + i * i * 0.006); }, wind: () => { tone(220, 520, 0.5, "sine", 0.05); tone(520, 180, 0.7, "sine", 0.05, 0.45); },
+  lose: () => { bell(523); bell(494, 0.18); bell(440, 0.36); }, end: () => [523, 659, 587, 784, 1047].forEach((f, i) => bell(f, i * 0.16))
+};
+
+/* ---------- music: "Morgen kommt der Weihnachtsmann" (a traditional tune) as a polka, scheduled a moment ahead, step by step ---------- */
+const CHORDS = { F: [41, 57, 60, 65], C: [36, 55, 60, 64], Dm: [38, 57, 62, 65], Am: [45, 57, 60, 64], Bb: [46, 58, 62, 65], Gm: [43, 58, 62, 67], A: [45, 57, 61, 64] };
+const VERSE = [ // one bar of 2/4 each: chord, then note and length in sixteenths
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8],
+  ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8], ["F", 72, 4, 72, 4], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 8],
+  ["F", 65, 4, 65, 4], ["F", 72, 4, 72, 4], ["Bb", 74, 4, 74, 4], ["F", 72, 8], ["Bb", 70, 4, 70, 4], ["F", 69, 4, 69, 4], ["C", 67, 4, 67, 4], ["F", 65, 8]
+];
+const CHORUS = VERSE.map(([ch, ...n]) => { const o = [ch]; for (let i = 0; i < n.length; i += 2) if (n[i + 1] === 4) o.push(n[i], 2, n[i], 1, n[i] + (i ? -2 : 2) + (n[i] + (i ? -2 : 2) === 71 || n[i] + (i ? -2 : 2) === 63 || n[i] + (i ? -2 : 2) === 68 ? 1 : 0), 1); else o.push(n[i], n[i + 1]); return o; }); // the same tune with quick steps in between
+const SONG = [[VERSE, 0], [CHORUS, 1], [VERSE, 0], [CHORUS, 1]].flatMap(([part, crew]) => part.map(b => ({ crew, bar: b })));
+const BEATS = SONG.flatMap(({ crew, bar: [ch, ...n] }) => { const b = Array.from({ length: 8 }, (_, i) => ({ ch: CHORDS[ch], i, crew })); for (let k = 0, t = 0; k < n.length; t += n[k + 1], k += 2) b[t].note = [n[k], n[k + 1]]; return b; });
+let bus = null, beat = 0, nextBeat = 0, musicOn = false; // N turns the music on and off
+function note(m, t, dur, type, vol, cents = 0) {
+  const o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.value = 440 * 2 ** ((m - 69) / 12); o.detune.value = cents;
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + 0.025); a.gain.setValueAtTime(vol, t + dur * 0.7); a.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(a).connect(bus); o.start(t); o.stop(t + dur);
+}
+function playMusic() {
+  if (!ac || ac.state !== "running") return;
+  if (!bus) { bus = ac.createGain(); bus.gain.value = 0; const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2400; bus.connect(f).connect(ac.destination); }
+  const on = musicOn && !muted && state !== "pause";
+  bus.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, on ? 0.06 : 0.03);
+  if (!on) return;
+  nextBeat = Math.max(nextBeat, ac.currentTime + 0.05);
+  while (nextBeat < ac.currentTime + 0.2) {
+    const len = 15 / 112, b = BEATS[beat % BEATS.length];
+    if (b.note) {
+      const dur = b.note[1] * len * 0.9; for (const d of [-7, 7]) note(b.note[0], nextBeat, dur, "sawtooth", 0.028, d); // two reeds, like an accordion
+      if (b.crew) for (const d of [-12, 12]) note(b.note[0] + d, nextBeat, dur, "triangle", 0.03, d); // everybody joins in the second time
+    }
+    if (b.i % 4 === 0) { note(b.ch[0] + (b.i ? 7 : 0), nextBeat, len * 3, "triangle", 0.11); note(28, nextBeat, 0.09, "sine", 0.12); } // bass and a stamping boot
+    else if (b.i % 4 === 2) for (const m of b.ch.slice(1)) note(m, nextBeat, len * 1.2, "triangle", 0.028);
+    beat++; nextBeat += len;
+  }
+}
+
+/* ---------- the town: a snowy lane of 40 spaces on a grid of 11 by 11 fields ---------- */
+const WAY = [], leg = (c, r, dc, dr, n) => { for (let k = 0; k < n; k++) WAY.push([c + dc * k, r + dr * k]); };
+leg(2, 10, 0, -1, 2); leg(2, 8, -1, 0, 2); leg(0, 8, 0, -1, 6); leg(0, 2, 1, 0, 2); leg(2, 2, 0, -1, 2); leg(2, 0, 1, 0, 6); leg(8, 0, 0, 1, 2); leg(8, 2, 1, 0, 2); leg(10, 2, 0, 1, 6); leg(10, 8, -1, 0, 2); leg(8, 8, 0, 1, 2); leg(8, 10, -1, 0, 6);
+const N = WAY.length, KIND = WAY.map((_, i) => (i % 4 === 3 ? "xws"[(i - 3) / 4 % 3] : String((i - Math.floor(i / 4)) % 6))); // 0 to 5: a topic, x: a free wish, w: the wind blows, s: a sledge ride
+const TOPICS = [
+  { n: "Altmark & Deutschland", s: "Deutschland", col: "#c8452f" }, { n: "Winter & Weihnacht", s: "Winter", col: "#2f86c8" }, { n: "Tiere & Natur", s: "Natur", col: "#2f9a58" },
+  { n: "Länder & Städte", s: "Länder", col: "#d98a12" }, { n: "Forschen & Rechnen", s: "Forschen", col: "#7a52b8" }, { n: "Kunst, Musik & Märchen", s: "Kunst", col: "#d0578f" }
+];
+/* The questions. Six topics, each with an easy and a hard part: question | right answer | three wrong answers */
+const ASK = `In welchem Bundesland liegt Stendal?|Sachsen-Anhalt|Brandenburg|Niedersachsen|Thüringen
+Wie heißt die Hauptstadt von Sachsen-Anhalt?|Magdeburg|Halle|Dessau|Erfurt
+Welche steinerne Figur mit Schwert steht am Rathaus von Stendal?|Der Roland|Der Rattenfänger|Der Barbarossa|Der Eulenspiegel
+Welches Gebäck ist typisch für Salzwedel?|Baumkuchen|Spekulatius|Lebkuchen|Donauwelle
+Wie viele Bundesländer hat Deutschland?|16|12|14|18
+Wie heißt die Hauptstadt von Deutschland?|Berlin|Bonn|München|Hamburg
+Wie heißt der höchste Berg Deutschlands?|Zugspitze|Brocken|Watzmann|Feldberg
+An welchem Fluss liegt Tangermünde?|Elbe|Rhein|Donau|Weser
+Welche Farben hat die deutsche Flagge?|Schwarz, Rot, Gold|Schwarz, Weiß, Rot|Blau, Weiß, Rot|Grün, Weiß, Gold
+In welcher Stadt steht das Brandenburger Tor?|Berlin|Potsdam|Leipzig|Brandenburg
+Wie heißt der höchste Berg im Harz?|Brocken|Zugspitze|Fichtelberg|Wurmberg
+Auf welchem Berg tanzen der Sage nach die Hexen in der Walpurgisnacht?|Brocken|Zugspitze|Wasserkuppe|Kahler Asten
+Was ist das Uenglinger Tor in Stendal?|Ein altes Stadttor|Ein Fußballstadion|Eine Autobahnbrücke|Ein Kaufhaus
+Welche Stadt ist für ihren großen Hafen und den Michel bekannt?|Hamburg|Dresden|Stuttgart|Kassel
+In welcher Stadt steht der berühmte Dom mit zwei Türmen am Rhein?|Köln|Bonn|Mainz|Worms
+Woraus sind viele alte Kirchen in der Altmark gebaut?|Backstein und Feldstein|Marmor|Stahl|Schiefer
+Welches Meer liegt an der Küste von Rügen?|Ostsee|Nordsee|Mittelmeer|Atlantik
+Wie heißt das deutsche Parlament in Berlin?|Bundestag|Bundesbank|Bundeswehr|Bundesliga
+In welchem Jahr fiel die Berliner Mauer?|1989|1969|1979|1999
+Welche Stadt ist für die Bremer Stadtmusikanten bekannt?|Bremen|Hannover|Lübeck|Kiel#Welcher Gelehrte wurde 1717 in Stendal geboren?|Johann J. Winckelmann|Alexander v. Humboldt|Otto von Guericke|Heinrich Schliemann
+Wie hieß der Schriftsteller Stendhal wirklich?|Henri Beyle|Victor Hugo|Émile Zola|Jules Verne
+Welcher Fluss fließt durch Stendal?|Uchte|Saale|Bode|Spree
+Welcher Kaiser baute die Burg Tangermünde zur Residenz aus?|Karl IV.|Barbarossa|Karl der Große|Wilhelm II.
+In welchem Ort der Altmark wurde Otto von Bismarck geboren?|Schönhausen|Arendsee|Osterburg|Seehausen
+Welcher Komponist wurde 1685 in Halle geboren?|Georg Friedrich Händel|Johann Sebastian Bach|Joseph Haydn|Robert Schumann
+Womit zeigte Otto von Guericke die Kraft des Luftdrucks?|Magdeburger Halbkugeln|Einem Heißluftballon|Einer Dampflok|Einem Pendel
+Welche Kunstschule zog 1925 nach Dessau?|Das Bauhaus|Die Brücke|Der Blaue Reiter|Der Werkbund
+An welche Kirchentür soll Luther seine Thesen geschlagen haben?|Schlosskirche Wittenberg|Dom zu Magdeburg|Wartburg|Frauenkirche Dresden
+Welcher Kaiser liegt im Magdeburger Dom begraben?|Otto der Große|Karl der Große|Friedrich II.|Heinrich IV.
+Welcher Fund aus Sachsen-Anhalt zeigt eine sehr alte Darstellung des Himmels?|Himmelsscheibe von Nebra|Goldhut von Berlin|Stein von Rosette|Ötzi
+Bei welcher Domstadt fließt die Havel in die Elbe?|Havelberg|Naumburg|Merseburg|Meißen
+Welche Frau eines berühmten Philosophen wurde in Salzwedel geboren?|Jenny Marx|Martha Freud|Käthe Kruse|Clara Schumann
+Welches ist das kleinste deutsche Bundesland nach Fläche?|Bremen|Saarland|Hamburg|Berlin
+Welches ist das größte deutsche Bundesland nach Fläche?|Bayern|Niedersachsen|Nordrhein-Westfalen|Brandenburg
+In welchem Jahr trat das Grundgesetz in Kraft?|1949|1919|1945|1955
+Wie hieß der Städtebund, dem Stendal im Mittelalter angehörte?|Die Hanse|Der Rütlibund|Die Union|Der Zollverein
+Welche Stadt war bis zum Umzug nach Berlin Sitz der Bundesregierung?|Bonn|Frankfurt am Main|Weimar|Karlsruhe
+An welchem Fluss liegt die Stadt Halle?|Saale|Elbe|Mulde|Unstrut
+In welchem Dom steht die berühmte Stifterfigur der Uta?|Naumburger Dom|Kölner Dom|Berliner Dom|Speyerer Dom#Wie viele Kerzen hat ein üblicher Adventskranz?|4|3|6|12
+An welchem Tag kommt der Nikolaus?|6. Dezember|1. Dezember|11. November|31. Dezember
+An welchem Datum ist Heiligabend?|24. Dezember|6. Dezember|26. Dezember|31. Dezember
+Wie viele Türchen hat ein üblicher Adventskalender?|24|12|20|31
+Woraus besteht Schnee?|Gefrorenem Wasser|Salz|Watte|Gefrorener Milch
+Welches Tier zieht der Erzählung nach den Schlitten des Weihnachtsmanns?|Rentier|Pferd|Esel|Husky
+Was trägt ein Schneemann meist als Nase?|Eine Möhre|Eine Gurke|Eine Nuss|Einen Apfel
+Bei welcher Temperatur gefriert Wasser normalerweise?|0 Grad|10 Grad|minus 10 Grad|5 Grad
+Welcher Baum bleibt im Winter grün?|Fichte|Eiche|Birke|Buche
+Was stellen Kinder am Abend vor Nikolaus vor die Tür?|Stiefel|Töpfe|Koffer|Regenschirme
+In welcher Stadt wurde Jesus der Bibel nach geboren?|Bethlehem|Jerusalem|Nazareth|Rom
+Welches Gewürz sieht aus wie ein Stern?|Sternanis|Nelke|Pfeffer|Muskat
+Was ist der Hauptteil von Marzipan?|Mandeln|Erdnüsse|Kokos|Mais
+Wie heißen die drei Weisen aus dem Morgenland oft?|Heilige Drei Könige|Drei Musketiere|Drei Fragezeichen|Drei Brüder
+Womit bewegt man sich beim Eislaufen?|Mit Schlittschuhen|Mit Schneeschuhen|Mit Rollschuhen|Mit Flossen
+Welches Heißgetränk mit Gewürzen trinken Erwachsene auf dem Weihnachtsmarkt?|Glühwein|Eistee|Limonade|Buttermilch
+Welche Jahreszeit folgt auf den Winter?|Frühling|Herbst|Sommer|Advent
+Was hängt von Dächern herab, wenn Schmelzwasser wieder gefriert?|Eiszapfen|Lametta|Raureif|Hagel
+Welcher Vogel ist im Winter oft am Futterhaus zu sehen?|Kohlmeise|Storch|Schwalbe|Kuckuck
+Wie heißt der letzte Tag des Jahres?|Silvester|Neujahr|Nikolaus|Martinstag#Wie viele Ecken hat eine typische Schneeflocke?|6|5|7|10
+Aus welcher Stadt kommt der berühmte Christstollen mit eigenem Siegel?|Dresden|Aachen|Lübeck|Nürnberg
+Für welches Weihnachtsgebäck ist Nürnberg bekannt?|Lebkuchen|Stollen|Marzipan|Printen
+Aus welcher Region stammt der hölzerne Schwibbogen?|Erzgebirge|Schwarzwald|Eifel|Allgäu
+Wo wurde 1818 „Stille Nacht“ zum ersten Mal gesungen?|Oberndorf bei Salzburg|Wien|Leipzig|Bozen
+Welcher Bischof ist das Vorbild für den Nikolaus?|Nikolaus von Myra|Martin von Tours|Bonifatius|Ambrosius
+In welchem heutigen Land lag die Stadt Myra?|Türkei|Italien|Griechenland|Ägypten
+Welcher Astronom schrieb 1611 ein kleines Buch über Schneeflocken?|Johannes Kepler|Galileo Galilei|Tycho Brahe|Nikolaus Kopernikus
+An welchem Tag ist auf der Nordhalbkugel ungefähr Wintersonnenwende?|21. Dezember|6. Januar|1. Dezember|2. Februar
+Was sagt man in Schweden zu Weihnachten?|God Jul|Joyeux Noël|Feliz Navidad|Buon Natale
+Wer bringt in Italien am 6. Januar Geschenke?|Die Hexe Befana|Der Osterhase|Väterchen Frost|Der Yeti
+Welcher Tag ist der Barbaratag, an dem man Kirschzweige schneidet?|4. Dezember|13. Dezember|11. November|28. Dezember
+An welchem Tag feiert man in Schweden das Lichterfest Lucia?|13. Dezember|1. Dezember|24. Dezember|6. Januar
+Was geschah laut Bibel mit Gold, Weihrauch und Myrrhe?|Sie wurden Jesus geschenkt|Sie wurden vergraben|Sie wurden verkauft|Sie wurden gestohlen
+Aus welcher Pflanze gewinnt man Weihrauch?|Aus einem Baumharz|Aus einer Wurzel|Aus einer Alge|Aus einem Pilz
+Wie heißt eine Schneehütte der Inuit?|Iglu|Tipi|Jurte|Kajak
+Wie nennt man Regen, der am kalten Boden sofort gefriert?|Eisregen|Graupel|Hagel|Raureif
+Wie heißt der kälteste Kontinent?|Antarktis|Asien|Europa|Nordamerika
+Welches Tier überwintert im Winterschlaf?|Igel|Reh|Fuchs|Wildschwein
+Was bedeutet das lateinische Wort „adventus“?|Ankunft|Kerze|Winter|Geschenk#Welches ist das größte lebende Tier der Erde?|Blauwal|Elefant|Giraffe|Weißer Hai
+Wie viele Beine hat eine Spinne?|8|6|10|12
+Welches Tier baut Dämme in Flüssen?|Biber|Fischotter|Dachs|Hase
+Was machen Bienen aus Nektar?|Honig|Milch|Seide|Zucker
+Wie heißt das Junge vom Pferd?|Fohlen|Kalb|Lamm|Welpe
+Welcher Vogel klappert mit dem Schnabel und bringt der Sage nach die Babys?|Storch|Reiher|Kranich|Schwan
+Welcher Baum trägt Eicheln?|Eiche|Buche|Ahorn|Linde
+Was wird aus einer Kaulquappe?|Ein Frosch|Ein Fisch|Eine Eidechse|Eine Libelle
+Welches Tier trägt sein Haus auf dem Rücken?|Schnecke|Regenwurm|Maus|Raupe
+Welches Tier ist das schnellste an Land?|Gepard|Löwe|Pferd|Windhund
+Was fressen Pandas hauptsächlich?|Bambus|Fisch|Eukalyptus|Honig
+Welches dieser Tiere ist ein Säugetier?|Delfin|Hai|Forelle|Pinguin
+Wie viele Beine hat ein Insekt?|6|4|8|10
+Welcher Vogel legt seine Eier in fremde Nester?|Kuckuck|Amsel|Spatz|Specht
+Welches Tier hat einen Rüssel?|Elefant|Nashorn|Nilpferd|Kamel
+Wie heißt ein weibliches Schwein?|Sau|Stute|Ricke|Henne
+Welche Farbe haben Flamingos meistens?|Rosa|Blau|Grün|Schwarz
+Was brauchen grüne Pflanzen zum Wachsen?|Licht und Wasser|Musik|Dunkelheit und Sand|Zucker
+Welches Tier kann seinen Kopf besonders weit drehen und jagt nachts?|Eule|Huhn|Ente|Taube
+Welcher Vogel kann nicht fliegen?|Strauß|Adler|Möwe|Gans#Wie viele Herzen hat ein Krake?|3|1|2|8
+Welches Säugetier legt Eier?|Schnabeltier|Fledermaus|Koala|Biber
+Welcher Vogel gilt im Sturzflug als schnellstes Tier der Welt?|Wanderfalke|Steinadler|Mauersegler|Albatros
+Wie nennt man die Umwandlung von Licht in Energie bei Pflanzen?|Fotosynthese|Osmose|Verdunstung|Gärung
+Welches Tier hat den höchsten Blutdruck aller Landtiere?|Giraffe|Elefant|Maus|Nashorn
+Wie nennt man die Lehre von den Vögeln?|Ornithologie|Zytologie|Geologie|Mykologie
+Welcher Baum verliert als Nadelbaum im Herbst seine Nadeln?|Lärche|Tanne|Kiefer|Eibe
+Wie heißt das Männchen der Biene?|Drohne|Königin|Arbeiter|Hornisse
+Wie viele Mägen hat ein Rind, wenn man alle Teile zählt?|4|1|2|6
+Welches Tier ist der nächste Verwandte des Menschen?|Schimpanse|Gibbon|Pavian|Lemur
+Was ist ein Pilz biologisch gesehen?|Weder Tier noch Pflanze|Eine Pflanze|Ein Tier|Ein Mineral
+Wo leben Pinguine in freier Natur?|Auf der Südhalbkugel|Am Nordpol|In Grönland|In Sibirien
+Welcher Stoff macht Blätter grün?|Chlorophyll|Keratin|Hämoglobin|Karotin
+Welcher heimische Vogel kann kopfüber am Stamm hinunterlaufen?|Kleiber|Buntspecht|Amsel|Zaunkönig
+Wie nennt man Tiere, die Pflanzen und Fleisch fressen?|Allesfresser|Wiederkäuer|Aasfresser|Nagetiere
+Welches Tier ist trotz seines Namens kein Fisch?|Tintenfisch|Goldfisch|Thunfisch|Clownfisch
+Welches Tier gehört zu den Beuteltieren?|Wombat|Faultier|Ameisenbär|Erdmännchen
+Woraus besteht das Horn eines Nashorns?|Keratin|Knochen|Elfenbein|Kalk
+Wie heißt der Bau eines Eichhörnchens?|Kobel|Horst|Burg|Kessel
+Welcher Baum liefert Bucheckern?|Rotbuche|Hainbuche|Esskastanie|Erle#Wie heißt die Hauptstadt von Frankreich?|Paris|Lyon|Marseille|Brüssel
+In welchem Land stehen die Pyramiden von Gizeh?|Ägypten|Mexiko|Griechenland|Indien
+In welchem Land steht der schiefe Turm von Pisa?|Italien|Spanien|Portugal|Kroatien
+Wie heißt der höchste Berg der Erde über dem Meeresspiegel?|Mount Everest|Kilimandscharo|Mont Blanc|K2
+Welcher Kontinent ist der größte?|Asien|Afrika|Europa|Südamerika
+In welchem Land leben Kängurus in freier Natur?|Australien|Südafrika|Brasilien|Kanada
+Wie heißt die Hauptstadt von Österreich?|Wien|Graz|Salzburg|Linz
+Welche Stadt ist für ihre Kanäle und Gondeln bekannt?|Venedig|Rom|Athen|Madrid
+Auf welchem Kontinent liegt die Sahara?|Afrika|Asien|Australien|Südamerika
+In welcher Stadt steht die Freiheitsstatue?|New York|Chicago|Boston|Miami
+Wie heißt die Hauptstadt von Spanien?|Madrid|Barcelona|Sevilla|Lissabon
+Welches Land hat ein rotes Ahornblatt in der Flagge?|Kanada|Schweiz|Japan|Dänemark
+Wie heißt die Hauptstadt von Großbritannien?|London|Dublin|Manchester|Edinburgh
+In welchem Land wurde Sushi bekannt?|Japan|Mexiko|Türkei|Schweden
+Welches ist das größte Meer der Erde?|Pazifik|Atlantik|Mittelmeer|Nordsee
+Welches Land sieht auf der Karte aus wie ein Stiefel?|Italien|Norwegen|Polen|Irland
+Wie heißt das Gebirge zwischen Italien und der Schweiz?|Alpen|Anden|Ural|Karpaten
+In welchem Land bezahlt man mit Franken?|Schweiz|Österreich|Belgien|Frankreich
+Wie heißt die Hauptstadt von Polen?|Warschau|Krakau|Danzig|Prag
+In welchem Land steht die berühmte Akropolis?|Griechenland|Italien|Ägypten|Türkei#Wie heißt die Hauptstadt von Australien?|Canberra|Sydney|Melbourne|Perth
+Wie heißt die Hauptstadt von Kanada?|Ottawa|Toronto|Montreal|Vancouver
+Wie heißt der flächenmäßig größte Staat der Erde?|Russland|Kanada|China|USA
+Wie heißt der kleinste Staat der Erde?|Vatikanstadt|Monaco|San Marino|Liechtenstein
+Welcher Fluss fließt durch Wien, Budapest und Belgrad?|Donau|Moldau|Rhein|Oder
+Welche Stadt liegt auf zwei Kontinenten?|Istanbul|Kairo|Athen|Lissabon
+In welchem Land liegt Machu Picchu?|Peru|Chile|Mexiko|Bolivien
+Wie heißt die Hauptstadt von Island?|Reykjavík|Oslo|Helsinki|Tallinn
+Welcher Kanal verbindet das Mittelmeer mit dem Roten Meer?|Suezkanal|Panamakanal|Nord-Ostsee-Kanal|Ärmelkanal
+Welche Sprache spricht man in Brasilien hauptsächlich?|Portugiesisch|Spanisch|Französisch|Italienisch
+Wie heißt der höchste Berg Afrikas?|Kilimandscharo|Mount Kenya|Tafelberg|Atlas
+Wie heißt der tiefste See der Erde?|Baikalsee|Bodensee|Titicacasee|Victoriasee
+Welches Land hat die Hauptstadt Nairobi?|Kenia|Nigeria|Ghana|Äthiopien
+Wie heißt die größte Insel der Erde?|Grönland|Madagaskar|Island|Borneo
+Welche Meerenge trennt Spanien und Marokko?|Straße von Gibraltar|Bosporus|Beringstraße|Øresund
+In welchem Land steht der Tempel Angkor Wat?|Kambodscha|Thailand|Vietnam|Indonesien
+Welche Stadt war früher als Konstantinopel bekannt?|Istanbul|Ankara|Sofia|Damaskus
+Wie heißt die Hauptstadt der Slowakei?|Bratislava|Ljubljana|Zagreb|Budapest
+Welches Land grenzt an Deutschland?|Dänemark|Italien|Schweden|Ungarn
+Wie heißt die Hauptstadt von Neuseeland?|Wellington|Auckland|Christchurch|Canberra#Wie viele Minuten hat eine Stunde?|60|50|90|100
+Welcher Planet ist der Sonne am nächsten?|Merkur|Venus|Erde|Mars
+Wie viele Seiten hat ein Dreieck?|3|4|5|6
+Worum kreist der Mond?|Um die Erde|Um den Mars|Um die Venus|Um den Saturn
+Wie viel ist 7 mal 8?|56|54|48|63
+Welches Gerät zeigt die Himmelsrichtung?|Kompass|Thermometer|Waage|Barometer
+Womit misst man die Temperatur?|Thermometer|Lineal|Kompass|Stoppuhr
+Welcher Planet ist für seine Ringe bekannt?|Saturn|Mars|Merkur|Venus
+Wie viele Gramm hat ein Kilogramm?|1000|100|500|10000
+Welche Kraft lässt den Apfel vom Baum fallen?|Schwerkraft|Magnetismus|Reibung|Fliehkraft
+Was zieht ein Magnet an?|Eisen|Holz|Glas|Papier
+Welche Farbe entsteht aus Blau und Gelb?|Grün|Lila|Orange|Braun
+Wie viele Tage hat ein Schaltjahr?|366|365|364|360
+Welches Gas brauchen Menschen zum Atmen?|Sauerstoff|Helium|Kohlendioxid|Wasserstoff
+Wie nennt man ein Viereck mit vier gleichen Seiten und rechten Winkeln?|Quadrat|Trapez|Drachen|Kreis
+Wie viele Zentimeter hat ein Meter?|100|10|1000|60
+Welcher Stern spendet der Erde Licht und Wärme?|Die Sonne|Der Polarstern|Der Mond|Die Venus
+Mit welchem Gerät schaut man ferne Sterne an?|Teleskop|Mikroskop|Lupe|Periskop
+Wie viel ist die Hälfte von 50?|25|20|15|30
+Welches Organ pumpt das Blut durch den Körper?|Das Herz|Die Lunge|Der Magen|Die Leber#Welches chemische Zeichen hat Gold?|Au|Ag|Go|Gd
+Welcher Planet ist der größte im Sonnensystem?|Jupiter|Saturn|Neptun|Erde
+Wer stellte die Relativitätstheorie auf?|Albert Einstein|Isaac Newton|Galileo Galilei|Niels Bohr
+Welche Zahl ist eine Primzahl?|29|27|33|39
+Wer betrat 1969 als erster Mensch den Mond?|Neil Armstrong|Juri Gagarin|Buzz Aldrin|John Glenn
+Welches Gas macht den größten Teil der Luft aus?|Stickstoff|Sauerstoff|Kohlendioxid|Argon
+Wer entdeckte 1895 eine Strahlung, die durch den Körper dringt?|Wilhelm Conrad Röntgen|Robert Koch|Heinrich Hertz|Otto Hahn
+Wie groß ist die Winkelsumme im Dreieck?|180 Grad|90 Grad|270 Grad|360 Grad
+Welche Forscherin erhielt Nobelpreise in Physik und in Chemie?|Marie Curie|Lise Meitner|Ada Lovelace|Emmy Noether
+Was ist die Quadratwurzel aus 144?|12|14|16|24
+In welcher Einheit misst man den elektrischen Widerstand?|Ohm|Volt|Watt|Ampere
+Wer druckte um 1450 in Mainz mit beweglichen Lettern?|Johannes Gutenberg|Gottlieb Daimler|Konrad Zuse|Adam Ries
+Wer baute 1941 mit der Z3 einen frühen Computer?|Konrad Zuse|Alan Turing|Bill Gates|Carl Benz
+Wie lange braucht das Licht von der Sonne zur Erde ungefähr?|8 Minuten|8 Sekunden|8 Stunden|8 Tage
+Welches Metall ist bei Zimmertemperatur flüssig?|Quecksilber|Blei|Zink|Silber
+Wer meldete 1886 ein Auto mit Verbrennungsmotor zum Patent an?|Carl Benz|Henry Ford|Ferdinand Porsche|Rudolf Diesel
+Wie heißt der größte Knochen des Menschen?|Oberschenkelknochen|Schienbein|Oberarmknochen|Schlüsselbein
+Welche Zahl schreibt man römisch als XL?|40|60|90|15
+Wie viele Planeten hat unser Sonnensystem?|8|7|9|10
+Welcher Stoff ist am härtesten?|Diamant|Quarz|Stahl|Granit#Wie viele Zwerge leben bei Schneewittchen?|7|5|6|9
+Wer verliert im Märchen auf der Treppe einen Schuh?|Aschenputtel|Rapunzel|Rotkäppchen|Dornröschen
+Wie viele Saiten hat eine übliche Gitarre?|6|4|5|8
+Welche Farben mischt man zu Rosa?|Rot und Weiß|Blau und Gelb|Rot und Blau|Grün und Weiß
+Wer sammelte Märchen wie „Hänsel und Gretel“?|Die Brüder Grimm|Die Brüder Wright|Wilhelm Busch|Karl May
+Welches Instrument hat schwarze und weiße Tasten?|Klavier|Trompete|Geige|Trommel
+Woraus ist das Haus der Hexe bei „Hänsel und Gretel“?|Aus Lebkuchen|Aus Stein|Aus Stroh|Aus Glas
+Wer schrieb das Theaterstück „Romeo und Julia“?|William Shakespeare|Friedrich Schiller|Charles Dickens|Molière
+Welches Instrument spielt man mit einem Bogen?|Geige|Flöte|Harfe|Trompete
+Womit schlägt man auf eine große Pauke?|Mit Schlägeln|Mit einem Bogen|Mit einer Feder|Mit dem Fuß
+Wer lässt im Märchen sein langes Haar herunter?|Rapunzel|Frau Holle|Gretel|Schneewittchen
+Was passiert, wenn Frau Holle die Betten schüttelt?|Es schneit|Es blitzt|Es wird warm|Es regnet Gold
+Wie heißt das Gegenteil von „laut“?|leise|schnell|dunkel|hart
+Wie viele Buchstaben hat das Alphabet ohne ä, ö, ü und ß?|26|24|28|30
+Wer malte die „Mona Lisa“?|Leonardo da Vinci|Pablo Picasso|Vincent van Gogh|Claude Monet
+Welches Wort ist ein Verb?|laufen|Haus|schön|unter
+Was benutzt ein Bildhauer für eine Figur aus Stein?|Meißel|Pinsel|Nadel|Kreide
+Wie nennt man eine Gruppe von Menschen, die zusammen singt?|Chor|Orchester|Ballett|Mannschaft
+Was verlangt Rumpelstilzchen von der Königin?|Ihr Kind|Ihre Krone|Ein Pferd|Einen Apfel
+Wie viele Musiker spielen in einem Duo?|2|3|4|5#Wer schrieb „Faust“?|Johann Wolfgang v. Goethe|Friedrich Schiller|Heinrich Heine|Thomas Mann
+Wer komponierte die Oper „Die Zauberflöte“?|Wolfgang Amadeus Mozart|Richard Wagner|Giuseppe Verdi|Franz Schubert
+Wie viele Sinfonien vollendete Ludwig van Beethoven?|9|5|7|41
+Wer malte das Bild „Sternennacht“?|Vincent van Gogh|Claude Monet|Paul Klee|Edvard Munch
+Wer malte das Bild „Der Schrei“?|Edvard Munch|Gustav Klimt|Salvador Dalí|Franz Marc
+Wer schrieb das Märchen „Die kleine Meerjungfrau“?|Hans Christian Andersen|Wilhelm Hauff|Die Brüder Grimm|Ludwig Bechstein
+Wer schrieb „Max und Moritz“?|Wilhelm Busch|Erich Kästner|Heinrich Hoffmann|Christian Morgenstern
+Wer malte die Decke der Sixtinischen Kapelle?|Michelangelo|Raffael|Botticelli|Rembrandt
+Welcher Komponist schrieb das Weihnachtsoratorium „Jauchzet, frohlocket“?|Johann Sebastian Bach|Johannes Brahms|Joseph Haydn|Felix Mendelssohn
+Wer schrieb den Roman „Emil und die Detektive“?|Erich Kästner|Otfried Preußler|Michael Ende|Karl May
+Wer komponierte das Ballett „Der Nussknacker“?|Peter Tschaikowski|Igor Strawinsky|Antonio Vivaldi|Johann Strauss
+Wer komponierte „Die vier Jahreszeiten“ für Violine?|Antonio Vivaldi|Frédéric Chopin|Franz Liszt|Edvard Grieg
+Welcher Maler ist für blaue Pferde bekannt?|Franz Marc|Caspar David Friedrich|Albrecht Dürer|Otto Dix
+Wer malte 1502 einen berühmten Feldhasen?|Albrecht Dürer|Lucas Cranach|Hans Holbein|Peter Paul Rubens
+Zu welcher Gruppe gehört das Saxofon?|Holzblasinstrumente|Blechblasinstrumente|Streichinstrumente|Schlaginstrumente
+Was bedeutet „piano“ in Noten?|leise|schnell|laut|langsam
+Wie nennt man ein Gedicht mit 14 Zeilen in fester Form?|Sonett|Ballade|Limerick|Haiku
+Aus welchem Land kommt die kurze Gedichtform Haiku?|Japan|China|Indien|Finnland
+In welcher Stadt wirkten Goethe und Schiller gemeinsam?|Weimar|Frankfurt|Stendal|Heidelberg
+Wer schrieb die Ballade „Die Bürgschaft“?|Friedrich Schiller|Theodor Fontane|Joseph von Eichendorff|Theodor Storm`.split("#").map(part => part.trim().split("\n").map(l => l.split("|"))); // ASK[topic * 2 + hard]
+const TIPS = 3, MAXTIPS = 5, FULL = 2; // a candle burns fully with 2 points: an easy question brings 1, a hard one 2
+function newTown(n, humans, goal) { return { P: Array.from({ length: n }, (_, i) => ({ pos: 0, lit: TOPICS.map(() => 0), tips: TIPS, right: 0, asked: 0, human: i < humans })), turn: 0, round: 1, goal }; }
+const done = q => q.lit.filter(l => l === FULL).length, isTopic = i => KIND[i] < "6", points = q => q.lit.reduce((a, b) => a + b, 0);
+const missing = q => TOPICS.map((_, t) => t).filter(t => q.lit[t] < FULL);
+function rideTo(q, i) { for (let k = 1; k < N; k++) { const j = (i + k) % N; if (isTopic(j) && q.lit[+KIND[j]] < FULL) return k; } return 1; } // the sledge stops at the next topic whose candle is not burning fully
+const fieldValue = (q, i) => { const k = KIND[i], v = t => (q.lit[t] === FULL ? 0.3 : q.lit[t] ? 1.3 : 1); return k === "x" ? 1.6 : k === "s" ? 1.15 : k === "w" ? (points(q) ? -0.5 : 0.2) : v(+k); };
+const bestTarget = (q, list) => list.reduce((b, j, i) => (fieldValue(q, j.i) > fieldValue(q, list[b].i) ? i : b), 0);
+const bestTopic = (q, list) => list.reduce((b, t) => (fieldValue(q, KIND.indexOf(String(t))) > fieldValue(q, KIND.indexOf(String(b))) ? t : b), list[0]);
+const KNOWS = [[0.55, 0.3], [0.72, 0.47], [0.88, 0.68]]; // how often a computer player knows an easy and a hard answer
+
+/* ---------- names and settings ---------- */
+const store = (k, v) => { try { localStorage.setItem("schlauelichter." + k, v); } catch (e) {} }, stored = k => { try { return localStorage.getItem("schlauelichter." + k); } catch (e) { return null; } }, pickOf = (k, n, d) => { const v = stored(k); return v !== null && v >= 0 && v < n ? +v : d; };
+const FIGURES = ["", "Roland", "Nikolaus", "Ruprecht"], TINT = ["#1f6fb2", C_6d7a96, C_c2283a, C_8a5a33], LEVELS = ["Leicht", "Mittel", "Schwer"], GOALS = [3, 4, 6];
+let seats = pickOf("seats", 3, 1) + 2, people = Math.min(seats, pickOf("people", 4, 0) + 1), level = pickOf("level", 3, 0), span = pickOf("span", 3, 1), taught = stored("taught") === "1", quick = stored("quick") === "1", help = [0, 1, 2, 3].map(i => stored("help" + i) !== "0"); // each player has their own switch for the assistant
+const setSeats = i => { seats = i + 2; store("seats", i); if (people > seats) setPeople(seats - 1); }, setPeople = i => { people = i + 1; store("people", i); if (seats < people) setSeats(people - 2); }, setLevel = i => { level = i; store("level", i); }, setSpan = i => { span = i; store("span", i); };
+const single = () => S.P.filter(q => q.human).length < 2, nameOf = p => (S.P[p].human ? single() ? "Du" : `Spieler ${p + 1}` : tut ? "Nikolaus" : FIGURES[p]), figure = p => (tut && p ? 2 : p), you = p => single() && S.P[p].human, candles = n => (n === 1 ? "1 Kerze" : `${n} Kerzen`), tipsOf = n => (n === 1 ? "1 Tipp" : `${n} Tipps`);
+
+/* ---------- drawing a question: none comes back before all of its kind have been asked ---------- */
+let seen = {}; try { seen = JSON.parse(stored("seen") || "{}") || {}; } catch (e) {}
+function draw1(t, hard) { const k = t * 2 + hard, l = ASK[k]; let s = Array.isArray(seen[k]) ? seen[k] : []; if (s.length >= l.length) s = s.slice(-3); const free = l.map((_, i) => i).filter(i => !s.includes(i)), i = free[Math.floor(Math.random() * free.length)]; seen[k] = [...s, i]; store("seen", JSON.stringify(seen)); return l[i]; }
+const shuffled = l => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [l[i], l[k]] = [l[k], l[i]]; } return l; };
+
+/* ---------- the tutorial: prepared situations. set: how it starts, d: the throws, q: the question, w: the button that leads on ---------- */
+const scene2 = (pos, lit, start) => () => { const s = newTown(2, 1, 3); s.P[0].pos = pos; s.P[0].lit = lit; s.P[1].pos = 22; s.P[1].lit = [0, 2, 0, 1, 0, 0]; return { s, start }; };
+const TUT = [
+  { title: "Worum geht es?", s: "Es ist dunkel in Stendal, und jeder hat einen Lichterbogen mit sechs Kerzen und einem Stern. Mit klugen Antworten zündest du die Kerzen an. Wer zuerst seinen Stern zum Leuchten bringt, gewinnt.", rules: ["Würfeln und ein Feld aussuchen", "Eine Frage zum Thema beantworten", "Genug Kerzen anzünden", "Zum Schluss die Sternfrage lösen"] },
+  { set: scene2(0, [0, 0, 0, 0, 0, 0]), d: [[1, 4]], w: "roll", s: "Du bist der rote Schlitten. Jede Farbe auf dem Weg ist ein Thema. Würfle!" },
+  { w: "ok", s: "Du darfst wählen: einen der beiden Würfel oder beide zusammen. Das gelb umrandete Feld ist ausgesucht. Zieh los!" },
+  { w: "hard", s: "Leicht bringt eine kleine Flamme, schwer gleich eine große. Zwei leichte Antworten sind so viel wert wie eine schwere. Nimm diesmal „Schwer“!", q: ["Was schmilzt in der Sonne?", "Ein Schneemann", "Ein Stein", "Ein Löffel", "Ein Dachziegel"] },
+  { w: "answer", s: "Tippe auf die richtige Antwort. Beim Üben darfst du es noch einmal versuchen." },
+  { w: "next", s: "Richtig! Die Kerze für dieses Thema brennt jetzt mit großer Flamme. Schau auf deinen Lichterbogen." },
+  { set: scene2(7, [0, 2, 0, 0, 1, 0], () => { rigQ = ["Welches Tier sagt „Miau“?", "Die Katze", "Der Hund", "Das Huhn", "Das Pferd"]; ask(1, 0, "wind"); }), w: "tip", s: "Auf Windfeldern musst du eine Flamme verteidigen. Eine falsche Antwort macht sie kleiner. Hol dir Hilfe: „Tipp“ streicht zwei falsche Antworten." },
+  { w: "answer", s: "Jetzt ist es leichter. Beantworte die Frage, dann hält die Kerze dem Wind stand." },
+  { w: "next", s: "Gut verteidigt! Dafür bekommst du einen neuen Tipp. Auch eine Antwort zu einem fertigen Thema bringt einen." },
+  { set: scene2(12, [2, 2, 0, 0, 2, 0], () => starTurn()), w: "topic", q: ["Was leuchtet nachts am Himmel?", "Sterne", "Pilze", "Fische", "Kartoffeln"], s: "Du hast genug Kerzen. Jetzt kommt die Sternfrage! Sie ist immer schwer, aber du suchst dir eins von drei Themen aus." },
+  { w: "answer", s: "Mit der richtigen Antwort gewinnst du. Eine falsche ist nicht schlimm: Beim nächsten Mal bekommst du eine neue Sternfrage." },
+  { w: "next", s: "Dein Stern leuchtet! So gewinnt man eine Partie." },
+  { title: "Geschafft!", s: "Mehr musst du nicht wissen. Den Rest zeigt dir der Assistent.", rules: ["Beim Stern auf dem Weg suchst du dir das Thema aus", "Der Schlitten bringt dich zum nächsten Thema, das dir fehlt", "Meide den Wind, wenn viele Kerzen brennen", "Heb dir einen Tipp für die Sternfrage auf"], end: true }
+];
+
+/* ---------- the game. Phases: roll, dice, pick (which space), walk, topic (which topic), risk (easy or hard), quiz, reveal, over, panel (a page of the tutorial) ---------- */
+let S = newTown(4, 1, 4), state = "title", phase = "roll", time = 0, phaseT = 0, dice = [3, 5], spin = 1, walk = null, job = null, quiz = null, after = null, result = null, tut = null, rig = [], rigQ = null, nudge = 0, news = [], floats = [], bubbles = [null, null, null, null], bits = [], hops = [0, 0, 0, 0], pop = {}; // pop: flames that have just changed
+const setPhase = p => { phase = p; phaseT = 0; }, step = () => TUT[tut.i], me = () => S.P[S.turn], human = () => me().human, WAITS = ["roll", "pick", "topic", "risk", "quiz", "reveal", "over"], ready = () => state === "play" && human() && WAITS.includes(phase) && !(tut && tut.wait);
+const speak = (p, s, t = 2) => { if (!S.P[p].human) bubbles[p] = { s, t, age: 0 }; }, tell = (p, s) => { news.push([p, s[0].toUpperCase() + s.slice(1)]); if (news.length > 60) news.shift(); }, verbOf = (p, a, b) => (you(p) ? `Du ${a}` : `${nameOf(p)} ${b}`), note1 = (p, s, good) => floats.push({ p, s, good, t: 0 });
+const save = () => { if (!tut) store("game", phase === "over" ? "" : JSON.stringify({ S, level })); };
+const savedGame = () => { try { const q = JSON.parse(stored("game") || "null"), P = q && q.S && q.S.P; return Array.isArray(P) && P.length > 1 && P.length < 5 && GOALS.includes(q.S.goal) && P[q.S.turn] && P.every(a => a.pos >= 0 && a.pos < N && a.lit.length === TOPICS.length) ? q : null; } catch (e) { return null; } };
+function clean() { state = "play"; walk = job = quiz = after = result = rigQ = null; news = []; floats = []; bubbles = [null, null, null, null]; rig = []; pop = {}; hops = [0, 0, 0, 0]; }
+function startGame() { tut = null; S = newTown(seats, people, GOALS[span]); S.turn = S.first = Math.floor(Math.random() * seats); clean(); setPhase("roll"); save(); sfx.go(); }
+function resume() { const q = savedGame(); if (!q) return; tut = null; S = q.S; level = clamp(q.level | 0, 0, 2); clean(); begin(); }
+function startTutorial() { tut = { i: -1, wait: false }; S = scene2(0, [0, 0, 0, 0, 0, 0])().s; clean(); nextLesson(); sfx.go(); }
+function nextLesson() { tut.i++; tut.wait = false; const s = step(); if (!s) { endTutorial(true); return; } if (s.set) { const q = s.set(); S = q.s; clean(); setPhase("roll"); if (q.start) q.start(); } if (s.d) rig = s.d.slice(); if (s.q) rigQ = s.q; if (s.title) setPhase("panel"); }
+function endTutorial(play) { taught = true; store("taught", 1); tut = null; if (play) startGame(); else menu(); }
+function menu() { tut = null; state = "title"; S = newTown(4, 1, 4); S.P.forEach((q, p) => { q.lit = TOPICS.map((_, t) => (t * 5 + p * 3) % 4 % 3); q.pos = p * 10; }); job = quiz = null; bubbles = [null, null, null, null]; floats = []; }
+const togglePause = () => { state = state === "play" ? "pause" : state === "pause" ? "play" : state; };
+function toggleHelp() { const i = S.turn; help[i] = !help[i]; store("help" + i, +help[i]); }
+const toggleQuick = () => { quick = !quick; store("quick", +quick); }, d6 = () => 1 + Math.floor(Math.random() * 6);
+
+function begin() { if (done(me()) >= S.goal) starTurn(); else setPhase("roll"); } // the start of a turn
+function roll() {
+  dice = rig.length ? rig.shift() : [d6(), d6()]; spin = 0; sfx.dice(); setPhase("dice");
+  after = () => { const l = [...new Set([dice[0], dice[1], dice[0] + dice[1]])].sort((a, b) => a - b).map(n => ({ n, i: (me().pos + n) % N })); job = { list: l, i: 0 }; if (human()) job.i = bestTarget(me(), l); setPhase("pick"); };
+}
+function go() { walk = { left: job.list[job.i].n, t: 0 }; job = null; setPhase("walk"); }
+function arrive() {
+  const p = S.turn, q = me(), k = KIND[q.pos]; walk = null;
+  if (k === "s") { const n = rideTo(q, q.pos); tell(p, `${verbOf(p, "fährst", "fährt")} mit dem Schlitten weiter`); sfx.ride(); walk = { left: n, t: 0, ride: true }; setPhase("walk"); }
+  else if (k === "x") { job = { topics: TOPICS.map((_, t) => t), star: false }; setPhase("topic"); }
+  else if (k === "w") { const l = TOPICS.map((_, t) => t).filter(t => q.lit[t]); sfx.wind(); ask(l.length ? l[Math.floor(Math.random() * l.length)] : Math.floor(Math.random() * 6), 0, "wind"); }
+  else choose(+k);
+}
+function choose(t) { job = { t }; setPhase("risk"); }
+function starTurn() { job = { topics: shuffled([0, 1, 2, 3, 4, 5]).slice(0, 3).sort(), star: true }; setPhase("topic"); bell(1319, 0, 0.05); }
+function takeTopic(t) { if (job.star) ask(t, 1, "star"); else choose(t); }
+function ask(t, hard, why) { const q = rigQ || draw1(t, hard); rigQ = null; job = null; quiz = { t, hard, why, q, order: shuffled([1, 2, 3, 4]), pick: -1, off: [] }; setPhase("quiz"); }
+function tip() { me().tips--; quiz.off = shuffled([0, 1, 2, 3].filter(k => quiz.order[k] !== 1)).slice(0, 2); sfx.chip(); setPhase("quiz"); }
+function answer(k) {
+  const p = S.turn, q = me(), { t, hard, why } = quiz, ok = quiz.order[k] === 1, old = q.lit[t]; quiz.pick = k; quiz.ok = ok; q.asked++; if (ok) q.right++; const more = () => { if (q.tips < MAXTIPS) { q.tips++; note1(p, "+1 Tipp", true); return true; } return false; };
+  if (why === "star") { quiz.say = ok ? "Der Stern leuchtet!" : "Der Stern bleibt noch dunkel."; if (ok) q.star = true; }
+  else if (why === "wind") { if (ok) quiz.say = more() ? "Dem Wind getrotzt! Dafür gibt es einen Tipp." : "Dem Wind getrotzt!"; else if (old) { q.lit[t]--; note1(p, "−1 Flamme", false); quiz.say = q.lit[t] ? "Der Wind macht die Flamme kleiner." : "Der Wind bläst die Flamme aus."; } else quiz.say = "Zum Glück brennt hier noch keine Kerze."; }
+  else if (ok) { if (old === FULL) quiz.say = more() ? "Diese Kerze brennt schon. Dafür gibt es einen Tipp." : "Diese Kerze brennt schon."; else { q.lit[t] = Math.min(FULL, old + 1 + hard); note1(p, q.lit[t] === FULL ? "+1 Kerze" : "+1 Flamme", true); quiz.say = q.lit[t] === FULL ? "Die Kerze brennt mit großer Flamme!" : "Eine kleine Flamme brennt. Noch eine Antwort fehlt."; } } else quiz.say = "Leider bleibt die Kerze, wie sie ist.";
+  if (q.lit[t] !== old) { pop[p + "," + t] = time; if (ok) sparkle(q.lit[t] === FULL ? 45 : 18); } tell(p, `${TOPICS[t].s}: ${verbOf(p, "antwortest", "antwortet")} ${ok ? "richtig" : "falsch"}`); if (ok) sfx.good(); else sfx.no(); if (!ok && done(q) >= S.goal) speak(p, "Knapp daneben!"); else if (ok && hard) speak(p, "Das wusste ich!"); setPhase("reveal");
+}
+function finish() { const l = S.P.map((_, i) => i).sort((a, b) => !!S.P[b].star - !!S.P[a].star || done(S.P[b]) - done(S.P[a]) || points(S.P[b]) - points(S.P[a]) || S.P[b].right - S.P[a].right), w = l[0]; result = { w, l, good: S.P[w].human ? 1 : -1 }; quiz = null; setPhase("over"); save(); if (S.P[w].human) { sfx.end(); sparkle(140); } else sfx.lose(); }
+function passOn() { if (me().star) { finish(); return; } quiz = null; S.turn = (S.turn + 1) % S.P.length; if (S.turn === (S.first || 0)) S.round++; begin(); save(); }
+
+/* ---------- what the player can do now: [text, key, action, colour, possible] ---------- */
+function actions() { // the buttons beside the board
+  const G1 = C_23824b, I1 = C_24304f; if (state !== "play" || phase === "over" || phase === "panel") return []; if (!human()) return [[quick ? "Normal" : "Schneller", "S", "quick", I1, true]]; if (tut && tut.wait || !WAITS.includes(phase)) return [];
+  if (phase === "roll") return [["Würfeln", "Enter", "roll", G1, true]]; if (phase === "pick") return [["Ziehen", "Enter", "ok", G1, true], ...(job.list.length > 1 ? [["Anderes Feld", "A", "other", I1, true]] : [])];
+  if (phase === "quiz") return [[`Tipp (${me().tips})`, "T", "tip", I1, me().tips > 0 && !quiz.off.length]]; if (phase === "reveal") return [["Weiter", "Enter", "next", G1, true]]; return [];
+}
+function choices() { // the buttons on the card: [text, key, action, colour, possible]
+  const on = human(); if (phase === "topic") return job.topics.map((t, i) => [TOPICS[t].n, String(i + 1), "t" + t, TOPICS[t].col, on]); if (phase === "risk") return [["Leicht: kleine Flamme", "1", "easy", C_23824b, on], ["Schwer: große Flamme", "2", "hard", C_c42f3a, on]];
+  if (phase === "quiz" || phase === "reveal") return quiz.order.map((o, k) => [quiz.q[o], String(k + 1), "a" + k, phase === "quiz" ? quiz.off.includes(k) ? C_6f7b9c : C_24304f : o === 1 ? C_23824b : k === quiz.pick ? C_c42f3a : C_6f7b9c, on && phase === "quiz" && !quiz.off.includes(k)]); return [];
+}
+const wanted = a => !!tut && !tut.wait && (step().w === a || step().w === "topic" && a[0] === "t" && a !== "tip" || step().w === "answer" && phase === "quiz" && a[0] === "a" && quiz.order[+a[1]] === 1);
+function act(a) { // every button of the player goes through here, so the tutorial can wait for the right one
+  if (a === "quick") { toggleQuick(); return; } const l = [...actions(), ...choices()].find(q => q[2] === a); if (!ready() || !l || !l[4]) { sfx.no(); return; } if (tut && a !== "other") { if (!wanted(a)) { sfx.no(); nudge = 0.9; return; } if (a === "next") { nextLesson(); return; } tut.wait = true; }
+  if (a === "roll") roll(); else if (a === "ok") go(); else if (a === "other") turnTo(1); else if (a === "easy" || a === "hard") ask(job.t, +(a === "hard"), "field"); else if (a === "tip") tip(); else if (a === "next") passOn(); else if (a[0] === "t") takeTopic(+a[1]); else if (a[0] === "a") answer(+a[1]);
+}
+function turnTo(d) { job.i = (job.i + d + job.list.length) % job.list.length; sfx.tick(); }
+function tapBoard(i) { if (phase !== "pick" || !ready()) return; const k = job.list.findIndex(q => q.i === i); if (k >= 0) { job.i = k; sfx.tick(); } }
+
+/* ---------- the computer players ---------- */
+function think() {
+  const q = me(), L = tut ? 0 : level; if (phase === "roll") roll(); else if (phase === "pick") { job.i = L || Math.random() < 0.5 ? bestTarget(q, job.list) : Math.floor(Math.random() * job.list.length); go(); }
+  else if (phase === "topic") takeTopic(job.star ? job.topics[Math.floor(Math.random() * job.topics.length)] : bestTopic(q, job.topics)); else if (phase === "risk") ask(job.t, q.lit[job.t] ? 0 : +(Math.random() < [0.3, 0.6, 0.85][L]), "field");
+  else if (phase === "quiz") { const k = quiz.order.indexOf(1); let sure = KNOWS[L][quiz.hard]; if (!quiz.off.length && q.tips && (quiz.why === "star" || Math.random() < 0.12)) { tip(); return; } if (quiz.off.length) sure += (1 - sure) * 0.4; if (Math.random() < sure) answer(k); else answer(shuffled([0, 1, 2, 3].filter(i => i !== k && !quiz.off.includes(i)))[0]); }
+  else if (phase === "reveal") passOn();
+}
+
+/* ---------- the assistant ---------- */
+const placeName = i => ({ x: "Wunschfeld", w: "Windfeld", s: "Schlittenfeld" }[KIND[i]] || `Feld „${TOPICS[+KIND[i]].n}“`);
+function advice() {
+  if (tut) return tut.wait ? "" : step().s; const q = me(); if (phase === "over") return `Gespielt habt ihr ${S.round} ${S.round === 1 ? "Runde" : "Runden"}. ${verbOf(result.w, "hast", "hat")} ${S.P[result.w].right} von ${S.P[result.w].asked} Fragen gewusst.`; if (!human() || !help[S.turn] || !WAITS.includes(phase)) return "";
+  if (phase === "roll") return points(q) ? `Dir ${S.goal - done(q) === 1 ? "fehlt" : "fehlen"} noch ${candles(S.goal - done(q))} bis zur Sternfrage. Würfle!` : `Zünde ${candles(S.goal)} an, dann kommt die Sternfrage. Würfle!`;
+  if (phase === "pick") { const b = bestTarget(q, job.list), i = job.list[job.i].i, k = KIND[i]; if (b !== job.i && fieldValue(q, job.list[b].i) > fieldValue(q, i)) return `${k === "w" ? "Achtung, Wind! " : ""}Besser ist ${job.list[b].n} weiter: ${placeName(job.list[b].i)}.`; return k === "x" ? "Prima: Hier suchst du dir das Thema selbst aus." : k === "s" ? "Der Schlitten bringt dich zum nächsten Thema, das dir noch fehlt." : k === "w" ? "Hier bläst der Wind. Eine richtige Antwort bringt dir aber einen Tipp." : q.lit[+k] === FULL ? "Diese Kerze brennt schon. Eine richtige Antwort bringt dir einen Tipp." : q.lit[+k] ? "Hier fehlt nur noch eine leichte Antwort bis zur großen Flamme." : "Diese Kerze ist noch aus. Hier kannst du sie anzünden."; }
+  if (phase === "topic") { if (job.star) return `Die Sternfrage ist schwer. Nimm das Thema, das dir am meisten liegt. Du hast noch ${tipsOf(q.tips)}.`; const h = missing(q).find(t => q.lit[t]); return h === undefined ? "Such dir ein Thema aus, dessen Kerze noch dunkel ist." : `Bei „${TOPICS[h].n}“ reicht schon eine leichte Antwort.`; }
+  if (phase === "risk") return q.lit[job.t] === FULL ? "Beide Fragen bringen hier nur einen Tipp. Nimm die leichte!" : q.lit[job.t] ? "Eine leichte Antwort reicht, dann brennt die große Flamme." : "Kennst du dich hier aus? Dann nimm die schwere Frage, sie zählt doppelt.";
+  if (phase === "quiz") return quiz.off.length ? "Zwei falsche Antworten sind weg. Jetzt steht es eins zu eins." : quiz.why === "star" && q.tips ? "Jetzt geht es um den Sieg. Wenn du unsicher bist, nimm einen Tipp." : q.tips ? "Überleg in Ruhe, die Zeit läuft nicht. Ein Tipp streicht zwei falsche Antworten." : "Überleg in Ruhe, die Zeit läuft nicht.";
+  return quiz.ok ? "Gut gemacht!" : `Richtig ist: ${quiz.q[1]}.`;
+}
+function sparkle(n) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), v = rand(15, 90); bits.push({ x: rand(-26, 26), y: TOP + 12, z: rand(-26, 26), vx: Math.cos(a) * v, vy: rand(50, 140), vz: Math.sin(a) * v, t: rand(0.8, 1.9), c: rgb(i % 3 ? LIGHTS[i % 4] : "#ffffff") }); } }
+function update(dt) {
+  if (state === "pause") return; time += dt; for (const b of bits) { b.t -= dt; b.vy -= 130 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } bits = bits.filter(b => b.t > 0); if (state !== "play") return;
+  bubbles = bubbles.map(b => b && (b.age += dt) < b.t ? b : null); for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < 2); nudge = Math.max(0, nudge - dt);
+  if (quick && !human() && !tut) dt *= 2.6; phaseT += dt; hops = hops.map(h => Math.max(0, h - dt * 4)); spin = Math.min(1, spin + dt * 1.25);
+  if (phase === "dice") { if (spin >= 1 && phaseT > 1) { const f = after; after = null; f(); } }
+  else if (phase === "walk") { walk.t += dt; if (walk.t < (walk.ride ? 0.09 : 0.2)) return; walk.t = 0; if (!walk.left) { arrive(); return; } walk.left--; me().pos = (me().pos + 1) % N; hops[S.turn] = walk.ride ? 0 : 1; sfx.hop(); }
+  else if (!human() && WAITS.includes(phase) && phase !== "over") { if (phaseT > { roll: 0.6, pick: 1.1, topic: 1.4, risk: 1.2, quiz: 2.2 + (quiz ? quiz.q[0].length * 0.03 : 0), reveal: 2.6 }[phase]) think(); } else if (tut && tut.wait && human() && WAITS.includes(phase) && phaseT > 0.5) nextLesson();
+}
+
+/* ---------- input ---------- */
+let touchMode = false, shownVP = null, buttons = []; // the buttons of the last picture
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.code.startsWith("Arrow") || /^(Space|Enter|Backspace)$/.test(e.code)) e.preventDefault(); wakeAudio(); if (e.repeat) return; touchMode = false;
+  if (e.code === "KeyM") { muted = !muted; return; } if (e.code === "KeyN") { musicOn = !musicOn; return; } if (e.code === "Escape") { if (state === "play") state = "pause"; else menu(); return; } if (e.code === "KeyP") { togglePause(); return; }
+  const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.code]; if (d) { if (phase === "pick" && ready()) turnTo(d); return; }
+  const k = e.code === "Space" || e.code === "NumpadEnter" ? "enter" : e.key.toLowerCase(), b = buttons.find(q => q.key === k); if (b) b.act();
+});
+addEventListener("blur", () => { if (state === "play") state = "pause"; });
+const inside = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+const spot = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H2 }; };
+function boardAt(p) { // the space under a point, found step by step on the plane of the board
+  let x = 0, z = 0; for (let i = 0; i < 14; i++) { const a = project(x, FLOOR, z), b = project(x + 0.5, FLOOR, z), c = project(x, FLOOR, z + 0.5), A = (b.x - a.x) * 2, B = (c.x - a.x) * 2, C = (b.y - a.y) * 2, D = (c.y - a.y) * 2, k = A * D - B * C, u = p.x - a.x, v = p.y - a.y; x = clamp(x + (D * u - B * v) / k, -70, 70); z = clamp(z + (A * v - C * u) / k, -70, 70); }
+  const c = Math.floor(x / 8 + 5.5), k = Math.floor(z / 8 + 5.5); return WAY.findIndex(q => q[0] === c && q[1] === k);
+}
+cv.addEventListener("pointerdown", e => { e.preventDefault(); wakeAudio(); const p = spot(e); touchMode = e.pointerType === "touch"; const b = buttons.findLast(q => inside(p, q)); if (b) b.act(); else if (state === "play") tapBoard(boardAt(p)); });
+addEventListener("pointerup", wakeAudio);
+const project = (x, y, z) => { const q = [x, y, z, 1], w = [0, 1, 3].map(i => q.reduce((s, v, k) => s + v * shownVP[k * 4 + i], 0)); return { x: (w[0] / w[2] + 1) / 2 * W, y: (1 - w[1] / w[2]) / 2 * H2 }; };
+const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+function rr(x, y, w, h, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); }
+function text(s, x, y, size, c = C_24304f, al = "center", wt = "bold") { g.font = `${wt} ${size}px ${FONT}`; g.textAlign = al; g.fillStyle = c; g.fillText(s, x, y); }
+
+const seeded = (() => { let s = 7; return (a, b) => { s = (s * 16807) % 2147483647; return a + s / 2147483647 * (b - a); }; })();
+const LIGHTS = [C_ffd166, "#ff6b6b", "#7ee0a1", "#8ecbff"];
+const WHEEL = { r: 62, y: 80 };
+/* ---------- 3D: a small WebGL renderer with flat shaded, vertex coloured meshes ---------- */
+const view = document.getElementById("v"), gl = view.getContext("webgl2", { antialias: true, alpha: false });
+if (!gl) { document.body.textContent = "Dieses Spiel braucht WebGL 2. Bitte nimm einen aktuellen Browser."; document.body.style.color = C_fff; throw new Error("WebGL 2 unavailable"); }
+const rgbCache = {}, rgb = c => rgbCache[c] || (rgbCache[c] = (h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255))(c.length === 4 ? [...c.slice(1)].map(x => x + x).join("") : c.slice(1)));
+const FOG = [0.30, 0.36, 0.58];
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float;\n" + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return new Proxy({ p }, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) });
+}
+const solid = program(`layout(location=0) in vec3 pos; layout(location=1) in vec4 col; uniform mat4 vp, model; uniform vec3 cam; out vec3 rel; out vec4 c;
+  void main(){ vec4 w = model * vec4(pos, 1.); rel = w.xyz - cam; c = col; gl_Position = vp * w; }`,
+`in vec3 rel; in vec4 c; uniform vec3 fog; uniform float alpha, fogK; out vec4 o;
+  void main(){ vec3 n = normalize(cross(dFdx(rel), dFdy(rel))); if (dot(n, rel) > 0.) n = -n;
+    vec3 lit = c.rgb * (mix(vec3(.34,.35,.52), vec3(.62,.69,.92), .5 + .5 * n.y) + vec3(.5,.46,.4) * max(dot(n, normalize(vec3(-.45,.75,.5))), 0.));
+    float f = 1. - exp(-pow(length(rel) * fogK, 1.6)); o = vec4(mix(mix(lit, c.rgb, c.a), fog, f * (1. - .45 * c.a)), alpha); }`);
+const spark = program(`layout(location=0) in vec3 pos; layout(location=1) in vec3 col; layout(location=2) in float size; uniform mat4 vp; uniform float px; out vec3 c;
+  void main(){ gl_Position = vp * vec4(pos, 1.); float w = max(gl_Position.w, 1.); gl_PointSize = clamp(size * px / w, 1., 220.); c = col * exp(-w * .0011); }`,
+`in vec3 c; out vec4 o; void main(){ float d = max(0., 1. - 2. * length(gl_PointCoord - .5)); o = vec4(c * (d * d * .8 + smoothstep(.55, .8, d)), 1.); }`);
+
+class Mesh {
+  constructor() { this.d = []; this.t = [0, 0, 0, 1, 0, 1]; }
+  at(x, y, z, a, fn, sy = 1) { const o = this.t; this.t = [x, y, z, Math.cos(a), Math.sin(a), sy]; fn(this); this.t = o; return this; }
+  v(p, c, e) { const [x, y, z, k, s, sy] = this.t; this.d.push(x + p[0] * k - p[2] * s, y + p[1] * sy, z + p[0] * s + p[2] * k, c[0], c[1], c[2], e); }
+  tri(a, b, c, col, e = 0) { col = rgb(col); this.v(a, col, e); this.v(b, col, e); this.v(c, col, e); }
+  quad(a, b, c, d, col, e = 0) { this.tri(a, b, c, col, e); this.tri(a, c, d, col, e); }
+  box(x, y, z, w, h, d, col, e = 0, top = col) {
+    const X = [x - w / 2, x + w / 2], Y = [y, y + h], Z = [z - d / 2, z + d / 2], p = (i, j, k) => [X[i], Y[j], Z[k]];
+    this.quad(p(0,0,0), p(1,0,0), p(1,1,0), p(0,1,0), col, e); this.quad(p(0,0,1), p(1,0,1), p(1,1,1), p(0,1,1), col, e);
+    this.quad(p(0,0,0), p(0,0,1), p(0,1,1), p(0,1,0), col, e); this.quad(p(1,0,0), p(1,0,1), p(1,1,1), p(1,1,0), col, e);
+    this.quad(p(0,1,0), p(1,1,0), p(1,1,1), p(0,1,1), top, e); this.quad(p(0,0,0), p(1,0,0), p(1,0,1), p(0,0,1), col, e);
+  }
+  tube(x, y, z, r1, r2, h, n, col, e = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) / n * TAU, b = (i + 1.5) / n * TAU, p = (t, r, q) => [x + Math.cos(t) * r, q, z + Math.sin(t) * r];
+      this.quad(p(a, r1, y), p(b, r1, y), p(b, r2, y + h), p(a, r2, y + h), col, e); if (r2 > 0) this.tri(p(a, r2, y + h), p(b, r2, y + h), [x, y + h, z], col, e);
+    }
+  }
+  ball(x, y, z, r, col, e = 0) {
+    const p = (i, j) => { const a = i / 8 * TAU, b = j / 5 * Math.PI; return [x + r * Math.sin(b) * Math.cos(a), y + r * Math.cos(b), z + r * Math.sin(b) * Math.sin(a)]; };
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), col, e);
+  }
+  roof(x, y, z, w, h, d, col, wall) { // ridge runs along z
+    const l = x - w / 2, r = x + w / 2, f = z + d / 2, b = z - d / 2, t = y + h;
+    this.quad([l, y, b], [l, y, f], [x, t, f], [x, t, b], col); this.quad([r, y, b], [r, y, f], [x, t, f], [x, t, b], col);
+    this.tri([l, y, f], [r, y, f], [x, t, f], wall || col); this.tri([l, y, b], [r, y, b], [x, t, b], wall || col);
+  }
+  beam(a, b, w, col, e = 0) {
+    const d = b.map((q, i) => q - a[i]), l = Math.hypot(...d) || 1, u = d.map(q => q / l), s = Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let m = cr(u, s); const ml = Math.hypot(...m); m = m.map(q => q / ml * w / 2); const n = cr(u, m), o = (p, i, j) => p.map((q, k) => q + m[k] * i + n[k] * j);
+    for (const [i, j, k, q] of [[1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1], [-1, 1, 1, 1]]) this.quad(o(a, i, j), o(a, k, q), o(b, k, q), o(b, i, j), col, e);
+  }
+  done() {
+    this.n = this.d.length / 7; this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.d), gl.STATIC_DRAW); this.d = null;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    return this;
+  }
+}
+const make = fn => { const m = new Mesh(); fn(m); return m.done(); };
+
+/* ---------- buildings and figures from Rolandspurt 3D ---------- */
+const WARM = C_ffd98a, SNOW = "#e8effc", bulbs = [];
+const bulb = (x, y, z, c, s = 9) => bulbs.push({ x, y, z, c: rgb(c), s, p: bulbs.length * 1.7 });
+function roland3(m, x, z) { // the Roland of Stendal with his raised sword, looking west to the road
+  const stone = "#cfc6b4", dark = "#8d8676", gold = C_ffd166; m.box(x, 0, z, 26, 4, 26, "#9aa2b8", 0, SNOW); m.box(x, 4, z, 17, 10, 17, "#b9b0a0", 0, SNOW);
+  for (const s of [-1, 1]) { m.tube(x, 14, z + s * 4, 2.6, 3.4, 22, 8, stone); m.box(x - 2, 14, z + s * 4, 8, 2.6, 4.6, dark); m.tube(x, 24, z + s * 4, 3.7, 3.7, 3, 8, dark); }
+  m.tube(x, 34, z, 8.6, 6.6, 8, 10, dark); m.tube(x, 41, z, 6.6, 8.4, 16, 10, stone); m.tube(x, 41, z, 7.2, 7.2, 2, 10, gold, 0.4); m.tube(x, 57, z, 8.4, 3, 3, 10, stone);
+  m.ball(x, 64, z, 5, "#e2d8c4"); m.ball(x + 1.6, 65, z, 5.6, "#7a5a3c"); for (const s of [-1, 1]) { m.ball(x, 61.5, z + s * 4.6, 2.6, "#7a5a3c"); m.box(x - 4.8, 64.4, z + s * 1.8, 0.8, 1.1, 1.1, C_1d2340); } m.box(x - 5, 61, z, 0.8, 0.8, 2.6, "#8b4a40"); // curls and face
+  m.beam([x, 55, z - 8], [x - 5, 45, z - 13], 4.4, stone); m.beam([x - 5, 45, z - 13], [x - 11, 50, z - 12], 4, stone); m.beam([x - 11, 46, z - 12], [x - 11, 96, z - 12], 2, "#eef3ff", 0.45); m.beam([x - 11, 53, z - 17], [x - 11, 53, z - 7], 1.8, gold, 0.6); m.ball(x - 11, 45, z - 12, 1.8, gold, 0.6);
+  m.beam([x, 55, z + 8], [x - 6, 44, z + 12], 4.4, stone); m.box(x - 8, 36, z + 11, 2, 16, 15, "#e6dcc4", 0.2); m.quad([x - 9, 36, z + 3.5], [x - 9, 36, z + 18.5], [x - 9, 27, z + 11], [x - 9, 27, z + 11], "#e6dcc4", 0.2); m.box(x - 8, 50.6, z + 11, 3, 1.6, 16, gold, 0.5); m.ball(x - 9, 43, z + 11, 3, gold, 0.5);
+  m.tube(x, 69, z, 4.6, 0, 9, 8, C_c42f3a); m.tube(x, 68.4, z, 5.4, 5.4, 1.8, 8, C_fff); m.ball(x, 78.5, z, 1.6, C_fff);
+}
+function dom3(m, x, z) { // cathedral of St. Nikolaus: two sturdy towers, a long nave and its medieval stained glass
+  const brick = "#9c4a38", band = "#d8b08c", GLASS = ["#4f8fff", "#ff5a5a", C_ffc93c, "#4fd08a", "#b57bff"];
+  m.box(x, 0, z - 42, 38, 50, 66, brick); m.roof(x, 50, z - 42, 42, 32, 68, SNOW, brick); m.tube(x, 72, z - 42, 3, 2.4, 14, 8, brick); m.tube(x, 86, z - 42, 3.4, 0, 18, 8, C_5fa593);
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const c = z - 18 - i * 12; for (let r = 0; r < 6; r++) for (const e of [-1, 1]) m.box(x + s * 19, 11 + r * 5, c + e * 1.7, 1.4, 4.4, 2.9, GLASS[(i * 2 + r + (e > 0 ? 3 : 0)) % 5], 0.95); m.box(x + s * 20, 0, c + 6, 5, 42, 2.4, brick, 0, SNOW); }
+  m.box(x, 0, z, 16, 62, 22, brick); m.roof(x, 62, z, 18, 14, 22, SNOW, brick);
+  for (const s of [-1, 1]) { const c = x + s * 17; m.box(c, 0, z, 20, 92, 24, brick); for (const y of [30, 58, 90]) m.box(c, y, z, 21.4, 2, 25.4, band); for (const y of [36, 64]) for (const e of [-4.5, 4.5]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 12, 4, 17, 1.6, WARM, 0.85); m.box(c + s * 10, y, z + e, 1.6, 17, 4, WARM, 0.85); } m.tube(c, 92, z, 16, 0, 34, 4, C_5fa593); m.ball(c, 127, z, 1.7, C_ffd166, 0.8); }
+  m.box(x, 0, z + 11, 9, 19, 2, band); m.box(x, 0, z + 11.6, 6, 16, 2, C_4a2e20); for (let r = 0; r < 5; r++) for (const e of [-1, 0, 1]) m.box(x + e * 3.4, 26 + r * 5, z + 11, 2.9, 4.4, 1.6, GLASS[(r * 2 + e + 1) % 5], 0.95);
+}
+function marien3(m, x, z) { // Marienkirche: brick hall church with two slender spires and its clock
+  const brick = "#a5503c", copper = C_5fa593, band = "#e0bd97"; m.box(x, 0, z - 34, 46, 46, 52, brick); m.roof(x, 46, z - 34, 50, 34, 54, SNOW, brick);
+  for (const s of [-1, 1]) for (const q of [-52, -40, -28, -16]) { m.box(x + s * 23, 10, z + q, 1.8, 27, 5.5, WARM, 0.9); m.box(x + s * 24, 0, z + q + 6, 4, 38, 2, brick, 0, SNOW); }
+  m.box(x, 0, z, 12, 80, 18, brick); m.box(x, 80, z, 12, 2, 18, band);
+  for (const s of [-1, 1]) { const c = x + s * 13; m.box(c, 0, z, 17, 98, 20, brick); for (const y of [26, 52, 76, 97]) m.box(c, y, z, 18.4, 1.8, 21.4, band); for (const y of [32, 58, 81]) { for (const e of [-3.4, 3.4]) { for (const f of [-1, 1]) m.box(c + e, y, z + f * 10, 3.2, 13, 1.6, WARM, 0.88); m.box(c + s * 8.5, y, z + e, 1.6, 13, 3.2, WARM, 0.88); } }
+    for (const a of [-1, 1]) for (const b of [-1, 1]) m.tube(c + a * 7, 98, z + b * 8, 2, 0, 15, 6, copper); m.tube(c, 98, z, 10.5, 0, 66, 8, copper); m.ball(c, 165, z, 1.7, C_ffd166, 0.8); }
+  m.tube(x, 82, z, 4, 0, 24, 8, copper); m.box(x, 0, z + 9.6, 8, 17, 2, C_4a2e20); // the clock
+  m.at(x, 0, z, 0, q => { q.box(0, 40, 9.6, 14, 14, 1.2, "#1d3f7a", 0.4); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; q.box(Math.cos(a) * 5.4, 46.4 + Math.sin(a) * 5.4, 10.4, 1.4, 1.4, 1, C_ffd166, 1); } q.box(0, 47, 10.6, 1.1, 4.8, 1, C_ffd166, 1); q.box(1.7, 46.4, 10.6, 3.8, 1.1, 1, C_ffd166, 1); });
+}
+function pine3(m, x, z, s) {
+  m.tube(x, 0, z, 2.2 * s, 2 * s, 7 * s, 5, "#5c4033");
+  for (let i = 0; i < 3; i++) { const r = (14 - i * 3.4) * s, y = (6 + i * 10) * s; m.tube(x, y, z, r, 0, 18 * s, 8, "#2a6b58"); m.tube(x, y + 9.2 * s, z, r * 0.53, 0, 9.5 * s, 8, SNOW); }
+}
+const VAULT = [[-42, 30], [-39, 42], [-30, 52], [-16, 59], [0, 63], [16, 59], [30, 52], [39, 42], [42, 30]]; // pointed arch, wide enough for the road
+function gate3(m) { // Uenglinger Tor: the road runs through a square brick gate with corner turrets and a round tower on top. Front faces local +z
+  const brick = "#a5503a", dark = "#7c382f", white = "#efe4d2", tile = "#b8523c", end = -100, mid = end / 2;
+  const arch = fn => { for (let i = 0; i < 8; i++) fn(VAULT[i], VAULT[i + 1]); };
+  const rib = (z, k, w, c) => { arch((a, b) => m.beam([a[0] * k, a[1] * k, z], [b[0] * k, b[1] * k, z], w, c)); for (const s of [-1, 1]) m.box(s * 41, 0, z, 2.4, 30, 4, c); };
+  for (const z of [0, end]) arch((a, b) => m.quad([a[0], a[1], z], [b[0], b[1], z], [b[0], 78, z], [a[0], 78, z], brick)); rib(0.5, 1, 3.4, white); rib(end - 0.5, 1, 3.4, white); for (let i = 0; i < 5; i++) rib(-14 - i * 18, 0.985, 2.2, "#c08d75");
+  arch((a, b) => m.quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], end], [a[0], a[1], end], "#8d5146")); m.box(0, 78, mid, 152, 3, 100 + 3, dark, 0, SNOW);
+  for (const s of [-1, 1]) {
+    const x = s * 59; m.box(x, 0, mid, 34, 78, 100, brick); m.quad([s * 36, 0.2, 0], [s * 43, 0.2, 0], [s * 43, 0.2, end], [s * 36, 0.2, end], "#8f7b70");
+    for (const [z, f] of [[0, 1], [end, -1]]) for (const y of [18, 42]) { m.box(x, y - 4, z, 34, 1.6, 2, white); for (const q of [-10.5, -3.5, 3.5, 10.5]) { m.box(x + q, y, z, 4.6, 14, 1.4, white, 0.15); m.box(x + q, y + 14, z, 2.4, 3, 1.4, white, 0.15); if ((q > 0) === (y > 20)) m.box(x + q, y + 2, z + f * 0.3, 2.6, 9, 1.6, WARM, 0.95); } }
+    for (const y of [14, 38, 62]) m.box(s * 76, y, mid, 1.6, 1.8, 100, white); for (let i = 0; i < 6; i++) for (const y of [20, 44]) m.box(s * 76, y, -10 - i * 16, 1.6, 12, 5, i % 2 ? WARM : white, i % 2 ? 0.9 : 0.15);
+    for (const z of [-7, end + 7]) { m.tube(s * 68, 62, z, 5, 9, 8, 10, dark); m.tube(s * 68, 70, z, 9, 9, 24, 10, brick); m.tube(s * 68, 90, z, 9.8, 9.8, 2, 10, white); m.tube(s * 68, 94, z, 10.4, 0, 24, 10, tile); m.ball(s * 68, 118, z, 1.5, C_ffd166, 0.8); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; m.box(s * 68 + Math.cos(a) * 8.8, 77, z + Math.sin(a) * 8.8, 2.4, 7, 2.4, WARM, 0.9); } }
+  }
+  for (const z of [0, end]) { m.box(0, 66, z, 152, 1.8, 2.4, white); for (let k = 0; k < 9; k++) m.box(-52 + k * 13, 81, z, 7, 7, 4, brick, 0, SNOW); for (let k = 0; k < 11; k++) m.box(-50 + k * 10, 69, z, 5, 6, 1.6, k % 2 ? white : WARM, k % 2 ? 0.15 : 0.9); }
+  m.tube(0, 81, mid, 35, 34, 34, 20, brick); for (const y of [86, 112]) m.tube(0, y, mid, 35.8, 35.8, 2, 20, white); m.tube(0, 115, mid, 37, 37, 3, 20, dark); // the round tower with its battlements
+  for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * TAU, c = Math.cos(a), s = Math.sin(a); m.box(c * 33.6, 91, mid + s * 33.6, 5, 15, 5, k % 2 ? WARM : white, k % 2 ? 0.95 : 0.15); m.box(c * 33.5, 118, mid + s * 33.5, 7, 8, 7, brick, 0, SNOW); }
+  m.tube(0, 118, mid, 25, 0, 34, 16, tile); m.ball(0, 153, mid, 2.4, C_ffd166, 1);
+}
+function kneipe3(m, b) {
+  m.box(0, 0, 0, 58, 42, 40, b.c); m.roof(0, 42, 0, 60, 34, 38, SNOW, b.c);
+  for (const f of [-1, 1]) {
+    const z = f * 20;
+    for (let i = 0; i < 4; i++) m.box(0, 42 + i * 9, z, 54 - i * 14, 9, 3.5, b.c, 0, SNOW), m.box(0, 50.4 + i * 9, z, 55 - i * 14, 1.4, 4.4, SNOW);
+    m.box(0, 78, z, 10, 5, 3.5, b.c, 0, SNOW);
+    for (const x of [-20, -7, 7, 20]) m.box(x, 28, z, 8, 10, 2.4, WARM, 0.95); for (const x of [-9, 9]) m.box(x, 46, z, 7, 9, 5, WARM, 0.95);
+    for (const x of [-19, 19]) { m.box(x, 7, z, 16, 13, 2.4, C_4a2e20); m.box(x, 8.5, z, 13, 10, 3.4, WARM, 0.95); m.box(x, 8, z, 1.2, 11, 4.2, C_4a2e20); }
+    m.box(0, 0, z, 14, 20, 3.4, C_4a2e20); m.box(0, 0, z, 10, 17, 4.4, C_8a5a33); m.box(0, 22, z + f * 3, 58, 2.5, 6, "#2c6a4b");
+    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; m.ball(Math.cos(a) * 5, 64 + Math.sin(a) * 5, z + f * 2.4, 1.7, i % 3 ? "#2f8f5b" : "#e23d3d"); }
+    // beer glass sign and barrel tables
+    m.box(f * 34, 38, z, 12, 1.6, 1.6, "#33324a"); m.tube(f * 38, 19, z, 3, 3.4, 13, 8, C_ffc93c, 0.75); m.tube(f * 38, 32, z, 3.7, 3.5, 4, 8, C_fff, 0.6);
+    for (const x of [-34, 36]) { m.tube(x, 0, z + f * 8, 5, 5, 11, 9, C_8a5a33); m.tube(x, 4, z + f * 8, 5.4, 5.4, 1.5, 9, "#33324a"); m.tube(x, 11, z + f * 8, 1.3, 1.5, 5, 7, C_ffc93c, 0.75); m.tube(x, 16, z + f * 8, 1.6, 1.6, 1.4, 7, C_fff, 0.6); }
+  }
+  for (const s of [-1, 1]) for (const z of [-9, 9]) for (const y of [8, 27]) m.box(s * 29, y, z, 2, 11, 9, WARM, 0.95);
+  m.box(17, 50, 0, 8, 34, 8, "#6b4436", 0, SNOW);
+}
+function house3(m, x, z, w, h, d, c) {
+  m.box(x, 0, z, w, h, d, c); m.roof(x, h, z, w + 1, 20, d + 2, SNOW, c);
+  for (const f of [-1, 1]) for (let r = 0; r < 4; r++) for (const q of [-0.24, 0.24]) m.box(x + q * w, 6 + r * 13, z + f * d / 2, 5, 8, 1.6, (r * 3 + x + q * 9 | 0) % 4 ? WARM : "#46507a", (r * 3 + x + q * 9 | 0) % 4 ? 0.95 : 0);
+}
+const hat3 = (m, x, y, z, r) => { m.tube(x, y, z, r * 1.1, r * 1.05, r * 0.5, 9, C_fff); m.tube(x, y + r * 0.45, z, r, 0, r * 2, 9, "#d9434a"); m.ball(x, y + r * 2.5, z, r * 0.42, C_fff); };
+const wheelMesh = make(m => { for (const z of [-5, 5]) for (let i = 0; i < 20; i++) { const p = k => [Math.cos(k / 20 * TAU) * WHEEL.r, Math.sin(k / 20 * TAU) * WHEEL.r, z]; m.beam(p(i), p(i + 1), 2.4, "#ffe2a0", 0.6); if (i % 2 === 0) m.beam([0, 0, z], p(i), 1.3, "#f3d9a0", 0.4); } });
+const cabins = LIGHTS.map(c => make(m => { m.box(0, -10, 0, 11, 8, 9, c, 0.45); m.tube(0, -2, 0, 9, 0, 4, 8, C_fff, 0.3); }));
+const gooseMesh = [-0.25, 0.2, 0.6].map(k => make(m => { // three wing positions
+  m.ball(0, 0, 0, 1.9, "#b9ab98"); m.beam([1, 0.4, 0], [5, 1.2, 0], 1.1, "#8d7f6d"); m.ball(5.4, 1.3, 0, 1, "#8d7f6d"); m.beam([6, 1.2, 0], [7.6, 1, 0], 0.7, C_f08a3c); m.beam([-1, 0, 0], [-4.4, 0.2, 0], 1.8, C_fff); // wild goose
+  for (const s of [-1, 1]) { const e = [0, 5 * Math.sin(k) + 0.6, s * 5], t = [-1.6, 5 * Math.sin(k) + 4 * Math.sin(k - 0.5) + 0.6, s * 9.6]; m.quad([1.2, 0.4, 0], [-1.6, 0.4, 0], [e[0] - 1.6, e[1], e[2]], [e[0] + 1.2, e[1], e[2]], "#a5988a"); m.tri([e[0] + 1.2, e[1], e[2]], [e[0] - 1.6, e[1], e[2]], t, "#59627c"); } }));
+const GEESE = Array.from({ length: 18 }, (_, i) => ({ x: [815, 815, 900, 700, 1325, 385][i % 6] + seeded(-30, 30), z: [130, 640, 40, 420, 690, 330][i % 6] + seeded(-30, 30), y: seeded(64, 115), r: seeded(28, 80), v: seeded(0.25, 0.5) * (i % 2 ? 1 : -1), p: seeded(0, TAU) }));
+const skyMesh = make(m => { const bands = [[-0.3, "#4d5c94"], [0.02, "#4d5c94"], [0.16, "#5b5f9c"], [0.4, "#33427c"], [0.75, "#1f2c5c"], [1.57, "#182350"]];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 24; i++) { const p = (k, b) => [Math.cos(k / 24 * TAU) * Math.cos(b[0]), Math.sin(b[0]), Math.sin(k / 24 * TAU) * Math.cos(b[0])], [a, b] = [bands[j], bands[j + 1]], A = p(i, a), B = p(i + 1, a), C = p(i + 1, b), D2 = p(i, b), ca = rgb(a[1]), cb = rgb(b[1]); for (const [q, c] of [[A, ca], [B, ca], [C, cb], [A, ca], [C, cb], [D2, cb]]) m.v(q, c, 1); }
+  m.ball(-0.62, 0.42, 0.5, 0.045, "#fff6d8", 1); for (let i = 0; i < 160; i++) { const a = seeded(0, TAU), b = seeded(0.2, 1.4), s = seeded(0.0012, 0.0028); m.box(Math.cos(a) * Math.cos(b) * 0.95, Math.sin(b) * 0.95, Math.sin(a) * Math.cos(b) * 0.95, s, s, s, "#dfe8ff", 1); } });
+
+/* ---------- camera and frame ---------- */
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+function camera(eye, to, fov, asp, up = 0) { // up: shifts the picture, 1 is half its height
+  const n3 = v => { const l = Math.hypot(...v); return v.map(q => q / l); }, f = n3(to.map((q, i) => q - eye[i])), r = n3([-f[2], 0, f[0]]), u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], dt = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
+  const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, dt(r), dt(u), -dt(f), 1], t = 1 / Math.tan(fov / 2), n = 2, z = 4200;
+  return mul([t / asp, 0, 0, 0, 0, t, 0, 0, 0, -up, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0], V);
+}
+function model(x, y, z, a = 0, roll = 0, s = 1) { const c = Math.cos(a), q = Math.sin(a), k = Math.cos(roll), l = Math.sin(roll); return [c * k * s, l * s, q * k * s, 0, -c * l * s, k * s, -q * l * s, 0, -q * s, 0, c * s, 0, x, y, z, 1]; }
+const ID = model(0, 0, 0);
+function put(mesh, m) { gl.uniformMatrix4fv(solid.model, false, m); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.n); }
+const pvao = gl.createVertexArray(), pbuf = gl.createBuffer(); gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf);
+[[0, 3, 0], [1, 3, 12], [2, 1, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, o); });
+const snow = Array.from({ length: 420 }, () => [rand(0, 400), rand(0, 200), rand(0, 400), rand(0.7, 1.8)]);
+let scale = 1, drawn = "", W = 1200, H2 = 786, look3 = { kind: "wide" }, moved = true;
+// Three arrangements: wide for computers and tablets, tall for a phone held upright, flat for a phone on its side
+function resize() {
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), a = w / h, kind = a < 0.76 ? "tall" : h < 560 && a >= 1.7 ? "flat" : "wide";
+  if (kind === "tall") { W = 600; H2 = W / a; } else if (kind === "flat") { H2 = 460; W = H2 * a; } else { W = Math.max(1200, 786 * a); H2 = W / a; }
+  const css = getComputedStyle(document.body), inset = k => (parseFloat(css["padding" + k]) || 0) * W / w, top = inset("Top"), bottom = inset("Bottom"), side = Math.max(inset("Left"), inset("Right"));
+  const above = kind === "tall" ? top + 204 : kind === "flat" ? 46 : 70, below = bottom + (kind === "tall" ? 244 : kind === "flat" ? 8 : 100), room = Math.max(120, H2 - above - below), view1 = Math.max(91 * H2 / room, (kind === "wide" ? 172 : 109) * H2 / W);
+  look3 = { kind, top, bottom, side, view: view1, mid: (below - above) / H2, boardMid: above + room / 2 }; // view: so much of the world fits into the picture, mid: how far the board moves up
+  const d = Math.min(2, window.devicePixelRatio || 1); for (const c of [cv, view]) { c.style.width = w + "px"; c.style.height = h + "px"; c.width = Math.round(w * d); c.height = Math.round(h * d); } scale = cv.width / W; drawn = ""; moved = true;
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- the board: its picture is drawn once on a canvas, everything on it is built from meshes ---------- */
+const TOP = 40, FLOOR = TOP + 4, HALF = 44, PX = 2048 / 88;
+const CELL = WAY.map(([c, r]) => [(c - 5) * 8, (r - 5) * 8]), ARCH = [[-15.5, 18], [-15.5, -5], [15.5, -5], [15.5, 18]], SLOT = [0, 1, 2, 4, 5, 6]; // middle of every space, foot of every arch of candles, and which place on it a topic has. The star has place 3
+const paint = document.createElement("canvas"), tex = gl.createTexture();
+function paintBoard() {
+  paint.width = paint.height = 2048; const q = paint.getContext("2d"), at = (x, z) => [(x + HALF) * PX, (z + HALF) * PX], rect = (x, z, w, d, c) => { const [a, b] = at(x - w / 2, z - d / 2); q.fillStyle = c; q.fillRect(a, b, w * PX, d * PX); };
+  rect(0, 0, 88, 88, "#dfe9f7"); for (let i = 0; i < 700; i++) { q.fillStyle = i % 2 ? "rgba(255,255,255,.8)" : "rgba(150,175,215,.25)"; q.beginPath(); q.arc(i * 379 % 2048, i * 631 % 2048, 4 + i % 7, 0, TAU); q.fill(); }
+  ARCH.forEach(([x, z], p) => { const [a, b] = at(x, z - 5); q.fillStyle = "#33416e"; q.beginPath(); q.ellipse(a, b, 15 * PX, 10.6 * PX, 0, 0, TAU); q.fill(); q.lineWidth = 16; q.strokeStyle = TINT[p]; q.stroke(); });
+  q.textAlign = "center"; q.fillStyle = C_b3202e; q.font = `bold 118px ${FONT}`; { const [a, b] = at(0, -27); q.fillText("Schlaue Lichter", a, b); } q.fillStyle = "#4a5a86"; q.font = `bold 58px ${FONT}`; { const [a, b] = at(0, 32); q.fillText("Das Quiz in Stendal", a, b); }
+  CELL.forEach(([x, z], i) => { const [a, b] = at(x, z), k = KIND[i]; rect(x, z, 8, 8, "#5d6b95"); rect(x, z, 7.5, 7.5, isTopic(i) ? TOPICS[+k].col : { x: "#ffe08a", w: "#c3d3ec", s: "#f7f3ea" }[k]); mark(q, k, a, b, 124); });
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paint); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const x = gl.getExtension("EXT_texture_filter_anisotropic"); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+}
+function mark(q, k, x, y, s) { // small drawings: the topics and what a space does
+  q.save(); q.translate(x, y); q.scale(s / 100, s / 100); q.lineCap = q.lineJoin = "round"; const L = (c, w, ...p) => { q.strokeStyle = c; q.lineWidth = w; q.beginPath(); p.forEach(([a, b], n) => (n ? q.lineTo(a, b) : q.moveTo(a, b))); q.stroke(); }, C = (c, a, b, r) => { q.fillStyle = c; q.beginPath(); q.arc(a, b, r, 0, TAU); q.fill(); }, R = (c, a, b, w, h) => { q.fillStyle = c; q.fillRect(a, b, w, h); }, P = (c, ...p) => { q.fillStyle = c; q.beginPath(); p.forEach(([a, b]) => q.lineTo(a, b)); q.fill(); }, O = (c, w, a, b, u, v = u, f = 0, t = TAU) => { q.strokeStyle = c; q.lineWidth = w; q.beginPath(); q.ellipse(a, b, u, v, 0, f, t); q.stroke(); }, w = C_fff;
+  if (k === "0") { R(w, -34, -8, 20, 46); R(w, 14, -8, 20, 46); R(w, -14, 8, 28, 30); P(w, [-38, -8], [-24, -42], [-10, -8]); P(w, [10, -8], [24, -42], [38, -8]); C(TOPICS[0].col, 0, 30, 8); R(TOPICS[0].col, -8, 30, 16, 9); } // a town gate
+  if (k === "1") for (let n = 0; n < 6; n++) { q.save(); q.rotate(n * TAU / 6); L(w, 7, [0, 0], [0, -40]); L(w, 6, [-11, -34], [0, -23], [11, -34]); q.restore(); }
+  if (k === "2") { q.fillStyle = w; q.beginPath(); q.ellipse(0, 18, 24, 19, 0, 0, TAU); q.fill(); for (const [a, b] of [[-29, -5], [-11, -25], [11, -25], [29, -5]]) C(w, a, b, 10); }
+  if (k === "3") { O(w, 7, 0, 0, 37); O(w, 5, 0, 0, 16, 37); L(w, 5, [-36, 0], [36, 0]); L(w, 5, [-31, -19], [31, -19]); L(w, 5, [-31, 19], [31, 19]); }
+  if (k === "4") { P(w, [-11, -38], [11, -38], [11, -10], [34, 36], [-34, 36], [-11, -10]); R(w, -17, -43, 34, 9); P(TOPICS[4].col, [-13, 10], [13, 10], [22, 28], [-22, 28]); C(w, -4, 20, 5); }
+  if (k === "5") { C(w, -20, 26, 13); C(w, 22, 18, 13); L(w, 8, [-10, 26], [-10, -30], [32, -38], [32, 18]); L(w, 13, [-10, -24], [32, -32]); }
+  if (k === "x") { const p = []; for (let n = 0; n < 16; n++) { const a = n / 16 * TAU - Math.PI / 2, r = n % 2 ? 17 : n % 4 ? 30 : 44; p.push([Math.cos(a) * r, Math.sin(a) * r]); } P("#d0801a", ...p); C("#fff3c4", 0, 0, 9); }
+  if (k === "w") { const c = C_3b4aa8; for (const [b, l, r] of [[-14, 14, 13], [6, 24, 12], [26, 2, 9]]) { L(c, 8, [-38, b], [l, b]); O(c, 8, l, b - r, r, r, -2.6, Math.PI / 2); } }
+  if (k === "s") { L(C_8a5a33, 9, [-36, 28], [24, 28], [36, 16], [32, 4]); L(C_8a5a33, 7, [-22, 28], [-22, 4]); L(C_8a5a33, 7, [14, 28], [14, 4]); L(C_d8313f, 13, [-34, 0], [24, 0]); L(C_d8313f, 7, [30, -2], [40, -30]); } q.restore();
+}
+const paper = program(`layout(location=0) in vec3 pos; layout(location=1) in vec2 uv; uniform mat4 vp; out vec2 q; void main(){ q = uv; gl_Position = vp * vec4(pos, 1.); }`, `in vec2 q; uniform sampler2D img; out vec4 o; void main(){ o = vec4(texture(img, q, -.5).rgb * vec3(.97, .96, 1.), 1.); }`);
+const pageVao = gl.createVertexArray(); gl.bindVertexArray(pageVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]].flatMap(([a, b]) => [(a - 0.5) * 88, FLOOR, (b - 0.5) * 88, a, b])), gl.STATIC_DRAW); [[0, 3, 0], [1, 2, 12]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 20, o); });
+const trayMesh = make(m => m.box(0, TOP + 0.7, 0, 91.5, 3.2, 91.5, C_6b4027, 0, C_8a5532)), shadowMesh = make(m => m.tube(0, 0, 0, 2.6, 2.6, 0.01, 16, "#1a1420", 1));
+const FIGURE = [
+  m => { m.box(0, 1.5, 0, 2.8, 1.8, 4.6, C_d8313f, 0.15); m.box(0, 2.6, -2, 2.8, 2.6, 0.8, C_d8313f, 0.15); m.box(0, 3.2, -0.6, 2, 1.4, 1.8, C_2f9a58, 0.2); m.box(0, 3.2, -0.6, 0.5, 1.5, 1.9, C_ffd166, 0.3); for (const s of [-1.3, 1.3]) { m.beam([s, 0.5, -2.8], [s, 0.5, 2.6], 0.5, C_ffc93c, 0.3); m.beam([s, 0.5, 2.6], [s, 2, 3.4], 0.5, C_ffc93c, 0.3); m.beam([s, 0.5, 1], [s, 1.6, 1], 0.4, C_ffc93c, 0.3); } },
+  m => { m.tube(0, 0.4, 0, 1.9, 1.5, 4, 10, "#aeb8cc", 0.12); m.ball(0, 5.3, 0, 1.2, "#c9d1e0", 0.12); m.tube(0, 5.7, 0, 1.3, 0.3, 1, 10, C_7d879f); m.beam([1.7, 2.6, 0.6], [2.3, 7.4, 0.4], 0.45, "#eef2fb", 0.3); m.box(-1.6, 1.6, 0.9, 1.9, 2.4, 0.5, C_c2283a, 0.15); },
+  m => { m.tube(0, 0.4, 0, 2.3, 2.3, 1.3, 14, C_fff, 0.3); m.tube(0, 1.7, 0, 2, 0.5, 3.8, 14, C_d8313f, 0.12); m.beam([0, 5.2, 0], [1.7, 4.4, 0], 0.9, C_d8313f, 0.12); m.ball(2.1, 4.1, 0, 0.85, C_fff, 0.3); },
+  m => { m.tube(0, 0.4, 0, 1.7, 2.3, 1.6, 12, C_8a5a33, 0.1); m.tube(0, 2, 0, 2.3, 0.9, 2, 12, C_8a5a33, 0.1); m.tube(0, 3.9, 0, 1, 1, 0.4, 12, C_ffc93c, 0.3); m.tube(0, 4.3, 0, 0.8, 1.6, 1, 12, "#9d6b40", 0.1); m.box(0.5, 4.6, 0, 1, 1.4, 1, C_d8313f, 0.2); }
+].map((f, p) => make(m => { m.tube(0, 0, 0, 2.5, 2.5, 0.45, 18, TINT[p], 0.3); f(m); }));
+const PIP = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, 1], [-1, 1], [1, -1]], 5: [[-1, -1], [1, 1], [-1, 1], [1, -1], [0, 0]], 6: [[-1, -1], [1, 1], [-1, 1], [1, -1], [-1, 0], [1, 0]] };
+const dieMesh = [1, 2, 3, 4, 5, 6].map(n => make(m => { // n lies on top, opposite sides add up to seven
+  const r = 3, a = n < 3 ? 3 : n < 5 ? 1 : 2, b = [1, 2, 3, 4, 5, 6].find(k => ![n, 7 - n, a, 7 - a].includes(k)); m.box(0, -r, 0, r * 2, r * 2, r * 2, C_fffaf0, 0.2); const side = (k, f) => { for (const [u, v] of PIP[k]) { const s = 0.62, x = u * 1.6, y = v * 1.6, c = k === 1 ? C_d8313f : C_24304f; m.quad(f(x - s, y - s), f(x + s, y - s), f(x + s, y + s), f(x - s, y + s), c, 0.5); } }, e = r + 0.04;
+  side(n, (u, v) => [u, e, v]); side(7 - n, (u, v) => [u, -e, v]); side(a, (u, v) => [u, v, e]); side(7 - a, (u, v) => [u, v, -e]); side(b, (u, v) => [e, u, v]); side(7 - b, (u, v) => [-e, u, v]);
+}));
+function tumble(x, y, z, a, b, c) { const X = [Math.cos(a), Math.sin(a)], Y = [Math.cos(b), Math.sin(b)], Z = [Math.cos(c), Math.sin(c)], rx = [1, 0, 0, 0, 0, X[0], X[1], 0, 0, -X[1], X[0], 0, 0, 0, 0, 1], rz = [Z[0], Z[1], 0, 0, -Z[1], Z[0], 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], ry = [Y[0], 0, -Y[1], 0, 0, 1, 0, 0, Y[1], 0, Y[0], 0, x, y, z, 1]; return mul(ry, mul(rx, rz)); }
+const frame3 = (w, d, c, t = 1) => make(m => { for (const [x, z, a, b] of [[0, -d / 2 + t / 2, w, t], [0, d / 2 - t / 2, w, t], [-w / 2 + t / 2, 0, t, d - 2 * t], [w / 2 - t / 2, 0, t, d - 2 * t]]) m.quad([x - a / 2, 0, z - b / 2], [x + a / 2, 0, z - b / 2], [x + a / 2, 0, z + b / 2], [x - a / 2, 0, z + b / 2], c, 1); });
+const HERE = frame3(8.4, 8.4, "#ffc21a", 1.4), FREE = frame3(8.2, 8.2, "#ffffff", 1.1);
+// The arches of candles lean back, so that they can be seen well from above. u: to the right, h: along the arch upwards
+const lean = (u, h) => [u, 0.7 + h * 0.6, -h * 0.8], holder = k => { const a = Math.PI * (k + 0.5) / 7; return [-Math.cos(a) * 12.2, Math.sin(a) * 9.4]; };
+const archMesh = TINT.map(c => make(m => { const n = 18, p = (k, r) => { const a = k / n * Math.PI; return lean(-Math.cos(a) * 12.6 * r, Math.sin(a) * 9.6 * r); }; for (let k = 0; k < n; k++) { m.beam(p(k, 1), p(k + 1, 1), 1.3, "#d9a566", 0.2); m.beam(p(k, 0.88), p(k + 1, 0.88), 0.7, c, 0.4); } m.beam(lean(-14, 0), lean(14, 0), 1.9, "#b97f45", 0.15); for (let k = 0; k < 7; k++) { const [u, h] = holder(k); m.beam(lean(u, h), lean(u, h + 0.9), 2.4, "#8a5a33", 0.15); } }));
+const candleMesh = TOPICS.map((t, i) => make(m => { const [u, h] = holder(SLOT[i]); m.beam(lean(u, h + 0.7), lean(u, h + 3.6), 1.9, t.col, 0.5); m.beam(lean(u, h + 3.6), lean(u, h + 4), 1.9, C_fff, 0.5); }));
+const flameMesh = [0.62, 1.15].map(r => make(m => { m.ball(0, 0, 0, r, "#ffb52e", 1); m.tube(0, r * 0.5, -r * 0.3, r * 0.8, 0, r * 1.9, 8, "#ffdf7a", 1); })), starMesh = ["#8b93ad", "#ffd84a"].map((c, l) => make(m => { const [u, h] = holder(3), o = lean(u, h + 3.4); for (let k = 0; k < 8; k++) { const p = (r, a) => [o[0] + Math.sin(a) * r, o[1] + Math.cos(a) * r * 0.6, o[2] - Math.cos(a) * r * 0.8], a = k / 8 * TAU, d = TAU / 16; for (const s of [-1, 1]) m.tri([o[0], o[1] + 0.8, o[2] + 0.6], p(k % 2 ? 2.2 : 3.3, a), p(1.2, a + d * s), c, l ? 1 : 0.4); } }));
+const flameAt = (p, k, up) => { const [u, h] = holder(k), q = lean(u, h + up); return [ARCH[p][0] + q[0], FLOOR + q[1], ARCH[p][1] + q[2]]; };
+const TOWN = [[make(m => dom3(m, 0, 40)), -35.5, -36, 0.13, 0], [make(m => marien3(m, 0, 25)), 35.5, -35, 0.12, 0], [make(m => m.at(0, 0, 50, 0, gate3)), -36.5, 37, 0.08, 0], [make(m => kneipe3(m, { c: "#c98f3f" })), 37, 37, 0.145, 0]], firMesh = make(m => pine3(m, 0, 0, 0.16)), FIRS = [[-33, -17], [33, -17], [-33.5, 17], [33.5, 17], [-29, -13], [29, -13], [0, 22], [0, -2], [-17, 30], [17, 30], [0, 10]];
+const lay = (mesh, x, z, h, a) => { gl.uniform1f(solid.alpha, a); put(mesh, model(x, FLOOR + h, z)); };
+function tokenAt(p) { const i = S.P[p].pos, [x, z] = CELL[i], l = S.P.map((_, k) => k).filter(k => S.P[k].pos === i), k = l.indexOf(p), n = l.length; return [x + (n > 1 ? (k % 2 - 0.5) * 3.8 : 0), z + (n > 2 ? (Math.floor(k / 2) - 0.5) * 3.8 : 0)]; }
+let tokens = [], glows = [];
+function board() {
+  put(trayMesh, ID); gl.useProgram(paper.p); gl.uniformMatrix4fv(paper.vp, false, shownVP); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(paper.img, 0); gl.bindVertexArray(pageVao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.useProgram(solid.p); for (const [mesh, x, z, s] of TOWN) put(mesh, model(x, FLOOR, z, 0, 0, s)); for (const [x, z] of FIRS) put(firMesh, model(x, FLOOR, z));
+  const live = state !== "title", pulse = 0.55 + 0.4 * Math.sin(time * 5); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  if (live && phase === "pick") job.list.forEach((q, k) => lay(k === job.i ? HERE : FREE, ...CELL[q.i], k === job.i ? 0.24 : 0.18, k === job.i ? 1 : pulse)); else if (live && phase !== "over") lay(HERE, ...CELL[me().pos], 0.14, 0.9);
+  tokens = S.P.map((_, p) => { const [x, z] = tokenAt(p), o = tokens[p], k = live ? 0.3 : 1; return o ? [o[0] + (x - o[0]) * k, o[1] + (z - o[1]) * k] : [x, z]; }); S.P.forEach((_, p) => { gl.uniform1f(solid.alpha, 0.3); put(shadowMesh, model(tokens[p][0] + 0.5, FLOOR + 0.16, tokens[p][1] - 0.3, 0, 0, 0.8)); }); gl.uniform1f(solid.alpha, 1); gl.disable(gl.BLEND); gl.depthMask(true); glows = [];
+  S.P.forEach((q, p) => { const [x, z] = ARCH[p], f = figure(p), base = model(x, FLOOR, z); put(archMesh[f], base); put(FIGURE[f], model(x, FLOOR + 0.4, z - 1.6, 0, 0, 0.95)); put(starMesh[+!!q.star], base); if (q.star) glows.push([...flameAt(p, 3, 3.4), 40 + Math.sin(time * 5) * 8]);
+    q.lit.forEach((l, t) => { put(candleMesh[t], base); if (!l) return; const a = flameAt(p, SLOT[t], 4.7), n = clamp((time - (pop[p + "," + t] ?? -9)) * 1.6, 0, 1), s = 1 + Math.sin(n * Math.PI) * 1.2 + Math.sin(time * 9 + t * 2 + p) * 0.06; put(flameMesh[l - 1], model(...a, 0, 0, s)); glows.push([...a, (l > 1 ? 15 : 7) * s]); }); });
+  S.P.forEach((_, p) => { const now = live && phase !== "over" && p === S.turn, h = Math.sin(Math.PI * hops[p]) * 3 + (now && ready() ? Math.abs(Math.sin(time * 4)) * 0.8 : 0); put(FIGURE[figure(p)], model(tokens[p][0], FLOOR + 0.1 + h, tokens[p][1], 0, 0, now ? 1 : 0.85)); });
+  if (!live || !["dice", "pick"].includes(phase)) return; const t = 1 - (1 - spin) ** 3, k = 1 - t; for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; put(dieMesh[dice[i] - 1], tumble(s * (4 + k * 14), FLOOR + 12 + Math.abs(Math.sin(spin * Math.PI * 3)) * k * 16, 4 + k * 24, k * 11, 0.3 * s + k * 7, k * 9 * s)); }
+}
+menu(); paintBoard(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(paintBoard);
+/* ---------- the market square of Stendal. The table stands in the middle, the picture is taken from +z ---------- */
+const TREE = [-122, -78], WHEEL_AT = [338, -330], steamAt = [[-262, 84, -118]];
+const square = make(m => {
+  const far = 2600; m.quad([-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far], "#b4c5e8");
+  for (let r = 0; r < 9; r++) for (let k = 0; k < 40; k++) { const p = (q, s) => [Math.cos(s / 40 * TAU) * q, 0.3, Math.sin(s / 40 * TAU) * q], a = 22 + r * 18; if (!r) m.tri([0, 0.3, 0], p(a, k), p(a, k + 1), "#8e9fc6"); else m.quad(p(a - 18, k), p(a - 18, k + 1), p(a, k + 1), p(a, k), ["#8e9fc6", "#8899c1", "#95a6cc"][(k + r * 2) % 3]); } // cobbles
+  // the table with green cloth, and three guests at it
+  m.tube(0, 0, 0, 26, 20, 4, 12, C_6b4027); m.tube(0, 4, 0, 8, 10, TOP - 10, 10, "#7a4a2b"); m.tube(0, TOP - 7, 0, 64, 66, 5, 40, C_6b4027); m.tube(0, TOP - 2, 0, 66, 65, 2.4, 40, C_8a5532); m.tube(0, TOP + 0.1, 0, 58, 58, 0.7, 40, "#23754a", 0.12); for (let i = 0; i < 12; i++) bulb(Math.cos(i / 12 * TAU) * 66, TOP - 5, Math.sin(i / 12 * TAU) * 66, LIGHTS[i % 4], 8);
+  for (const [x, z, a] of [[-108, -30, 0.85], [0, -98, 0], [108, -30, -0.85]]) m.at(x, 0, z, -a, q => { // face to +z
+    const red = !x, wood = x > 0, coat = red ? C_c42f3a : wood ? "#6e4a30" : "#a9b2c6", trim = red ? C_fff : wood ? "#d9c3a0" : C_7d879f; q.box(0, 0, -13, 34, 66, 4, C_6b4027); q.box(0, 18, 0, 34, 4, 28, "#7a4a2b"); q.tube(0, 20, 0, 17, 11, 42, 12, coat); q.tube(0, 20, 0, 18, 18, 6, 12, trim); q.box(0, 36, 0, 28, 4, 25, red ? C_1d2340 : C_6b4027); q.box(0, 35.5, 13, 6, 5, 2, C_ffc93c);
+    for (const s of [-1, 1]) { q.beam([s * 11, 56, 0], [s * 17, 44, 12], 8, coat); q.beam([s * 17, 44, 12], [s * 8, 51, 23], 7, coat); q.ball(s * 7, 52, 24, 4, red ? "#2f7a3f" : wood ? "#4a3222" : "#8a93a8"); }
+    q.ball(0, 71, 0, 10, red || wood ? "#ffd3b0" : "#c3cad9"); for (const s of [-1, 1]) q.ball(s * 3.6, 73, 8.8, 1.3, C_1d2340); q.ball(0, 70, 10, 2, red || wood ? "#e8856a" : "#aab3c6");
+    if (red) { q.ball(0, 64, 5, 7.5, C_fff); q.ball(0, 59, 6, 5, C_fff); for (const s of [-1, 1]) q.ball(s * 3, 67.6, 9.4, 2.4, C_fff); hat3(q, 0, 76, 0, 9); } else if (wood) { q.ball(0, 64, 4, 7.5, C_5a3a22); q.ball(0, 58.5, 6, 5, C_5a3a22); for (const s of [-1, 1]) q.ball(s * 3, 67.4, 9.2, 2.2, C_5a3a22); q.tube(0, 60, -3, 13, 11.5, 14, 10, "#4f3423"); q.tube(0, 74, -2.4, 11.5, 0, 17, 10, "#4f3423"); q.tube(0, 75.4, -1, 11.6, 11.2, 2.6, 10, "#d9c3a0"); for (let k = -2; k < 3; k++) q.beam([-17 + k, 40, -8], [-24 + k * 3, 86, -12], 1.3, C_8a5a33); } else { q.tube(0, 74, 0, 11, 10.4, 5, 12, "#8a93a8"); q.tube(0, 79, 0, 10.4, 4, 5, 12, "#9aa3b8"); q.box(0, 65, 9.5, 6, 1.6, 1.6, C_7d879f); q.beam([17, 40, 10], [25, 96, 2], 2.4, "#dfe6f5"); q.beam([14, 56, 7], [25, 54, 10], 2, C_ffc93c); }
+  });
+  // the stone Roland of Stendal behind the table, dressed for Christmas
+  m.at(160, 0, -96, -Math.PI / 2, q => roland3(q, 0, 0)); for (const s of [-1, 1]) for (const e of [-1, 1]) bulb(160 + s * 12, 6, -96 + e * 12, C_ffd98a, 26);
+  // the tree and the stalls of the Christmas market
+  pine3(m, ...TREE, 2.5); m.ball(TREE[0], 113, TREE[1], 4, C_ffd166, 1); bulb(TREE[0], 113, TREE[1], C_ffd166, 55); for (let i = 0; i < 56; i++) { const q = i / 56, a = i * 2.4, r = (1 - q) * 34 + 2; bulb(TREE[0] + Math.cos(a) * r, 18 + q * 86, TREE[1] + Math.sin(a) * r, LIGHTS[i % 4], 10); }
+  [[-205, -20], [-78, -128], [78, -128], [228, -84], [218, -18]].forEach(([x, z], i) => { const a = Math.atan2(-z, -x) - Math.PI / 2, q = m; q.at(x, 0, z, a, k => { k.box(0, 0, 0, 34, 10, 16, C_8a5532); k.box(0, 10, -3, 30, 11, 8, "#ffcf7a", 0.95); for (const e of [-16, 16]) k.box(e, 0, 0, 2, 22, 18, C_6b4027); const c = i % 2 ? "#f3f0e6" : "#d9434a"; k.quad([-19, 21, 12], [19, 21, 12], [19, 31, 0], [-19, 31, 0], c); k.quad([-19, 21, -12], [19, 21, -12], [19, 31, 0], [-19, 31, 0], SNOW); for (let n = 0; n < 5; n++) k.ball(-12 + n * 6, 12, 6, 2, LIGHTS[n % 4], 0.3); }); bulb(x, 17, z, "#ffb347", 34); });
+  // old town, churches, pub and town gate
+  [C_a8513f, "#c9785a", "#e8d5a9", "#8c4238", "#b5654d", "#6f8f6a", "#c98f3f", C_a8513f, "#d9b98c", "#8c4238", "#c9785a", "#e8d5a9", "#b5654d", "#7f86a8"].forEach((c, i) => house3(m, -182 + i * 28, -186 - (i * 7 % 5) * 2, 27, 56 + (i * 5 % 9), 34, c));
+  marien3(m, -205, -262); dom3(m, 236, -262); m.at(-370, 0, -330, 0.25, gate3, 1.2);
+  m.at(-279, 0, -118, 0.5, q => kneipe3(q, { c: C_a8513f })); m.at(290, 0, -120, -0.5, q => kneipe3(q, { c: "#c98f3f" }));
+  m.at(WHEEL_AT[0], 0, WHEEL_AT[1], 0, q => { for (const z of [-9, 9]) for (const x of [-26, 26]) q.beam([x, 0, z * 1.5], [0, WHEEL.y, z], 4, "#eef2fb"); q.beam([0, WHEEL.y, -10], [0, WHEEL.y, 10], 6, C_c42f3a); });
+  // light strings across the square
+  for (const [a, b] of [[[-160, 62, -70], [-250, 58, 60]], [[165, 62, -70], [250, 58, 60]], [[-160, 62, -152], [0, 74, -152]], [[0, 74, -152], [165, 62, -152]]]) { const p = t => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * t - (k === 1 ? Math.sin(t * Math.PI) * 12 : 0)); for (const e of [a, b]) m.tube(e[0], 0, e[2], 1.6, 1.2, e[1], 6, "#6b4a36"); for (let k = 0; k < 10; k++) { m.beam(p(k / 10), p((k + 1) / 10), 0.6, "#2b3557"); const q = p((k + 0.5) / 10); bulb(q[0], q[1] - 1.4, q[2], LIGHTS[k % 4], 13); } }
+  // snowmen watch the game
+  [[-128, 74], [-126, 44], [-150, 8], [128, 74], [132, 40], [156, 6], [172, 40], [-172, 46]].forEach(([x, z], i) => m.at(x, 0, z, Math.atan2(-z - 20, -x), q => { q.ball(0, 7, 0, 8, C_fff); q.ball(0, 18, 0, 5.8, C_fff); q.ball(0, 27, 0, 4.2, C_fff); q.box(0, 21.5, 0, 10, 2.4, 10, LIGHTS[i % 4]); q.beam([4, 27, 0], [9, 26.6, 0], 1.3, C_f08a3c); for (const s of [-1, 1]) { q.box(3.7, 28.4, s * 1.6, 1, 1.1, 1.1, C_1d2340); q.beam([0, 19, s * 5], [2, 26 + i % 3 * 2, s * 12], 1, "#5c4033"); } hat3(q, 0, 29.6, 0, 3.8); }));
+  // woods and a lit skyline beyond
+  for (let i = 0; i < 150; i++) { const a = seeded(0, TAU), r = seeded(430, 760), x = Math.cos(a) * r, z = Math.sin(a) * r; if (z > 200 && Math.abs(x) < 220) continue; pine3(m, x, z, seeded(1, 2.1)); }
+  for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, r = seeded(900, 1150), x = Math.cos(a) * r, z = Math.sin(a) * r, w = seeded(50, 95), h = seeded(60, 190); m.box(x, 0, z, w, h, w, ["#6d78a6", "#7a6f9c", "#5f7299"][i % 3], 0, SNOW); for (let y = 10; y < h - 12; y += 17) for (let k = -1; k < 2; k++) if (seeded(0, 1) > 0.35) { m.box(x + k * w * 0.28, y, z, 8, 8, w + 2, WARM, 0.9); m.box(x, y, z + k * w * 0.28, w + 2, 8, 8, WARM, 0.9); } }
+});
+const FLOCK = GEESE.map(q => ({ ...q, x: seeded(-260, 260), z: seeded(-330, -120), y: seeded(120, 190) }));
+
+function scene(cam) {
+  gl.viewport(0, 0, view.width, view.height); gl.clearColor(...FOG, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const vp = camera(cam.eye, cam.to, cam.fov, W / H2, cam.up), [ex, ey, ez] = cam.eye; shownVP = vp;
+  gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.vp, false, vp); gl.uniform3f(solid.cam, ex, ey, ez); gl.uniform3f(solid.fog, ...FOG); gl.uniform1f(solid.alpha, 1); gl.uniform1f(solid.fogK, 0);
+  gl.depthMask(false); put(skyMesh, model(ex, ey, ez, -1.2, 0, 2000)); gl.depthMask(true); gl.uniform1f(solid.fogK, 0.00085); put(square, ID);
+  put(wheelMesh, model(WHEEL_AT[0], WHEEL.y, WHEEL_AT[1], 0, time * 0.2)); for (let i = 0; i < 10; i++) { const a = time * 0.2 + i * TAU / 10; put(cabins[i % 4], model(WHEEL_AT[0] + Math.cos(a) * WHEEL.r, WHEEL.y + Math.sin(a) * WHEEL.r, WHEEL_AT[1])); }
+  for (const b of FLOCK) { const a = b.p + time * b.v, flap = Math.sin(time * 0.7 + b.p) > 0 ? [0, 1, 2, 1][Math.floor(time * 9 + b.p * 3) % 4] : 1; put(gooseMesh[flap], model(b.x + Math.cos(a) * b.r, b.y + Math.sin(time * 0.9 + b.p) * 5, b.z + Math.sin(a) * b.r, a + Math.sign(b.v) * Math.PI / 2, Math.sin(time + b.p) * 0.15, 1.25)); }
+  board(); gl.enable(gl.BLEND); gl.depthMask(false);
+  gl.blendFunc(gl.ONE, gl.ONE); const p = [], add = (x, y, z, c, k, s) => p.push(x, y, z, c[0] * k, c[1] * k, c[2] * k, s);
+  for (const b of bulbs) add(b.x, b.y, b.z, b.c, Math.sin(time * 2.5 + b.p) > -0.35 ? 1 : 0.35, b.s);
+  for (const [x, y, z, s] of glows) add(x, y, z, [1, 0.72, 0.3], 0.55, s);
+  for (const b of bits) add(b.x, b.y, b.z, b.c, Math.min(1, b.t * 1.6), 6);
+  steamAt.forEach((q, i) => { for (let k = 0; k < 5; k++) { const t = (time * 0.25 + k / 5 + i * 0.13) % 1; add(q[0] + t * 14, q[1] + t * 45, q[2] + Math.sin(t * 5 + i) * 5, [1, 1, 1], 0.16 * (1 - t), 14 + t * 26); } });
+  const wrap = (q, o, l) => o - l / 2 + (((q - o) % l) + l) % l; for (const [x, y, z, s] of snow) { const sz = wrap(z, ez - 190, 400); add(wrap(x + Math.sin(time + y) * 6, ex, 400), wrap(y - time * (14 + s * 14), ey, 200), sz, [1, 1, 1], 0.6, s); }
+  gl.useProgram(spark.p); gl.uniformMatrix4fv(spark.vp, false, vp); gl.uniform1f(spark.px, view.height / Math.tan(cam.fov / 2) / 2);
+  gl.bindVertexArray(pvao); gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p), gl.DYNAMIC_DRAW); gl.drawArrays(gl.POINTS, 0, p.length / 7); gl.disable(gl.BLEND); gl.depthMask(true);
+}
+let cam = null, lastDraw = 0;
+function look() {
+  const a = Math.PI / 2 + Math.sin(time * 0.13) * 0.6, want = state === "title" ? { eye: [Math.cos(a) * 250, 112, Math.sin(a) * 250], to: [0, 70, -20], fov: 0.95, up: 0 } : { eye: [0, 216, 118], to: [0, 46, -1], fov: 2 * Math.atan(look3.view / 416), up: look3.mid }, dt = clamp(time - lastDraw, 0, 0.1); lastDraw = time;
+  if (!cam || moved) cam = want; moved = false; const k = 1 - Math.exp(-dt * (state === "title" ? 2 : 4)), mix = (p, q) => p + (q - p) * k; cam = { eye: cam.eye.map((v, i) => mix(v, want.eye[i])), to: cam.to.map((v, i) => mix(v, want.to[i])), fov: mix(cam.fov, want.fov), up: mix(cam.up, want.up) }; return cam;
+}
+function draw() {
+  homeLink.hidden = state !== "title" && state !== "pause";
+  gl.enable(gl.DEPTH_TEST); g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, W, H2); scene(look()); ui(); }
+
+/* ---------- menus and head-up display ---------- */
+const INK = C_24304f, CREAM = C_fffaf0, FAINT = "#5a678c", GREEN = C_23824b, RED = C_c42f3a, GOLD = C_ffc93c, coarse = matchMedia("(pointer: coarse)"), touchy = () => touchMode || coarse.matches, keyed = () => look3.kind === "wide" && !touchy();
+function button(s, x, y, w, h, c, act, size = 19, ink = C_fff, key = "") { // key: the key that does the same, shown when there is a keyboard
+  rr(x, y, w, h, Math.min(12, h / 4), c); g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (w - 12) / g.measureText(s).width); text(s, x + w / 2, y + h / 2 + size * f * 0.36, size * f, ink); buttons.push({ x, y, w, h, act, key });
+}
+const tagged = (s, k) => keyed() ? `${k}: ${s}` : s;
+function lines(s, x, y, w, size, step, c = INK, al = "center", wt = "bold", show = true) { // breaks a sentence into lines
+  let row = ""; const out = () => { if (show) text(row, x, y, size, c, al, wt); y += step; }; g.font = `${wt} ${size}px ${FONT}`; for (const q of s.split(" ")) { if (row && g.measureText(row + " " + q).width > w) { out(); row = q; } else row += (row ? " " : "") + q; } out(); return y;
+}
+function snowman(x, y, r) { dot(x, y, r, GREEN); dot(x, y + r * 0.42, r * 0.5, C_fff); dot(x, y - r * 0.2, r * 0.38, C_fff); box(x - r * 0.36, y - r * 0.6, r * 0.72, r * 0.14, C_1d2340); box(x - r * 0.22, y - r * 0.92, r * 0.44, r * 0.36, C_1d2340); for (const s of [-1, 1]) dot(x + s * r * 0.13, y - r * 0.26, r * 0.06, C_1d2340); g.fillStyle = C_f08a3c; g.beginPath(); g.moveTo(x, y - r * 0.18); g.lineTo(x + r * 0.42, y - r * 0.1); g.lineTo(x, y - r * 0.06); g.fill(); }
+const verb = () => { // one line that says what is going on
+  if (phase === "over") return you(result.w) ? "Du gewinnst!" : `${nameOf(result.w)} gewinnt!`; const p = S.turn, du = you(p), n = nameOf(p); if (nudge > 0) return phase === "quiz" && step().w === "answer" ? "Leider falsch, versuch es noch einmal" : "Folge der Anleitung"; const on = du ? "Du bist dran" : `${n} ist dran`;
+  if (phase === "dice") return du ? "Du würfelst" : `${n} würfelt`; if (phase === "pick") return human() ? `${job.list[job.i].n} weiter: ${placeName(job.list[job.i].i)}` : `${n} sucht ein Feld aus`; if (phase === "walk") return walk.ride ? "Schlittenfahrt!" : du ? "Du ziehst" : `${n} zieht`;
+  if (phase === "topic") return job.star ? `${on}: Sternfrage!` : `${on}: Thema frei wählen`; if (phase === "risk") return `${on}: leicht oder schwer?`; if (phase === "quiz") return { star: `${on}: Sternfrage!`, wind: `${on}: Der Wind bläst!`, field: on }[quiz.why]; if (phase === "reveal") return quiz.ok ? "Richtig!" : "Leider falsch!"; return on;
+};
+function fitted(s, x, y, w, size, c = FAINT, wt = "normal", al = "center") { g.font = `${wt} ${size}px ${FONT}`; text(s, x, y, size * Math.min(1, w / g.measureText(s).width), c, al, wt); }
+function pill(s, cx, y, h, size, c, ink = C_fff, max = 600) { if (!s) return; g.font = `bold ${size}px ${FONT}`; const f = Math.min(1, (max - 30) / g.measureText(s).width), w = g.measureText(s).width * f + 30, x = clamp(cx - w / 2, 4, W - 4 - w); rr(x, y, w, h, h / 2, c); text(s, x + w / 2, y + h * 0.7, size * f, ink); }
+function candle(x, y, w, h, t, l) { // a small candle for the plates: dark, small flame, large flame
+  const b = h * 0.5; box(x + w * 0.2, y + h - b, w * 0.6, b, l ? TOPICS[t].col : "#c9cdd8"); if (!l) { box(x + w * 0.2, y + h - 3, w * 0.6, 3, TOPICS[t].col); return; } const r = Math.min(w * (l > 1 ? 0.44 : 0.26), h * (l > 1 ? 0.165 : 0.1)), c = y + h - b - r; dot(x + w / 2, c, r, "#e8860c"); g.beginPath(); g.moveTo(x + w / 2 - r * 0.85, c - r * 0.4); g.lineTo(x + w / 2, c - r * 2); g.lineTo(x + w / 2 + r * 0.85, c - r * 0.4); g.fill(); dot(x + w / 2, c + r * 0.1, r * 0.55, C_ffd166);
+}
+function plate(p, x, y, w, h, size) { // name, tips and candles of a player
+  const q = S.P[p], on = phase !== "over" && phase !== "panel" && p === S.turn, tight = w < 170; rr(x, y, w, h, 10, on ? C_ffd98a : "rgba(255,250,240,.92)"); rr(x, y, 8, h, 4, TINT[figure(p)]); const t = tight ? `T ${q.tips}` : tipsOf(q.tips); g.font = `bold ${size * 0.8}px ${FONT}`; const tw = g.measureText(t).width; fitted(nameOf(p), x + 15, y + size * 0.98, w - tw - 30, size, INK, "bold", "left"); text(t, x + w - 8, y + size * 0.95, size * 0.8, C_7a5512, "right");
+  const cw = (w - 22) / 6, top = y + size * 1.15, ch = h - size * 1.15 - 5; q.lit.forEach((l, i) => candle(x + 14 + i * cw, top, Math.min(cw, 26), ch, i, l)); for (const f of floats) if (f.p === p) { g.globalAlpha = clamp((2 - f.t) * 2, 0, 1); g.font = `bold ${size * 0.85}px ${FONT}`; const fw = g.measureText(f.s).width + 16; rr(x + w - fw - 4, y + h - size * 1.35, fw, size * 1.25, 8, f.good ? GREEN : RED); text(f.s, x + w - 12, y + h - size * 0.42, size * 0.85, C_fff, "right"); g.globalAlpha = 1; }
+}
+const contract = () => (tut ? "Anleitung" : `Runde ${S.round}`), aim = () => (tut ? `Schritt ${tut.i + 1} von ${TUT.length}` : `Ziel: ${candles(S.goal)} und der Stern`);
+function title() {
+  const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", keep = savedGame(), slim = tall && H2 < 1000, w = tall ? 560 : flat ? 860 : 620, h = tall ? (slim ? 690 : 790) + (keep ? (slim ? 70 : 94) : 0) : flat ? 384 : keep ? 678 : 618, x = (W - w) / 2, y = tall ? Math.max(top + 10, (H2 - bottom - h) / 2) : (H2 - h) / 2, m = W / 2, in3 = w - 60, big = tall ? 24 : flat ? 20 : 18;
+  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("Schlaue Lichter", m, y + (flat ? 50 : 76), flat ? 44 : tall ? 60 : 54, C_b3202e); if (!tall) for (const s of [-1, 1]) mark(g, "x", m + s * (flat ? 230 : 250), y + (flat ? 36 : 58), flat ? 44 : 50); text("Fragen beantworten und Kerzen anzünden", m, y + (flat ? 76 : 110), flat ? 16 : 18, INK, "center", "italic");
+  let q = y + (flat ? 84 : 122); const row = (name, names, on, set, a, b, w2, bh) => { text(name, a, b + 15, tall ? 19 : 16, FAINT, "left", "normal"); const n = names.length, bw = (w2 - 10 * (n - 1)) / n; names.forEach((s, i) => button(s, a + i * (bw + 10), b + 23, bw, bh, on === i ? INK : "#e6e2d8", () => set(i), big, on === i ? C_fff : FAINT)); };
+  const rows = [["Spieler insgesamt", ["2", "3", "4"], seats - 2, setSeats], ["Davon Menschen", ["1", "2", "3", "4"], people - 1, setPeople], ["Stärke der Computer", LEVELS, level, setLevel], ["So viele Kerzen bis zur Sternfrage", GOALS.map(candles), span, setSpan]]; if (flat) { const k = (w - 80) / 2; rows.forEach((r, i) => row(...r, x + 30 + i % 2 * (k + 20), q + Math.floor(i / 2) * 82, k, 50)); q += 174; } else { const bh = slim ? 48 : tall ? 62 : 40; rows.forEach(r => { row(...r, x + 30, q, in3, bh); q += bh + (tall ? 38 : 33); }); q += tall ? 12 : 8; }
+  const fresh = !taught, go1 = [["Spielen", "Enter", startGame, RED], ["Anleitung", "A", startTutorial, GREEN]]; if (keep) go1.unshift(["Weiterspielen", "W", resume, INK]); const n = go1.length, bw = flat ? (in3 - 14 * (n - 1)) / n : in3, bh = slim ? 58 : tall ? 80 : flat ? 74 : 50, gap = tall ? 13 : 10;
+  go1.forEach(([s, k, f, c], i) => { const u = x + 30 + (flat ? i * (bw + 14) : 0), v = q + (flat ? 0 : i * (bh + gap)); if (fresh && k === "A") rr(u - 5, v - 5, bw + 10, bh + 10, 16, GOLD); button(tagged(s, k), u, v, bw, bh, c, f, tall ? 31 : flat ? 26 : 23, C_fff, k.toLowerCase()); }); q += flat ? bh + 30 : n * (bh + gap) + (tall ? 20 : 14);
+  text(fresh ? "Neu hier? Die Anleitung zeigt dir alles an kleinen Beispielen." : `${ASK.reduce((a, l) => a + l.length, 0)} Fragen aus sechs Themen, leicht oder schwer.`, m, q, tall ? 19 : 16, FAINT, "center", "normal"); if (keyed()) text("H: Assistent   P: Pause   M: Ton   N: Musik", m, y + h - 14, 14, FAINT, "center", "normal");
+}
+function pausePanel() {
+  box(0, 0, W, H2, "rgba(24,34,70,.55)"); const big3 = look3.kind !== "wide", w = big3 ? Math.min(540, W - 40) : 420, bh = look3.kind === "flat" ? 66 : big3 ? 78 : 54, h = bh * 4 + 134, x = (W - w) / 2, y = (H2 - h) / 2, half = (w - 60) / 2, s = big3 ? 26 : 20; rr(x, y, w, h, 18, CREAM); text("Pause", W / 2, y + 56, 40, C_b3202e); const c = on => on ? INK : C_6f7b9c;
+  button("Weiter", x + 24, y + 76, w - 48, bh, GREEN, togglePause, s, C_fff, "enter"); button(muted ? "Ton: aus" : "Ton: an", x + 24, y + 88 + bh, half, bh, c(!muted), () => { muted = !muted; }, s); button(musicOn ? "Musik: an" : "Musik: aus", x + 36 + half, y + 88 + bh, half, bh, c(musicOn), () => { musicOn = !musicOn; }, s);
+  button(tut ? "Anleitung von vorn" : "Anleitung", x + 24, y + 100 + bh * 2, w - 48, bh, INK, startTutorial, s); button("Zum Menü", x + 24, y + 112 + bh * 3, w - 48, bh, RED, menu, s);
+}
+function lesson() { // a page of the tutorial
+  const s = step(), { kind, top, bottom } = look3, tall = kind === "tall", flat = kind === "flat", w = tall ? 572 : flat ? Math.min(W - 30, 860) : 780, h = tall ? 760 : flat ? 400 : 500, hh = Math.min(h, H2 - top - bottom - 20), x = (W - w) / 2, y = top + (H2 - top - bottom - hh) / 2, m = W / 2, bh = tall ? 84 : flat ? 58 : 56; box(0, 0, W, H2, "rgba(24,34,70,.4)"); rr(x, y, w, hh, 18, CREAM);
+  snowman(x + (flat ? 40 : 50), y + (flat ? 38 : 48), flat ? 26 : 34); fitted(s.title, tall ? m + 34 : m, y + (flat ? 48 : 62), w - 130, flat ? 34 : 40, C_b3202e, "bold"); const q = lines(s.s, m, y + (flat ? 82 : tall ? 118 : 106), w - (tall ? 44 : 70), tall ? 24 : flat ? 18 : 20, tall ? 32 : flat ? 24 : 27, INK, "center", "normal"), room = y + hh - bh - 18 - q, st = Math.min(tall ? 78 : 46, room / s.rules.length);
+  s.rules.forEach((t, i) => { const b = q + 8 + i * st; if (s.end) dot(x + 42, b + 10, 6, GREEN); else { dot(x + 42, b + 9, tall ? 17 : 14, GREEN); text(String(i + 1), x + 42, b + (tall ? 16 : 15), tall ? 20 : 17, C_fff); } lines(t, x + 70, b + 17, w - 92, tall ? 23 : flat ? 18 : 20, 28, INK, "left"); });
+  button(tagged(s.end ? "Jetzt spielen" : "Weiter", "Enter"), x + 24, y + hh - bh - 16, (w - 60) * 0.68, bh, GREEN, nextLesson, tall ? 30 : 23, C_fff, "enter"); button(s.end ? "Zum Menü" : "Überspringen", x + 36 + (w - 60) * 0.68, y + hh - bh - 16, (w - 60) * 0.32, bh, C_6f7b9c, () => endTutorial(false), tall ? 22 : 18);
+}
+function talk(x, y, w, room, slim) { // the words of the assistant, as large as the box allows. room: the height of the box
+  const s = advice(); if (!s) return; if (tut) rr(x - 4, y - 4, w + 8, room + 8, 15, GOLD); rr(x, y, w, room, 12, CREAM); const r = slim ? 0 : Math.min(26, room / 2 - 6), left = slim ? 0 : r * 2 + 10; if (left) snowman(x + r + 7, y + room / 2, r); let size = look3.kind === "tall" ? 24 : 20; const n = z => (lines(s, 0, 0, w - left - 22, z, 1, INK, "left", "bold", false)); while (size > 11 && n(size) * size * 1.24 > room - 10) size -= 0.5; const st = size * 1.24, k = n(size); lines(s, x + left + 11, y + room / 2 - k * st / 2 + size * 0.95, w - left - 22, size, st, INK, "left");
+}
+function questionCard(q) { // the topic, the question and its answers. q: the place for it
+  const { x, y, w, h } = q, z = look3.kind === "tall", pads = choices(), t = quiz ? quiz.t : job.t, free = phase === "topic", col = free ? C_24304f : TOPICS[t].col, hh = Math.min(64, h * 0.17), wind = quiz && quiz.why === "wind", star = quiz ? quiz.why === "star" : job.star; rr(x - 4, y - 4, w + 8, h + 8, 18, A_24_34_70_p35); rr(x, y, w, h, 15, CREAM); rr(x, y, w, hh, 15, col); box(x, y + hh / 2, w, hh / 2, col); if (free || wind || star) for (const u of free ? [x + hh * 0.62, x + w - hh * 0.62] : [x + w - hh * 0.62]) dot(u, y + hh / 2, hh * 0.42, CREAM); mark(g, free ? "x" : String(t), x + hh * 0.62, y + hh / 2, hh * 0.66); mark(g, wind ? "w" : star ? "x" : free ? "x" : String(t), x + w - hh * 0.62, y + hh / 2, hh * 0.66);
+  fitted(free ? star ? "Die Sternfrage" : "Wunschfeld" : TOPICS[t].n + (quiz && !star && !wind ? quiz.hard ? " · schwer" : " · leicht" : ""), x + w / 2, y + hh * 0.67, w - hh * 2.6, hh * 0.46, C_fff, "bold");
+  const cols = z || free && pads.length < 4 && !z ? 1 : 2, rows = Math.ceil(pads.length / cols), gap = z ? 12 : 10, reveal = phase === "reveal", foot = reveal ? z ? 54 : 38 : 8, bh = Math.min(z ? 84 : 66, (h - hh - foot) * 0.6 / rows - gap), y0 = y + h - foot - rows * (bh + gap), room = y0 - y - hh, s = free ? star ? "Welches Thema soll über den Sieg entscheiden?" : "Zu welchem Thema möchtest du eine Frage?" : phase === "risk" ? "Wie schwer soll deine Frage sein?" : quiz.q[0];
+  let size = z ? 36 : 30; const count = u => lines(s, 0, 0, w - 44, u, 1, INK, "center", "bold", false); while (size > 13 && count(size) * size * 1.25 > room - 14) size -= 1; const n = count(size); lines(s, x + w / 2, y + hh + room / 2 - n * size * 1.25 / 2 + size * 0.95, w - 44, size, size * 1.25);
+  const bw = (w - 36 - gap * (cols - 1)) / cols; pads.forEach(([label, k, a, c, on], i) => { const u = x + 18 + i % cols * (bw + gap), v = y0 + Math.floor(i / cols) * (bh + gap), off = quiz && quiz.off.includes(i); if (wanted(a) && step().w !== "answer") rr(u - 5, v - 5, bw + 10, bh + 10, 15, GOLD); g.globalAlpha = off ? 0.3 : 1; button(keyed() && human() && !reveal ? `${k}: ${label}` : label, u, v, bw, bh, c, () => { if (on) act(a); }, z ? 28 : 22, C_fff, on ? k : ""); g.globalAlpha = 1; });
+  if (reveal) fitted(quiz.say, x + w / 2, y + h - foot * 0.36, w - 30, z ? 25 : 20, quiz.ok ? GREEN : RED, "bold");
+}
+function ranking(q) { // the end: everybody's candles
+  rr(q.x - 3, q.y - 3, q.w + 6, q.h + 6, 14, A_24_34_70_p35); rr(q.x, q.y, q.w, q.h, 12, CREAM); const l = result.l, r = Math.min(74, q.h * 0.76 / l.length), z = Math.min(26, r * 0.42); fitted("Leuchtende Kerzen", q.x + q.w / 2, q.y + q.h * 0.14, q.w - 20, Math.min(34, q.h * 0.11), C_b3202e, "bold");
+  l.forEach((p, i) => { const a = S.P[p], y = q.y + q.h * 0.21 + i * r, cw = Math.min(26, q.w * 0.065); if (!i) rr(q.x + 8, y, q.w - 16, r - 4, 8, C_ffd98a); dot(q.x + 26, y + r * 0.46, z * 0.42, TINT[figure(p)]); a.lit.forEach((v, t) => candle(q.x + q.w - 16 - (6 - t) * cw, y + 4, cw, r * 0.78, t, v)); if (a.star) mark(g, "x", q.x + q.w - 22 - 6.6 * cw, y + r * 0.45, cw * 1.5); fitted(`${i + 1}. ${nameOf(p)}`, q.x + 44, y + r * 0.44, q.w - 90 - 7.4 * cw, z, INK, "bold", "left"); fitted(`${a.right} von ${a.asked} gewusst`, q.x + 44, y + r * 0.8, q.w - 90 - 7.4 * cw, z * 0.7, FAINT, "normal", "left"); });
+}
+function newsList(x, y, w, h) { rr(x, y, w, h, 12, A_255_250_240_p9); text("Was bisher geschah", x + w / 2, y + 27, 17, INK); const l = []; g.font = `normal 15px ${FONT}`; for (let i = news.length - 1; i >= 0 && l.length < 40; i--) { const [p, s] = news[i], rows = []; let r = ""; for (const t of s.split(" ")) { if (r && g.measureText(r + " " + t).width > w - 34) { rows.push(r); r = t; } else r += (r ? " " : "") + t; } rows.push(r); l.push([p, rows]); } let b = y + 52; for (const [p, rows] of l) { if (b + rows.length * 18 > y + h - 4) break; box(x + 9, b - 12, 4, rows.length * 18 - 3, TINT[figure(p)]); for (const r of rows) { text(r, x + 20, b, 15, INK, "left", "normal"); b += 18; } b += 7; } }
+const SEAT = [[0, 0], [-84, -14], [0, -70], [84, -14]];
+function ui() {
+  buttons = []; if (state === "title") { title(); return; } const { kind, top, bottom, side } = look3, wide = kind === "wide", tall = kind === "tall", isOver = phase === "over", page = phase === "panel", p0 = S.turn, vc = isOver ? result.good > 0 ? GREEN : RED : nudge > 0 ? RED : phase === "reveal" ? quiz.ok ? GREEN : RED : "rgba(28,39,71,.82)", n = S.P.length, asks = ["topic", "risk", "quiz", "reveal"].includes(phase);
+  const cardAt = wide ? { x: 232, y: 74, w: W - 232 - 240, h: Math.min(430, H2 - bottom - 100 - 86) } : tall ? { x: 14, y: top + 206, w: W - 28, h: Math.min(600, H2 - bottom - 236 - top - 212) } : { x: side + 224, y: 48, w: W - 2 * side - 224 - 168, h: H2 - bottom - 60 }; if (wide) { const w = Math.min(760, cardAt.w); cardAt.x += (cardAt.w - w) / 2; cardAt.w = w; }
+  const list = isOver ? [["Neue Partie", "Enter", startGame, GREEN, true], ["Menü", "X", menu, C_6f7b9c, true]] : actions().map(([s, k, a, c, on]) => [s, k, () => act(a), c, on, a]); if (tut && !page) list.push(["Beenden", "", () => endTutorial(false), C_6f7b9c, true, "bye"]); else if (!isOver && human()) list.push([wide ? "Assistent" : "Hilfe", "H", toggleHelp, help[p0] ? GREEN : C_6f7b9c, true, "help"]);
+  const b3 = ([s, k, f, c, on, a], x, y, w, h, z) => { const want = !!a && wanted(a); if (want) { const e = 5 + Math.sin(time * 6) * 2 + (nudge > 0 ? 4 : 0); rr(x - e, y - e, w + 2 * e, h + 2 * e, 16, GOLD); } g.globalAlpha = !on || tut && !want && a !== "bye" && a !== "other" ? 0.4 : 1; button(k ? tagged(s, k) : s, x, y, w, h, a === "help" && help[p0] ? "#3d7f9e" : c, f, z, C_fff, k.toLowerCase()); g.globalAlpha = 1; };
+  if (asks) questionCard(cardAt); if (isOver) { const w = Math.min(560, cardAt.w), h = Math.min(400, cardAt.h); ranking({ x: cardAt.x + (cardAt.w - w) / 2, y: cardAt.y + (cardAt.h - h) / 2, w, h }); }
+  if (!asks) for (let p = 1; p < n; p++) { const b = bubbles[p]; if (!b) continue; const f = figure(p), at = project(SEAT[f][0] * 1.1, 96, SEAT[f][1] - 20), s = wide ? 24 : 26; g.font = `bold ${s}px ${FONT}`; const w = g.measureText(b.s).width + 30, lo = kind === "flat" ? 224 : wide ? 226 : 8, hi = kind === "flat" ? W - 170 : wide ? W - 232 : W - 8, x = clamp(at.x - w / 2 + (f === 2 ? 60 : 0), lo, hi - w), y = Math.max(tall ? top + 206 : kind === "flat" ? 48 : 66, at.y - 20); g.globalAlpha = clamp(Math.min(b.age * 8, (b.t - b.age) * 4), 0, 1); rr(x, y, w, 44, 14, C_fff); text(b.s, x + w / 2, y + 31, s, TINT[f]); g.globalAlpha = 1; }
+  if (wide) {
+    S.P.forEach((_, p) => plate(p, 12, 8 + p * 82, 206, 76, 20)); rr(W - 350, 8, 210, 58, 10, A_255_250_240_p9); fitted(contract(), W - 245, 33, 194, 19, INK, "bold"); fitted(aim(), W - 245, 55, 194, 15); button(tagged("Pause", "P"), W - 130, 8, 118, 58, INK, togglePause, 19);
+    if (!page) { pill(verb(), Math.min(W / 2, W - 350 - 230), 14, isOver ? 46 : 40, isOver ? 28 : 22, vc, C_fff, 520); const st = 60, y0 = H2 - bottom - 12 - list.length * st; list.forEach((q, i) => b3(q, 14, y0 + i * st, 200, 51, 20)); if (!tut) newsList(W - 224, 78, 212, H2 - bottom - 186); talk(W / 2 - 370, H2 - bottom - 88, 760, 76); }
+  } else if (tall) {
+    const pw = (W - 12 - 6 * (n - 1)) / n; S.P.forEach((_, p) => plate(p, 6 + p * (pw + 6), top + 8, pw, 70, n < 3 ? 25 : 21)); rr(6, top + 84, 430, 60, 10, A_255_250_240_p9); fitted(contract(), 221, top + 110, 410, 21, INK, "bold"); fitted(aim(), 221, top + 135, 416, 18); button("Pause", 444, top + 84, 150, 60, INK, togglePause, 25);
+    if (!page) { pill(verb(), W / 2, top + 152, isOver ? 50 : 42, isOver ? 30 : 25, vc); const k = list.length, bw = (W - 20 - 8 * (k - 1)) / k, y = H2 - bottom - 100; list.forEach((q, i) => b3(q, 10 + i * (bw + 8), y, bw, 76, 26)); talk(12, y - 126, W - 24, 114); }
+  } else {
+    const x = side + 8, w = 206, r = W - side - 8 - 150, ph = 50; S.P.forEach((_, p) => plate(p, x, 6 + p * (ph + 4), w, ph, 17)); const b = 6 + n * (ph + 4); rr(x, b, w, 40, 9, A_255_250_240_p9); fitted(contract(), x + w / 2, b + 18, w - 10, 16, INK, "bold"); fitted(aim(), x + w / 2, b + 34, w - 10, 13); button("Pause", r, 8, 150, 54, INK, togglePause, 22);
+    if (!page) { pill(verb(), (x + w + r) / 2, 5, 36, 21, vc, C_fff, r - x - w - 20); const k = list.length, st = Math.min(76, (H2 - bottom - 70 - 22) / k); list.forEach((q, i) => b3(q, r, H2 - bottom - 22 - (k - i) * st, 150, st - 9, 21)); talk(x, b + 48, w, H2 - bottom - b - 60, true); }
+  }
+  if (page) { buttons = []; lesson(); } if (state === "pause") { buttons = []; pausePanel(); }
+}
+let last = performance.now();
+function frame(now) { const dt = Math.min(0.033, Math.max(0, (now - last) / 1000)); last = now; update(dt); playMusic();
+  const shown = state + muted + musicOn; if (state !== "pause" || shown !== drawn) draw(); drawn = shown; // a paused picture is drawn once
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
