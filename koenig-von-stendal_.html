@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
-<title>Budenzauber 3D</title>
+<title>König von Stendal</title>
 <style>
   html,body{margin:0;height:100%;overscroll-behavior:none;-webkit-touch-callout:none;background:#1c2747;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
   body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;align-items:center;justify-content:center}
@@ -17,8 +17,8 @@
 </head>
 <body>
 <canvas id="v" aria-hidden="true"></canvas>
-<canvas id="c" aria-label="Budenzauber 3D auf dem Marktplatz von Stendal für 1 bis 4 Spieler: kaufen, bauen und tauschen, mit Anleitung und Assistent. Zum Starten Enter drücken."></canvas>
-<small>v1.3</small>
+<canvas id="c" aria-label="König von Stendal, ein Handelsspiel auf dem Marktplatz für 1 bis 4 Spieler: kaufen, bauen und tauschen, mit Anleitung und Assistent. Zum Starten Enter drücken."></canvas>
+<small>v1.4</small>
 <a id="home" href="launcher.html">Alle Spiele</a>
 <script>
 "use strict";
@@ -484,7 +484,7 @@ const paint = document.createElement("canvas"), tex = gl.createTexture();
 function paintBoard() {
   paint.width = paint.height = 2048; const q = paint.getContext("2d"), at = (x, z) => [(x + HALF) * PX, (z + HALF) * PX], rect = (x, z, w, d, c) => { const [a, b] = at(x - w / 2, z - d / 2); q.fillStyle = c; q.fillRect(a, b, w * PX, d * PX); }, say = (s, x, y, size, c, max, wt = "bold") => { q.font = `${wt} ${size}px ${FONT}`; q.fillStyle = c; q.textAlign = "center"; q.fillText(s, x, y, max); };
   q.fillStyle = "#2b5d52"; q.fillRect(0, 0, 2048, 2048); rect(0, 0, 60, 60, "#dfeaf6"); q.save(); q.translate(1024, 1024); for (let i = 0; i < 70; i++) { const a = i * 2.4, r = 60 + i * 8.6; q.fillStyle = "rgba(255,255,255,.9)"; q.beginPath(); q.arc(Math.cos(a) * r, Math.sin(a) * r * 0.98, 5 + i % 4 * 2, 0, TAU); q.fill(); } q.strokeStyle = "rgba(94,134,190,.4)"; q.lineWidth = 14; q.lineCap = "round"; for (let i = 0; i < 6; i++) { q.rotate(TAU / 6); q.beginPath(); q.moveTo(0, 60); q.lineTo(0, 470); for (const k of [200, 320]) for (const s of [-1, 1]) { q.moveTo(0, k); q.lineTo(s * 80, k + 80); } q.stroke(); } q.restore();
-  say("Budenzauber", 1024, 470, 128, C_b3202e); say("Weihnachtsmarkt Stendal", 1024, 550, 56, "#2b5d52", 1200, "italic");
+  say("König von Stendal", 1024, 470, 128, C_b3202e); say("Handelsspiel am Weihnachtsmarkt", 1024, 550, 56, "#2b5d52", 1200, "italic");
   ALL.forEach(i => {
     const s = SPACES[i], [x, z, w, d] = CELL[i], [u, v] = inward(i), corner = !(i % 7), base = corner ? "#fbe9c6" : C_fffaf0; rect(x, z, w - 0.35, d - 0.35, base); if (s.t === "s") rect(x + u * (w / 2 - 1.75), z + v * (d / 2 - 1.75), u ? 3.2 : w - 0.35, v ? 3.2 : d - 0.35, GROUPS[s.g][0]);
     const [a, b] = at(x - (s.t === "s" ? u * 1.6 : 0), z - (s.t === "s" ? v * 1.6 : 0)), max = (w - (s.t === "s" && u ? 3.6 : 0) - 0.8) * PX, ink = C_24304f, words = s.n.replace("straße", "\u00adstraße").split(/ /).flatMap(t => { q.font = `bold 36px ${FONT}`; return q.measureText(t.replace("\u00ad", "")).width > max ? t.split("\u00ad").map((k, n, l) => (n < l.length - 1 ? k + "-" : k)) : [t.replace("\u00ad", "")]; });
@@ -618,7 +618,7 @@ function plate(p, x, y, w, h, size) { // name, money and everything a player own
 const contract = () => tut ? "Anleitung" : `Runde ${Math.min(S.round, S.limit || S.round)}${S.limit ? ` von ${S.limit}` : ""}`, lastNews = () => tut ? `Schritt ${tut.i + 1} von ${TUT.length}` : boom(S) > 1 ? `Weihnachtstrubel: Mieten mal ${boom(S)}` : news.length ? news[news.length - 1][1] : `Computer: ${LEVELS[level]}`;
 function title() {
   const { kind, top, bottom } = look3, flat = kind === "flat", tall = kind === "tall", keep = savedGame(), slim = tall && H2 < 1000, w = tall ? 560 : flat ? 860 : 620, h = tall ? (slim ? 690 : 790) + (keep ? (slim ? 70 : 94) : 0) : flat ? 384 : keep ? 678 : 618, x = (W - w) / 2, y = tall ? Math.max(top + 10, (H2 - bottom - h) / 2) : (H2 - h) / 2, m = W / 2, in3 = w - 60, big = tall ? 24 : flat ? 20 : 18;
-  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("Budenzauber 3D", m, y + (flat ? 50 : 76), flat ? 44 : tall ? 56 : 58, C_b3202e); if (!tall) for (const s of [-1, 1]) sign(g, s < 0 ? 24 : 19, m + s * (flat ? 250 : 262), y + (flat ? 38 : 58), flat ? 50 : 60); text("Kaufen, bauen und tauschen auf dem Weihnachtsmarkt von Stendal", m, y + (flat ? 76 : 110), flat ? 16 : 17, INK, "center", "italic");
+  box(0, 0, W, H2, "rgba(24,34,70,.12)"); rr(x, y, w, h, 18, CREAM); text("König von Stendal", m, y + (flat ? 50 : 76), flat ? 44 : tall ? 56 : 50, C_b3202e); if (!tall) for (const s of [-1, 1]) sign(g, s < 0 ? 24 : 19, m + s * (flat ? 250 : 262), y + (flat ? 38 : 58), flat ? 50 : 60); text("Kaufen, bauen und tauschen auf dem Weihnachtsmarkt", m, y + (flat ? 76 : 110), flat ? 16 : 17, INK, "center", "italic");
   let q = y + (flat ? 84 : 122); const row = (name, names, on, set, a, b, w2, bh) => { text(name, a, b + 15, tall ? 19 : 16, FAINT, "left", "normal"); const n = names.length, bw = (w2 - 10 * (n - 1)) / n; names.forEach((s, i) => button(s, a + i * (bw + 10), b + 23, bw, bh, on === i ? INK : "#e6e2d8", () => set(i), big, on === i ? C_fff : FAINT)); };
   const rows = [["Spieler insgesamt", ["2", "3", "4"], seats - 2, setSeats], ["Davon Menschen", ["1", "2", "3", "4"], people - 1, setPeople], ["Stärke der Computer", LEVELS, level, setLevel], ["Länge", ["12 Runden", "25 Runden", "Bis zum Ende"], span, setSpan]]; if (flat) { const k = (w - 80) / 2; rows.forEach((r, i) => row(...r, x + 30 + i % 2 * (k + 20), q + Math.floor(i / 2) * 82, k, 50)); q += 174; } else { const bh = slim ? 48 : tall ? 62 : 40; rows.forEach(r => { row(...r, x + 30, q, in3, bh); q += bh + (tall ? 38 : 33); }); q += tall ? 12 : 8; }
   const fresh = !taught, go = [["Spielen", "Enter", startGame, RED], ["Anleitung", "A", startTutorial, GREEN]]; if (keep) go.unshift(["Weiterspielen", "W", resume, INK]); const n = go.length, bw = flat ? (in3 - 14 * (n - 1)) / n : in3, bh = slim ? 58 : tall ? 80 : flat ? 74 : 50, gap = tall ? 13 : 10;
